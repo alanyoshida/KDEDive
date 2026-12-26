@@ -1287,13 +1287,20 @@ impl Renderer {
                 && layout.notice.is_none()
                 && let Some(line) = voice.and_then(|line| line.label(layout.locale))
             {
+                // A draft keeps its newest words in view. Anything settled
+                // reads from the left, like the box below it.
+                let draft = voice.is_some_and(|l| l.phase == super::VoicePhase::Draft);
                 self.text(
                     &mut p,
                     status,
                     line,
                     INK,
-                    (14. * s, Weight::SEMIBOLD, Align::Right),
-                    true,
+                    (
+                        14. * s,
+                        Weight::SEMIBOLD,
+                        if draft { Align::Right } else { Align::Left },
+                    ),
+                    draft,
                 );
             } else if matches!(state, PillState::Ready | PillState::Listening)
                 && !layout.muted
