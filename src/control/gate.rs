@@ -865,6 +865,87 @@ pub(super) fn review_bounds(
     valid_roi(before, outer).then_some(outer)
 }
 
+fn enclosing(a: Rect, b: Rect) -> Rect {
+    let x = a.x.min(b.x);
+    let y = a.y.min(b.y);
+    let right = (a.x + a.width as i32).max(b.x + b.width as i32);
+    let bottom = (a.y + a.height as i32).max(b.y + b.height as i32);
+    Rect {
+        x,
+        y,
+        width: (right - x) as u32,
+        height: (bottom - y) as u32,
+    }
+}
+
+/// True when the only difference is a button-sized hover outline that the
+/// pointer has since left. Reaching Confirm always moves the pointer away from
+/// the control it was resting on, which removes that control's highlight.
+/// Anything inside the outline, or a second change elsewhere, is still refused.
+fn hover_outline_left(before: &Observation, after: &Observation, area: Rect) -> bool {
+    const EDGE: u32 = 3;
+    let screen = before.bounds;
+    if before.bounds != after.bounds
+        || before.frame.dimensions() != (screen.width, screen.height)
+        || after.frame.dimensions() != (screen.width, screen.height)
+    {
+        return false;
+    }
+    let pointer = |frame: &Observation| frame.pointer.and_then(|p| p.point.to_pixel(screen).ok());
+    let Some(rested) = pointer(before) else {
+        return false;
+    };
+    let clamp = |v: i32, max: u32| v.clamp(0, max as i32) as u32;
+    let x0 = clamp(area.x - screen.x, screen.width);
+    let y0 = clamp(area.y - screen.y, screen.height);
+    let x1 = clamp(area.x - screen.x + area.width as i32, screen.width);
+    let y1 = clamp(area.y - screen.y + area.height as i32, screen.height);
+    let mut changed = Vec::new();
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let (a, b) = (before.frame.get_pixel(x, y), after.frame.get_pixel(x, y));
+            if (0..3).any(|c| a.0[c].abs_diff(b.0[c]) > 3) {
+                changed.push((x, y));
+            }
+        }
+    }
+    let Some(&(first_x, first_y)) = changed.first() else {
+        return false;
+    };
+    let (mut left, mut top, mut right, mut bottom) = (first_x, first_y, first_x, first_y);
+    for &(x, y) in &changed {
+        (left, top) = (left.min(x), top.min(y));
+        (right, bottom) = (right.max(x), bottom.max(y));
+    }
+    let (width, height) = (right - left + 1, bottom - top + 1);
+    if !(16..=400).contains(&width) || !(16..=150).contains(&height) {
+        return false;
+    }
+    let inside = |(x, y): (i32, i32)| {
+        let (x, y) = (x - screen.x, y - screen.y);
+        x >= left as i32 && x <= right as i32 && y >= top as i32 && y <= bottom as i32
+    };
+    if !inside(rested) || pointer(after).is_some_and(inside) {
+        return false;
+    }
+    // Every changed pixel hugs an edge, and all four sides are mostly drawn.
+    let mut sides = [0_u32; 4];
+    for &(x, y) in &changed {
+        let near = [y - top < EDGE, bottom - y < EDGE, x - left < EDGE, right - x < EDGE];
+        if !near.contains(&true) {
+            return false;
+        }
+        for (side, near) in sides.iter_mut().zip(near) {
+            *side += u32::from(near);
+        }
+    }
+    let [upper, lower, start, end] = sides;
+    upper >= width * 3 / 4
+        && lower >= width * 3 / 4
+        && start >= height * 3 / 4
+        && end >= height * 3 / 4
+}
+
 // The human pointer can move independently of the target during confirmation.
 pub(super) fn recheck(
     desktop: &dyn DesktopBackend,
@@ -901,6 +982,24 @@ pub(super) fn recheck(
         pin.step,
         ResolvedStep::OpenUrl(_) | ResolvedStep::LaunchApp(_)
     ) {
+        return Ok(());
+    }
+    let window = review_bounds(desktop, before, after).unwrap_or(before.bounds);
+    let targets: &[ResolvedTarget] = match &pin.step {
+        ResolvedStep::Move(target)
+        | ResolvedStep::Click { target, .. }
+        | ResolvedStep::Scroll { target, .. } => std::slice::from_ref(target),
+        _ => &[],
+    };
+    // Look at the window and the pinned target together, so nothing that either
+    // check below would see can be left out.
+    let area = targets.iter().fold(window, |area, target| {
+        target
+            .bounds
+            .or_else(|| motion::target_roi(before.bounds, *target, None))
+            .map_or(area, |roi| enclosing(area, roi))
+    });
+    if hover_outline_left(before, after, area) {
         return Ok(());
     }
     // A stroke over a pin could be a changed glyph. Check each endpoint
@@ -1466,5 +1565,62 @@ mod tests {
             assert!(!guard.blocks(&different));
             assert!(!guard.blocks(&original));
         }
+    }
+
+    fn hover_frame(pointer: (i32, i32), paint: &[(u32, u32)]) -> Observation {
+        let mut frame = image::RgbaImage::new(300, 200);
+        for &(x, y) in paint {
+            frame.put_pixel(x, y, image::Rgba([61, 174, 233, 255]));
+        }
+        let bounds = Rect {
+            x: 0,
+            y: 0,
+            width: 300,
+            height: 200,
+        };
+        Observation {
+            observation_id: 1,
+            captured_at: tokio::time::Instant::now(),
+            bounds,
+            frame: std::sync::Arc::new(frame),
+            monitors: Vec::new(),
+            active_window: None,
+            pointer: Some(crate::desktop::PointerState {
+                point: crate::desktop::NormPoint {
+                    x: f64::from(pointer.0) / 299.0,
+                    y: f64::from(pointer.1) / 199.0,
+                },
+                left: false,
+                right: false,
+                scroll: 0,
+            }),
+        }
+    }
+
+    #[test]
+    fn only_an_abandoned_hover_outline_is_tolerated() {
+        let outline: Vec<(u32, u32)> = (50..150)
+            .flat_map(|x| [(x, 60), (x, 99)])
+            .chain((60..100).flat_map(|y| [(50, y), (149, y)]))
+            .collect();
+        let area = Rect {
+            x: 0,
+            y: 0,
+            width: 300,
+            height: 200,
+        };
+        let before = hover_frame((100, 80), &outline);
+        assert!(hover_outline_left(&before, &hover_frame((250, 20), &[]), area));
+        // The pointer is still there, so the outline did not vanish from leaving.
+        assert!(!hover_outline_left(&before, &hover_frame((100, 80), &[]), area));
+        // Content inside the control changed as well.
+        let after = hover_frame((250, 20), &[(100, 80)]);
+        assert!(!hover_outline_left(&before, &after, area));
+        // Another change elsewhere widens the box and is refused.
+        let after = hover_frame((250, 20), &[(280, 180)]);
+        assert!(!hover_outline_left(&before, &after, area));
+        // The outline was somewhere the pointer had not been.
+        let elsewhere = hover_frame((250, 20), &outline);
+        assert!(!hover_outline_left(&elsewhere, &hover_frame((10, 10), &[]), area));
     }
 }

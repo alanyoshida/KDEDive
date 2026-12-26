@@ -1128,27 +1128,56 @@ impl Owner {
 
     pub(in crate::control::owner) fn speak_final(&mut self, text: &str) {
         use crate::models::voice_output;
+        use crate::overlay::ReplyStage;
         let brain_audio = self.models.capabilities.brain_audio_output;
-        let (Some(output), Some(audio)) = (self.runtime.voice_output.clone(), self.audio.clone())
-        else {
+        // The console keeps the original. Speech and panel get plain text.
+        let text = &crate::overlay::plain_text(text);
+        if text.is_empty() {
+            return;
+        }
+        // Long enough to read, about 15 characters a second.
+        let reading = Duration::from_secs((text.chars().count() as u64 / 15).clamp(8, 45));
+        let hud = self.feedback();
+        let speaking = self.speaking.clone();
+        let generation = self.status.generation_id;
+        // One revision for "generating", one for "speaking" or the retirement.
+        let revision = self.voice_revision + 1;
+        self.voice_revision += 2;
+        let reply = text.to_owned();
+        let announce = move |revision, stage, lasts: Duration| {
+            *speaking.lock().unwrap() = Some(Instant::now() + lasts);
+            let line =
+                crate::overlay::VoiceLine::reply(generation, revision, stage, &reply, lasts);
+            hud.send(HudCueKind::Voice(Some(line)));
+        };
+        let voice = (self.runtime.voice_output.clone(), self.audio.clone());
+        let (Some(output), Some(audio)) = voice else {
+            announce(revision, ReplyStage::Text, reading);
             return;
         };
         if !voice_output::eligible(true, brain_audio, text) {
+            announce(revision, ReplyStage::Text, reading);
             return;
         }
         let key = self.playback_key();
         let text = text.to_owned();
+        announce(revision, ReplyStage::Preparing, Duration::from_secs(60));
         // Owner drops this future on interruption, just like queued Brain audio.
         self.playback = Some(Box::pin(async move {
-            if let Err(_error) = voice_output::play_final(
-                Some(output.as_ref()),
-                brain_audio,
-                &text,
-                audio.as_ref(),
-                key,
-            )
-            .await
-            {
+            let played = async {
+                let pcm = output.synthesize(&text).await?;
+                let lasts = Duration::from_secs_f64(
+                    pcm.len() as f64 / f64::from(voice_output::PCM_RATE_HZ),
+                );
+                // The sink returns once the samples are queued, not played.
+                announce(revision + 1, ReplyStage::Speaking, lasts.max(reading));
+                audio.play_keyed_24k(key, pcm).await.map_err(|_| {
+                    crate::models::ModelError::Unavailable("Voice playback failed".into())
+                })
+            }
+            .await;
+            if played.is_err() {
+                announce(revision + 1, ReplyStage::Text, reading);
                 tracing::warn!(
                     target: "deskdive::control::owner::dialogue",
                     "voice_output_unavailable"
@@ -1318,6 +1347,15 @@ impl Owner {
 
     pub(in crate::control::owner) fn clear_voice(&mut self) {
         self.has_partial = false;
+        // The microphone hears the spoken reply. Keep its HUD line meanwhile.
+        if self
+            .speaking
+            .lock()
+            .unwrap()
+            .is_some_and(|until| until > Instant::now())
+        {
+            return;
+        }
         if std::mem::take(&mut self.voice_active) {
             self.feedback().send(HudCueKind::Voice(None));
         }

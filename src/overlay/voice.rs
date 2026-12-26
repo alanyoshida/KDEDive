@@ -11,11 +11,23 @@ pub enum VoicePhase {
     Ignored,
 }
 
+/// Where the final reply stands. `Text` means it is not spoken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReplyStage {
+    Preparing,
+    Speaking,
+    Text,
+}
+
+/// Longest reply kept for the panel, in graphemes.
+const REPLY_LIMIT: usize = 700;
+
 #[derive(Clone, PartialEq, Eq)]
 enum VoiceText {
     Command(String),
     Listening,
     Reason(MsgKey),
+    Reply { stage: ReplyStage, body: std::sync::Arc<str> },
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -63,6 +75,23 @@ impl VoiceLine {
         )
     }
 
+    /// The committed final reply, shown under the panel. Memory only.
+    pub fn reply(
+        generation: u64,
+        revision: u64,
+        stage: ReplyStage,
+        reply: &str,
+        lasts: Duration,
+    ) -> Self {
+        let text = VoiceText::Reply {
+            stage,
+            body: panel_text(reply).into(),
+        };
+        let mut line = Self::new(generation, revision, VoicePhase::Final, text);
+        line.expires_at = Instant::now() + lasts;
+        line
+    }
+
     fn new(generation: u64, revision: u64, phase: VoicePhase, text: VoiceText) -> Self {
         Self {
             generation,
@@ -77,6 +106,14 @@ impl VoiceLine {
         match &self.text {
             VoiceText::Listening => None,
             VoiceText::Command(s) => Some(s),
+            VoiceText::Reply { stage, .. } => Some(match (locale, *stage) {
+                (Locale::PtBr, ReplyStage::Preparing) => "⏳ Gerando áudio…",
+                (Locale::PtBr, ReplyStage::Speaking) => "🔊 Falando…",
+                (Locale::PtBr, ReplyStage::Text) => "Resposta",
+                (_, ReplyStage::Preparing) => "⏳ Preparing audio…",
+                (_, ReplyStage::Speaking) => "🔊 Speaking…",
+                (_, ReplyStage::Text) => "Reply",
+            }),
             VoiceText::Reason(key) => {
                 let reason = I18nCatalog::new(locale).text(*key);
                 Some(
@@ -86,6 +123,75 @@ impl VoiceLine {
                         .map_or(reason.len(), |(i, _)| i)],
                 )
             }
+        }
+    }
+}
+
+/// The reply as it should be heard and read: no markdown marks, controls or
+/// direction overrides. Line breaks stay.
+pub(crate) fn plain_text(reply: &str) -> String {
+    let mut lines = Vec::new();
+    for line in reply.lines() {
+        let mut line: String = line
+            .chars()
+            .filter(|&c| {
+                !(c.is_control()
+                    || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+            })
+            .collect();
+        line = line.trim().to_owned();
+        // Code fences and table rules carry nothing to say.
+        if line.starts_with("```")
+            || (line.contains('-') && line.chars().all(|c| "|-: ".contains(c)))
+        {
+            continue;
+        }
+        line = line.trim_start_matches(['#', '>']).trim_start().to_owned();
+        for bullet in ["- ", "* ", "+ "] {
+            if let Some(rest) = line.strip_prefix(bullet) {
+                line = rest.to_owned();
+                break;
+            }
+        }
+        if line.len() > 1 && line.starts_with('|') && line.ends_with('|') {
+            line = line
+                .trim_matches('|')
+                .split('|')
+                .map(str::trim)
+                .collect::<Vec<_>>()
+                .join(", ");
+        }
+        // [label](target) keeps only the label.
+        while let Some(middle) = line.find("](") {
+            let Some(open) = line[..middle].rfind('[') else {
+                break;
+            };
+            let Some(close) = line[middle..].find(')') else {
+                break;
+            };
+            let label = line[open + 1..middle].to_owned();
+            line.replace_range(open..=middle + close, &label);
+        }
+        // A spaced asterisk is a product. Any other one is emphasis.
+        line = line.replace(" * ", " × ").replace(['*', '`'], "").replace("__", "");
+        lines.push(line);
+    }
+    lines.join("\n").trim().to_owned()
+}
+
+fn panel_text(reply: &str) -> String {
+    let clean = plain_text(reply);
+    match clean.grapheme_indices(true).nth(REPLY_LIMIT) {
+        Some((end, _)) => format!("{}…", &clean[..end]),
+        None => clean,
+    }
+}
+
+impl VoiceLine {
+    pub(crate) fn body(&self) -> Option<&str> {
+        match &self.text {
+            VoiceText::Reply { body, .. } => Some(body).filter(|b| !b.is_empty()).map(|b| &**b),
+            _ => None,
         }
     }
 }
@@ -115,5 +221,19 @@ fn bounded_command(command: &str) -> VoiceText {
         VoiceText::Listening
     } else {
         VoiceText::Command(line)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plain_text;
+
+    #[test]
+    fn markdown_marks_are_not_read_aloud() {
+        let reply = "## Resumo\n\n**6 * 7 = 42**, veja `nome_do_arquivo`.\n\n- um *item*\n* outro\n> nota [aqui](https://exemplo.test/a)\n\n| A | B |\n|---|---|\n| 1 | 2 |\n```sh\nls -l\n```";
+        assert_eq!(
+            plain_text(reply),
+            "Resumo\n\n6 × 7 = 42, veja nome_do_arquivo.\n\num item\noutro\nnota aqui\n\nA, B\n1, 2\nls -l"
+        );
     }
 }

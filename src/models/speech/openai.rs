@@ -132,6 +132,7 @@ impl Transcriber {
         let mut text = String::new();
         let mut due = None;
         let mut dirty = false;
+        let mut empty = true;
         loop {
             let mut next = std::pin::pin!(records.next());
             // Coalesce each burst without cancelling the pending record read.
@@ -147,8 +148,14 @@ impl Transcriber {
                 _ => next.await,
             };
             let Some(record) = record.map_err(|e| e.error)? else {
+                // A stream without any record means no speech was found.
+                // A stream cut after partial records is still an error.
+                if empty {
+                    return Ok(String::new());
+                }
                 break;
             };
+            empty = false;
             match record["type"].as_str() {
                 Some("transcript.text.delta") => {
                     let delta = record["delta"].as_str().ok_or_else(invalid_response)?;

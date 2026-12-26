@@ -388,6 +388,11 @@ impl Owner {
     }
 
     pub(super) fn clear_playback(&mut self) {
+        // An interrupted spoken reply also retires its HUD line.
+        if self.speaking.lock().unwrap().take().is_some() {
+            self.voice_active = true;
+            self.clear_voice();
+        }
         self.playback = None;
         self.playing_turn = None;
         if let Some(speech) = &mut self.stream_speech {

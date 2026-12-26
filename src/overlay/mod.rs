@@ -19,7 +19,8 @@ mod native;
 pub mod panel;
 mod render;
 mod voice;
-pub use voice::{VoiceLine, VoicePhase};
+pub(crate) use voice::plain_text;
+pub use voice::{ReplyStage, VoiceLine, VoicePhase};
 #[cfg(all(target_os = "linux", feature = "wayland"))]
 pub(crate) mod wayland;
 #[cfg(target_os = "windows")]

@@ -57,6 +57,18 @@ pub(super) fn request(
     breakpoint: bool,
 ) -> RequestBuilder {
     body["max_tokens"] = json!(4096);
+    // Pruning old screenshots edits earlier turns, which invalidates the
+    // thinking blocks bound to them. Ask the API to drop those blocks.
+    let drop_stale = matches!(thinking, Thinking::Default)
+        && body["model"]
+            .as_str()
+            .is_some_and(|model| model.starts_with("claude-sonnet-5-"));
+    if drop_stale {
+        body["thinking"] = json!({
+            "type": "adaptive",
+            "block_binding": {"prefix_mismatch_behavior": "drop_block"},
+        });
+    }
     match thinking {
         Thinking::Default => {}
         Thinking::Disabled => body["thinking"] = json!({"type": "disabled"}),
@@ -76,6 +88,8 @@ pub(super) fn request(
         .header("anthropic-version", "2023-06-01");
     let request = if matches!(thinking, Thinking::Enabled(_)) {
         request.header("anthropic-beta", "interleaved-thinking-2025-05-14")
+    } else if drop_stale {
+        request.header("anthropic-beta", "thinking-binding-controls-2026-08-01")
     } else {
         request
     };

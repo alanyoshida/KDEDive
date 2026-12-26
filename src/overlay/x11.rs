@@ -466,6 +466,10 @@ impl Windows {
                 &attrs,
             )?
             .check()?;
+            // KWin fades a window out after unmap, which leaves it in the next capture.
+            let skip = atom(b"_KDE_NET_WM_SKIP_CLOSE_ANIMATION")?;
+            conn.change_property32(PropMode::REPLACE, id, skip, AtomEnum::CARDINAL, &[1])?
+                .check()?;
             conn.change_property32(PropMode::REPLACE, id, atom(tag)?, AtomEnum::CARDINAL, &[1])?
                 .check()?;
             conn.change_property32(PropMode::REPLACE, id, state, AtomEnum::ATOM, &[above])?
@@ -632,6 +636,38 @@ impl Windows {
                 .check()?;
         }
         Ok(())
+    }
+
+    fn request_paste(&self, time: u32) -> XResult<()> {
+        let atom = |name: &[u8]| -> XResult<u32> {
+            Ok(self.conn.intern_atom(false, name)?.reply()?.atom)
+        };
+        self.conn.convert_selection(
+            self.pill.window,
+            atom(b"CLIPBOARD")?,
+            atom(b"UTF8_STRING")?,
+            atom(b"_DESKDIVE_PASTE")?,
+            time,
+        )?;
+        self.conn.flush()?;
+        Ok(())
+    }
+
+    /// Read and delete the converted clipboard. Very large selections use the
+    /// incremental protocol, which has another type and is ignored here.
+    fn take_paste(&self, property: u32) -> XResult<Option<String>> {
+        let utf8 = self.conn.intern_atom(false, b"UTF8_STRING")?.reply()?.atom;
+        let reply = self
+            .conn
+            .get_property(true, self.pill.window, property, AtomEnum::ANY, 0, 4096)?
+            .reply()?;
+        if reply.type_ != utf8 || reply.format != 8 {
+            return Ok(None);
+        }
+        // Keep lines apart. The draft drops control characters, so a pasted
+        // newline can never submit the command.
+        let text = String::from_utf8_lossy(&reply.value).replace(['\n', '\t'], " ");
+        Ok(Some(text))
     }
 
     fn composited(&self) -> XResult<bool> {
@@ -940,12 +976,18 @@ impl Windows {
                     }
                 }
                 Event::KeyPress(e) if e.event == self.pill.window && self.target.is_some() => {
-                    if e.state
-                        .intersects(KeyButMask::CONTROL | KeyButMask::MOD1 | KeyButMask::MOD4)
-                    {
+                    if e.state.intersects(KeyButMask::MOD1 | KeyButMask::MOD4) {
                         continue;
                     }
                     let sym = keyboard::editor_symbol(&self.conn, e.detail, e.state, self.xkb)?;
+                    if e.state.intersects(KeyButMask::CONTROL) {
+                        // Paste is the only chord the draft accepts. The text
+                        // arrives later as a SelectionNotify.
+                        if matches!(sym, 0x56 | 0x76) {
+                            self.request_paste(e.time)?;
+                        }
+                        continue;
+                    }
                     match sym {
                         keyboard::RETURN | 0xff8d => inputs.push(UiInput::Enter),
                         keyboard::BACKSPACE => inputs.push(UiInput::Backspace),
@@ -955,6 +997,15 @@ impl Windows {
                                 inputs.push(UiInput::Text(ch.to_string()));
                             }
                         }
+                    }
+                }
+                Event::SelectionNotify(e)
+                    if e.requestor == self.pill.window
+                        && e.property != x11rb::NONE
+                        && self.target.is_some() =>
+                {
+                    if let Some(text) = self.take_paste(e.property)? {
+                        inputs.push(UiInput::Text(text));
                     }
                 }
                 Event::FocusOut(e)

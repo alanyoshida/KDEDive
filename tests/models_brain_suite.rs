@@ -1251,6 +1251,32 @@ data: {"type":"transcript.text.done","text":"hello"}
     server.await.unwrap();
 }
 
+// Servers with their own speech detection (speaches) answer a noise-only clip
+// with an event stream that carries no record at all.
+#[tokio::test]
+async fn an_empty_transcription_stream_is_silence_not_an_error() {
+    let listener = bind().await;
+    let stt = speech::build(&profile(&listener, "openai-transcription"), None).unwrap();
+    let server = tokio::spawn(async move {
+        let request = Request::read(&listener).await;
+        request.respond("text/event-stream", "").await;
+    });
+    let out = stt
+        .open(context(), stream::iter([vec![1024]]).boxed())
+        .try_collect::<Vec<_>>()
+        .await
+        .unwrap();
+    assert_eq!(
+        out,
+        [
+            SpeechEvent::SpeechStarted,
+            SpeechEvent::Final(String::new()),
+            SpeechEvent::SpeechEnded,
+        ]
+    );
+    server.await.unwrap();
+}
+
 #[tokio::test]
 async fn transcription_remembers_a_successful_non_streaming_retry_across_utterances() {
     for status in [

@@ -1847,6 +1847,13 @@ impl<S: Surfaces> Hud<S> {
                 PillState::Ready | PillState::Running | PillState::Listening
             ) && layout.card.is_none()
                 && !moving;
+            let body = self
+                .context
+                .voice_line
+                .as_ref()
+                .and_then(|line| line.body())
+                .filter(|_| reflow);
+            layout.set_reply(None, &mut self.renderer.fonts);
             if reflow {
                 // Measure from the quiet face at the destination dock. Speech can
                 // grow left of Stop only where the new work area has room.
@@ -1863,9 +1870,12 @@ impl<S: Surfaces> Hud<S> {
                 } else {
                     1.
                 };
+                // A reply needs the full width at once.
+                let fraction = if body.is_some() { 1. } else { fraction };
                 if !layout.speech_width(fraction) {
                     self.expanding_since = None;
                 }
+                layout.set_reply(body, &mut self.renderer.fonts);
             }
             self.chrome.ensure_panel_view(
                 layout,

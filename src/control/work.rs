@@ -374,6 +374,12 @@ impl Work {
                     reason: format!("Action executed. Capture failed: {err}"),
                 })
         };
+        // Menus and windows take a moment to appear. Capturing at once shows the
+        // model an unchanged screen, so it clicks again and closes what it opened.
+        tokio::select! {
+            () = tokio::time::sleep(std::time::Duration::from_millis(700)) => {}
+            () = self.ctx.cancellation_token.cancelled() => {}
+        }
         let mut frame = capture().await?;
         // A capture already in flight at dispatch cannot verify the action.
         // Allow one more sample, with no change to idle capture cadence.

@@ -216,6 +216,9 @@ pub struct PillLayout {
     pub(super) notice: Option<MsgKey>,
     pub(super) review: Option<(Rect, String)>,
     pub(super) review_unknown: bool,
+    /// Final reply shown in rows added under everything else.
+    pub(super) reply: Option<(Rect, String)>,
+    reply_extra: u32,
     pub(super) host: Rect,
     pub(super) locale: Locale,
     pub(super) muted: bool,
@@ -362,6 +365,8 @@ impl PillLayout {
             notice,
             review: None,
             review_unknown: false,
+            reply: None,
+            reply_extra: 0,
             editor: None,
             stop: None,
             resume: None,
@@ -597,7 +602,48 @@ impl PillLayout {
     pub(super) fn face_height(&self) -> u32 {
         self.review
             .as_ref()
+            .or(self.reply.as_ref())
             .map_or(self.bounds.height, |(row, _)| row.y as u32)
+    }
+
+    /// Replace the reply rows. `None` restores the previous height.
+    pub(super) fn set_reply(&mut self, text: Option<&str>, fonts: &mut FontSystem) {
+        self.bounds.height -= std::mem::take(&mut self.reply_extra);
+        self.reply = None;
+        let Some(text) = text else {
+            return;
+        };
+        let px = |n: f32| (self.scale * n).round() as u32;
+        let margin = px(18.);
+        let width = self.bounds.width.saturating_sub(2 * margin).max(1);
+        let measure = |fonts: &mut FontSystem, t: &str| {
+            render::measure_text(fonts, t, Some(width), self.scale, Weight::NORMAL).1
+        };
+        let room = self
+            .host
+            .height
+            .saturating_sub(self.bounds.height + px(12.));
+        let cap = measure(fonts, "1\n2\n3\n4\n5\n6\n7\n8\n9\n10").min(room);
+        let mut shown = text.to_owned();
+        let mut height = measure(fonts, &shown);
+        while height > cap && shown.chars().count() > 40 {
+            let keep = shown.chars().count() * 9 / 10;
+            shown = shown.chars().take(keep).collect::<String>() + "…";
+            height = measure(fonts, &shown);
+        }
+        let height = height.min(cap);
+        if height == 0 {
+            return;
+        }
+        let area = rect(margin, self.bounds.height, width, height);
+        self.reply = Some((area, shown));
+        self.reply_extra = height + px(12.);
+        self.bounds.height += self.reply_extra;
+        self.bounds.y = self.bounds.y.min(
+            self.host
+                .y
+                .saturating_add_unsigned(self.host.height.saturating_sub(self.bounds.height)),
+        );
     }
 
     pub(super) fn update_recording(&mut self, recording: &RecordingStatus) {
@@ -903,6 +949,43 @@ mod tests {
                     .replace("{application}", "Editor")
             )
         );
+    }
+
+    #[test]
+    fn the_reply_rows_grow_the_panel_and_keep_the_face() {
+        use crate::overlay::{ReplyStage, VoiceLine};
+        let scene = scene();
+        let mut renderer = crate::overlay::render::Renderer::new();
+        let options = HudOptions {
+            locale: Locale::PtBr,
+            ..HudOptions::default()
+        };
+        let mut layout = PillLayout::layout(
+            &scene,
+            scene.bounds,
+            options,
+            &HudPresentation::None,
+            &mut renderer.fonts,
+            true,
+            None,
+        );
+        layout.speech_width(1.);
+        let face = layout.bounds.height;
+        let line = VoiceLine::reply(
+            0,
+            1,
+            ReplyStage::Speaking,
+            "**Seis vezes sete é 42.** O KDE Plasma é um ambiente de área de trabalho para Linux, conhecido pela flexibilidade.\nEle permite personalizar painéis, temas e atalhos.",
+            std::time::Duration::from_secs(9),
+        );
+        layout.set_reply(line.body(), &mut renderer.fonts);
+        assert!(layout.bounds.height > face);
+        assert_eq!(layout.face_height(), face);
+        let long = "palavra ".repeat(400);
+        layout.set_reply(Some(&long), &mut renderer.fonts);
+        assert!(layout.bounds.height <= face + 260);
+        layout.set_reply(None, &mut renderer.fonts);
+        assert_eq!(layout.bounds.height, face);
     }
 
     fn scene() -> Scene {

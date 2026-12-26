@@ -412,6 +412,8 @@ pub(super) struct Owner {
     has_partial: bool,
     voice_revision: u64,
     voice_active: bool,
+    // Deadline of the HUD line announcing the spoken reply.
+    speaking: Arc<std::sync::Mutex<Option<Instant>>>,
     foreground: (
         mpsc::Sender<crate::config::PromptTarget>,
         mpsc::Receiver<crate::config::PromptTarget>,
@@ -631,6 +633,7 @@ impl Owner {
             has_partial: false,
             voice_revision: 0,
             voice_active: false,
+            speaking: Default::default(),
             foreground: mpsc::channel(1),
             review_observation: None,
             instant_turn: false,

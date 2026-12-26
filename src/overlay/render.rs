@@ -1308,6 +1308,17 @@ impl Renderer {
                 );
             }
         }
+        if let Some((area, text)) = &layout.reply {
+            let mut buffer =
+                wrap_text(&mut self.fonts, text, Some(area.width), s, Weight::NORMAL);
+            draw_buffer(
+                (&mut self.fonts, &mut self.cache),
+                &mut p,
+                *area,
+                INK,
+                &mut buffer,
+            );
+        }
         if let Some((area, text)) = &layout.review {
             let mut buffer =
                 wrap_text(&mut self.fonts, text, Some(area.width), s, Weight::SEMIBOLD);
