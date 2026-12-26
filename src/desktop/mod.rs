@@ -168,6 +168,11 @@ impl From<AppCoverage> for CheckResult {
 }
 
 pub trait DesktopBackend: Send + Sync {
+    /// Time a real desktop needs to show the effect of an action.
+    fn settle_delay(&self) -> std::time::Duration {
+        std::time::Duration::ZERO
+    }
+
     fn source_revision(&self, _observation_id: u64) -> u64 {
         0
     }

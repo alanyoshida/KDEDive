@@ -261,6 +261,10 @@ impl Motor for ActionFeedback {
 }
 
 impl DesktopBackend for ActionFeedback {
+    fn settle_delay(&self) -> std::time::Duration {
+        self.desktop.settle_delay()
+    }
+
     fn preflight<'a>(
         &'a self,
         t: &'a crate::desktop::TargetBinding,

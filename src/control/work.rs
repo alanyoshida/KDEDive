@@ -376,9 +376,12 @@ impl Work {
         };
         // Menus and windows take a moment to appear. Capturing at once shows the
         // model an unchanged screen, so it clicks again and closes what it opened.
-        tokio::select! {
-            () = tokio::time::sleep(std::time::Duration::from_millis(700)) => {}
-            () = self.ctx.cancellation_token.cancelled() => {}
+        let settle = self.desktop.settle_delay();
+        if !settle.is_zero() {
+            tokio::select! {
+                () = tokio::time::sleep(settle) => {}
+                () = self.ctx.cancellation_token.cancelled() => {}
+            }
         }
         let mut frame = capture().await?;
         // A capture already in flight at dispatch cannot verify the action.

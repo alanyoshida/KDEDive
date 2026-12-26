@@ -1130,8 +1130,8 @@ impl Owner {
         use crate::models::voice_output;
         use crate::overlay::ReplyStage;
         let brain_audio = self.models.capabilities.brain_audio_output;
-        // The console keeps the original. Speech and panel get plain text.
-        let text = &crate::overlay::plain_text(text);
+        // Private thought blocks first, then markdown. The console keeps the original.
+        let text = crate::overlay::plain_text(&voice_output::visible_answer(text));
         if text.is_empty() {
             return;
         }
@@ -1140,10 +1140,10 @@ impl Owner {
         let hud = self.feedback();
         let speaking = self.speaking.clone();
         let generation = self.status.generation_id;
-        // One revision for "generating", one for "speaking" or the retirement.
+        // One revision while it is spoken, one once all audio was submitted.
         let revision = self.voice_revision + 1;
         self.voice_revision += 2;
-        let reply = text.to_owned();
+        let reply = text.clone();
         let announce = move |revision, stage, lasts: Duration| {
             *speaking.lock().unwrap() = Some(Instant::now() + lasts);
             let line =
@@ -1155,33 +1155,31 @@ impl Owner {
             announce(revision, ReplyStage::Text, reading);
             return;
         };
-        if !voice_output::eligible(true, brain_audio, text) {
+        if !voice_output::eligible(true, brain_audio, &text) {
             announce(revision, ReplyStage::Text, reading);
             return;
         }
         let key = self.playback_key();
-        let text = text.to_owned();
-        announce(revision, ReplyStage::Preparing, Duration::from_secs(60));
+        announce(revision, ReplyStage::Speaking, Duration::from_secs(60));
         // Owner drops this future on interruption, just like queued Brain audio.
         self.playback = Some(Box::pin(async move {
-            let played = async {
-                let pcm = output.synthesize(&text).await?;
-                let lasts = Duration::from_secs_f64(
-                    pcm.len() as f64 / f64::from(voice_output::PCM_RATE_HZ),
-                );
-                // The sink returns once the samples are queued, not played.
-                announce(revision + 1, ReplyStage::Speaking, lasts.max(reading));
-                audio.play_keyed_24k(key, pcm).await.map_err(|_| {
-                    crate::models::ModelError::Unavailable("Voice playback failed".into())
-                })
-            }
-            .await;
-            if played.is_err() {
-                announce(revision + 1, ReplyStage::Text, reading);
-                tracing::warn!(
-                    target: "deskdive::control::owner::dialogue",
-                    "voice_output_unavailable"
-                );
+            let started = Instant::now();
+            match output.play_stream(&text, audio.as_ref(), key).await {
+                Ok(samples) => {
+                    // The sink returns once the samples are queued, not played.
+                    let spoken = Duration::from_secs_f64(
+                        samples as f64 / f64::from(voice_output::PCM_RATE_HZ),
+                    );
+                    let left = spoken.saturating_sub(started.elapsed());
+                    announce(revision + 1, ReplyStage::Speaking, left.max(reading));
+                }
+                Err(_) => {
+                    announce(revision + 1, ReplyStage::Text, reading);
+                    tracing::warn!(
+                        target: "deskdive::control::owner::dialogue",
+                        "voice_output_unavailable"
+                    );
+                }
             }
             Ok(())
         }));

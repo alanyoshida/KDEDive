@@ -192,6 +192,9 @@ pub(super) fn blocking_preflight(
 
 pub(super) trait Driver: Clone + Send + Sync + 'static {
     fn core(&self) -> &DesktopCore;
+    fn settle_delay(&self) -> std::time::Duration {
+        std::time::Duration::ZERO
+    }
     /// Opt in only when exact physical strokes can be released after a layout change.
     fn supports_bounded_hold(&self) -> bool {
         false
@@ -1024,6 +1027,10 @@ impl<D: Driver> Action<'_, D> {
 }
 
 impl<D: Driver> DesktopBackend for D {
+    fn settle_delay(&self) -> std::time::Duration {
+        Driver::settle_delay(self)
+    }
+
     fn supports_hold(&self) -> bool {
         let caps = self.caps();
         self.supports_bounded_hold()

@@ -728,6 +728,12 @@ fn scale(w: u16, mm_w: u32, h: u16, mm_h: u32) -> f64 {
 }
 
 impl Driver for X11Desktop {
+    // KDE menus and windows animate in. An earlier capture shows the old screen
+    // and the model clicks again, closing what it just opened.
+    fn settle_delay(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(700)
+    }
+
     fn core(&self) -> &DesktopCore {
         &self.core
     }
