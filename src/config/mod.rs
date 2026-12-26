@@ -623,6 +623,9 @@ pub struct UiSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hud_monitor: Option<String>,
     pub share_annotations: bool,
+    /// Keep replies on screen only, without reading them aloud.
+    #[serde(default, skip_serializing_if = "crate::control::is_false")]
+    pub silent_replies: bool,
     pub locale: Option<String>,
     pub hud_scale: Option<f32>,
     pub skin: SkinId,

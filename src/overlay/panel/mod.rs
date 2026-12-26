@@ -18,6 +18,7 @@ pub enum PanelAction {
     Resume,
     Stop,
     ToggleMute,
+    ToggleSpeech,
     ResetSession,
     SelectSkin(SkinId),
     SetLocale(Locale),
@@ -46,6 +47,8 @@ pub struct QuickPanel {
     pub handoff_stop_failed: bool,
     pub recording: crate::recording::RecordingStatus,
     pub watch: crate::daemon::WatchStatus,
+    /// `None` hides the switch: no voice output is configured.
+    pub spoken_replies: Option<bool>,
 }
 
 impl QuickPanel {
@@ -643,6 +646,15 @@ mod tests {
                     assert!(b.height >= 424);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn spoken_replies_switch_shows_only_with_a_configured_voice() {
+        use crate::models::voice_output::{set_spoken_replies, spoken_replies};
+        for state in [Some(true), Some(false), None] {
+            set_spoken_replies(state);
+            assert_eq!(spoken_replies(), state);
         }
     }
 }

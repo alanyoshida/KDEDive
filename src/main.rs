@@ -220,6 +220,9 @@ fn bind_runtime(
         ),
         BrainPlan::Disabled => ("disabled", "unknown", None),
     };
+    kdedive::models::voice_output::set_spoken_replies(
+        app.voice_output.enabled.then_some(!app.ui.silent_replies),
+    );
     let runtime = ControlRuntime {
         voice_output: kdedive::models::voice_output::build_with_store(
             &app.voice_output,

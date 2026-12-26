@@ -91,6 +91,17 @@ pub fn save_runtime_settings_patch(path: &Path, p: &RuntimeSettingsPatch) -> io:
     save_document(path, doc, io::ErrorKind::InvalidData).map(drop)
 }
 
+/// Persist the panel's spoken replies switch.
+pub fn save_silent_replies(path: &Path, silent: bool) -> io::Result<()> {
+    let _guard = credentials::lock(path)?;
+    let source = fs::read_to_string(path)?;
+    let mut doc = source
+        .parse::<DocumentMut>()
+        .map_err(|_| io::ErrorKind::InvalidData)?;
+    field(&mut doc, "ui", "silent_replies", silent)?;
+    save_document(path, doc, io::ErrorKind::InvalidData).map(drop)
+}
+
 // Edit only requested fields, preserving the original spelling and comments of
 // session-only settings, including alias phrases normalized by the runtime.
 fn save_document(path: &Path, mut doc: DocumentMut, kind: io::ErrorKind) -> io::Result<AppConfig> {

@@ -1,0 +1,88 @@
+# Voz: transcrição e respostas faladas
+
+O KDEDive usa dois serviços separados, que podem rodar na sua máquina:
+
+| Função | Serviço usado neste guia | Porta |
+|---|---|---|
+| Transcrever o que você fala | [Speaches](https://github.com/speaches-ai/speaches) (Whisper) | 8881 |
+| Ler a resposta em voz alta | [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) | 8880 |
+
+Você precisa de microfone, alto-falante, `alsa-utils` e Docker.
+
+## 1. Subir os servidores
+
+```bash
+sh scripts/install.sh --voice
+```
+
+Ou manualmente:
+
+```bash
+docker run -d --name kdedive-tts --restart unless-stopped \
+  -p 127.0.0.1:8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu:latest
+
+docker run -d --name kdedive-stt --restart unless-stopped \
+  -p 127.0.0.1:8881:8000 -e WHISPER__TTL=-1 -e WHISPER__COMPUTE_TYPE=int8 \
+  -v kdedive-stt-models:/home/ubuntu/.cache/huggingface/hub \
+  ghcr.io/speaches-ai/speaches:latest-cpu
+
+# baixa o modelo de transcrição
+curl -X POST http://127.0.0.1:8881/v1/models/Systran/faster-whisper-small
+```
+
+Com `WHISPER__TTL=-1` o modelo fica carregado, sem atraso na primeira fala.
+Em CPUs com muitos núcleos, `-e WHISPER__CPU_THREADS=<núcleos físicos>` acelera.
+
+## 2. Configurar
+
+Em `~/.config/kdedive/kdedive.toml`, acrescente. Se `[routing]`, `[control]` ou `[ui]`
+já existirem, ponha as linhas na seção existente.
+
+```toml
+# Transcrição
+[providers.whisper]
+kind = "openai-transcribe"
+endpoint = "http://127.0.0.1:8881/v1"
+model = "Systran/faster-whisper-small"
+transcription_language = "pt"
+
+[routing]
+speech = "whisper"
+
+[control]
+# Só obedece a falas que comecem com uma destas palavras.
+wake_enabled = true
+wake_words = ["Computador", "Dive"]
+# Silêncio que encerra a frase, em milissegundos.
+min_silence_ms = 1000
+
+# Respostas faladas
+[voice_output]
+enabled = true
+endpoint = "http://127.0.0.1:8880/v1"
+model = "kokoro"
+voice = "pf_dora"       # outras em português: pm_alex, pm_santa
+sample_rate = 24000
+```
+
+Depois confira com `kdedive doctor` e inicie com `kdedive run` (sem `--text-only`).
+Diga, por exemplo, “Computador, quanto é seis vezes sete?”.
+
+## 3. Ligar e desligar pelo menu
+
+Abra o menu do painel flutuante do KDEDive:
+
+- **Mic ligado / Mic desligado**: liga e desliga a escuta.
+- **Resposta falada**: liga e desliga a leitura em voz alta. A resposta continua no
+  balão. A escolha vale a partir da próxima resposta e fica salva em
+  `[ui] silent_replies`. A linha só aparece com `[voice_output] enabled = true`.
+
+## Problemas comuns
+
+| Sintoma | O que verificar |
+|---|---|
+| Não ouve | `arecord -d 3 teste.wav && aplay teste.wav`; o menu deve mostrar “Mic ligado” |
+| Ouve e ignora | A frase precisa começar com uma palavra de `wake_words` |
+| Corta a frase no meio | Aumente `min_silence_ms` |
+| Transcreve mal | Use um modelo maior, como `Systran/faster-whisper-medium` (mais lento) |
+| Balão aparece sem som | `docker ps` deve listar `kdedive-tts`; confira a saída de áudio do KDE |

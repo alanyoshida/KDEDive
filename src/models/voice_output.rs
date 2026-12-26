@@ -1,7 +1,10 @@
 //! Optional streaming PCM synthesis of assistant speech.
 use std::{
     borrow::Cow,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU8, Ordering},
+    },
     time::Duration,
 };
 
@@ -120,6 +123,27 @@ pub fn resolve_api_key(
         ..Default::default()
     })?;
     Ok(key)
+}
+
+/// Spoken replies as switched from the panel: not configured, on or off.
+/// One process hosts one voice, so the choice is process-wide.
+static SPOKEN_REPLIES: AtomicU8 = AtomicU8::new(0);
+
+/// `None` when no voice output is configured.
+pub fn spoken_replies() -> Option<bool> {
+    match SPOKEN_REPLIES.load(Ordering::Relaxed) {
+        0 => None,
+        state => Some(state == 1),
+    }
+}
+
+pub fn set_spoken_replies(on: Option<bool>) {
+    let state = match on {
+        None => 0,
+        Some(true) => 1,
+        Some(false) => 2,
+    };
+    SPOKEN_REPLIES.store(state, Ordering::Relaxed);
 }
 
 pub fn build_with_store(

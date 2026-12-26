@@ -461,6 +461,15 @@ impl Sheet<'_> {
             false,
             model.recording.ui_notice().map(|key| l.text(key)),
         );
+        if let Some(on) = model.spoken_replies {
+            self.row(
+                l.text(MsgKey::PanelSpokenReplies),
+                Some(l.text(if on { MsgKey::TuiOn } else { MsgKey::TuiOff })),
+                Some(Action(PanelAction::ToggleSpeech)),
+                false,
+                None,
+            );
+        }
         self.divider();
         self.row(
             l.text(MsgKey::PanelLanguage),

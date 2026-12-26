@@ -542,6 +542,7 @@ impl DaemonServer {
                 settings: s.settings,
                 recording: s.recording,
                 watch: s.watch,
+                spoken_replies: crate::models::voice_output::spoken_replies(),
             }));
         }
     }
@@ -914,6 +915,23 @@ impl DaemonServer {
             SetLocale(v) => patch.locale = Some(v),
             SetHudStyle(v) => patch.hud_style = Some(v),
             SetHudAnchor(v) => patch.hud_anchor = Some(v),
+            ToggleSpeech => {
+                use crate::models::voice_output::{set_spoken_replies, spoken_replies};
+                let Some(on) = spoken_replies().map(|on| !on) else {
+                    return Failure::Invalid("voice_output_unavailable").into();
+                };
+                set_spoken_replies(Some(on));
+                let path = self.0.config.clone();
+                let saved = tokio::task::spawn_blocking(move || {
+                    crate::config::persist::save_silent_replies(&path, !on)
+                })
+                .await;
+                if !matches!(saved, Ok(Ok(()))) {
+                    tracing::warn!("spoken_replies_not_saved");
+                }
+                self.refresh_panel().await;
+                return IpcResponse::Accepted;
+            }
             ToggleMute => {
                 return self
                     .update_settings(patch, true, true)

@@ -1092,7 +1092,9 @@ impl Owner {
                 if let Some(slice) = stream_slice
                     && let Some(audio) = self.audio.clone()
                 {
-                    if self.stream_speech.is_none() {
+                    if self.stream_speech.is_none()
+                        && crate::models::voice_output::spoken_replies() != Some(false)
+                    {
                         let key = self.playback_key();
                         if let Ok(Some(speech)) = crate::models::voice_output::stream_sentences(
                             self.runtime.voice_output.clone(),
@@ -1154,7 +1156,9 @@ impl Owner {
             announce(revision, ReplyStage::Text, reading);
             return;
         };
-        if !voice_output::eligible(true, brain_audio, &text) {
+        if voice_output::spoken_replies() == Some(false)
+            || !voice_output::eligible(true, brain_audio, &text)
+        {
             announce(revision, ReplyStage::Text, reading);
             return;
         }

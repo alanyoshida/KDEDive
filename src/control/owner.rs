@@ -1447,6 +1447,7 @@ impl Owner {
             review: Some(self.review_status()),
             handoff_stop_failed: self.handoff_stop_failed,
             settings,
+            spoken_replies: crate::models::voice_output::spoken_replies(),
             ..Default::default()
         };
         if let Some(tray) = &self.runtime.tray {
@@ -1473,6 +1474,10 @@ impl Owner {
             }
             Stop | Quit => {
                 let _ = self.interrupt(Terminated).await;
+            }
+            ToggleSpeech => {
+                use crate::models::voice_output::{set_spoken_replies, spoken_replies};
+                set_spoken_replies(spoken_replies().map(|on| !on));
             }
             ToggleMute => {
                 self.set_muted(!self.muted).await;
