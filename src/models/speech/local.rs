@@ -287,8 +287,13 @@ mod engine {
         use_it(&mut loaded.as_mut().unwrap().1)
     }
 
+    /// Load the model and run one second of silence: the first run on a GPU
+    /// prepares its shaders, which the first utterance should not wait for.
     pub(super) fn preload() -> Result<(), ModelError> {
-        with_session(|_| Ok(()))
+        with_session(|session| {
+            let _ = session.run(&[0.; 16_000], &RunOptions::default());
+            Ok(())
+        })
     }
 
     pub(super) fn run(pcm: &[i16], language: Option<String>) -> Result<String, ModelError> {
