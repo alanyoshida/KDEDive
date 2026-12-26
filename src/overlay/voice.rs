@@ -22,7 +22,7 @@ pub enum ReplyStage {
 }
 
 /// Longest reply kept for the panel, in graphemes.
-const REPLY_LIMIT: usize = 700;
+const REPLY_LIMIT: usize = 8_000;
 
 #[derive(Clone, PartialEq, Eq)]
 enum VoiceText {
@@ -198,6 +198,12 @@ fn panel_text(reply: &str) -> String {
 }
 
 impl VoiceLine {
+    /// An answer (or the command understood). It stays on screen while the
+    /// microphone is muted or the session is paused.
+    pub(super) fn is_reply(&self) -> bool {
+        matches!(self.text, VoiceText::Reply { .. })
+    }
+
     pub fn body(&self) -> Option<&str> {
         match &self.text {
             VoiceText::Reply { body, .. } => Some(body).filter(|b| !b.is_empty()).map(|b| &**b),

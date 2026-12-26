@@ -95,6 +95,8 @@ pub(super) enum UiInput {
     PanelDrag(i32, i32, bool),
     PanelScroll(i32),
     CardScroll(i32),
+    /// Wheel over the panel while no review card is up.
+    ReplyScroll(i32),
     TogglePanel,
     Text(String),
     Preedit(ImeEdit),
@@ -712,6 +714,9 @@ struct Hud<S> {
     replay_visible: bool,
     pill: Option<Pixmap>,
     next_frame: Instant,
+    /// Scroll of the reply being read, and which text it belongs to.
+    reply_scroll: u32,
+    reply_body: String,
     /// Microphone levels last painted into the wave.
     meter_seen: [f32; crate::audio::meter::BARS],
     transient: bool,
@@ -796,6 +801,8 @@ impl<S: Surfaces> Hud<S> {
             replay_visible: false,
             pill: None,
             next_frame: Instant::now(),
+            reply_scroll: 0,
+            reply_body: String::new(),
             meter_seen: [0.; crate::audio::meter::BARS],
             transient: false,
             live: false,
@@ -1028,7 +1035,15 @@ impl<S: Surfaces> Hud<S> {
                     self.chrome.model.recording.is_active() != v.recording.is_active();
                 if mute_changed {
                     self.accept_pending(self.context.generation_id);
-                    self.context.voice_line = None;
+                    // A reply is still worth reading with the microphone off.
+                    if !self
+                        .context
+                        .voice_line
+                        .as_ref()
+                        .is_some_and(|l| l.is_reply())
+                    {
+                        self.context.voice_line = None;
+                    }
                 }
                 self.chrome.model = *v;
                 let voice_cleared = self.retire_voice(Instant::now());
@@ -1368,7 +1383,7 @@ impl<S: Surfaces> Hud<S> {
         self.voice_revision = Some(line.revision);
         let now = Instant::now();
         let previous = self.context.voice_line.take();
-        if line.expires_at <= now || self.voice_blocked() {
+        if line.expires_at <= now || self.voice_blocked(line.is_reply()) {
             return previous.is_some();
         }
         if previous.is_none() && !self.chrome.compact && line.label(self.options.locale).is_some() {
@@ -1379,15 +1394,15 @@ impl<S: Surfaces> Hud<S> {
         true
     }
 
-    fn voice_blocked(&self) -> bool {
+    fn voice_blocked(&self, reply: bool) -> bool {
         !self.live
             || self.retired
-            || self.chrome.model.settings.muted
+            || (!reply && self.chrome.model.settings.muted)
             || self.chrome.model.recording.state
                 == crate::recording::RecordingState::ProtectedPaused
             || self.context.sharing()
             || self.context.presentation != HudPresentation::None
-            || self.context.pause_cause.is_some()
+            || (!reply && self.context.pause_cause.is_some())
             || self.handoff_active()
             || voice_display::suppressed()
     }
@@ -1419,9 +1434,10 @@ impl<S: Surfaces> Hud<S> {
         let eligible = self.scene.as_ref().is_some_and(|scene| match scene.pill {
             PillState::Listening => true,
             PillState::Ready | PillState::Running => line.phase != VoicePhase::Draft,
+            PillState::Paused => line.is_reply(),
             _ => false,
         });
-        if eligible && line.expires_at > now && !self.voice_blocked() {
+        if eligible && line.expires_at > now && !self.voice_blocked(line.is_reply()) {
             return false;
         }
         self.context.voice_line = None;
@@ -1835,10 +1851,12 @@ impl<S: Surfaces> Hud<S> {
         }
         if repaint && !compact {
             layout.muted = self.chrome.model.settings.muted;
-            let reflow = matches!(
+            let answered = voice.is_some_and(|line| line.is_reply());
+            let reflow = (matches!(
                 state,
                 PillState::Ready | PillState::Running | PillState::Listening
-            ) && layout.card.is_none()
+            ) || (*state == PillState::Paused && answered))
+                && layout.card.is_none()
                 && !moving;
             let body = self
                 .context
@@ -1868,6 +1886,11 @@ impl<S: Surfaces> Hud<S> {
                 if !layout.speech_width(fraction) {
                     self.expanding_since = None;
                 }
+                if body.unwrap_or_default() != self.reply_body {
+                    self.reply_body = body.unwrap_or_default().to_owned();
+                    self.reply_scroll = 0;
+                }
+                layout.reply_scroll = self.reply_scroll;
                 layout.set_reply(body, &mut self.renderer.fonts);
             }
             self.chrome.ensure_panel_view(
@@ -2375,6 +2398,24 @@ impl<S: Surfaces> Hud<S> {
                 UiInput::PanelScroll(rows) => repaint |= self.chrome.panel_scroll(rows),
                 UiInput::PanelHover(point) => repaint |= self.chrome.panel_hover(point),
                 UiInput::PanelDrag(x, y, end) => repaint |= self.chrome.panel_drag(x, y, end),
+                UiInput::ReplyScroll(rows) => {
+                    if let Some(layout) = &mut self.layout
+                        && layout.reply_overflow > 0
+                    {
+                        // Three lines a notch.
+                        let step = (60. * layout.scale) as i32;
+                        let next = (self.reply_scroll as i32 + rows * step)
+                            .clamp(0, layout.reply_overflow as i32);
+                        self.reply_scroll = next as u32;
+                        layout.reply_scroll = next as u32;
+                        repaint = true;
+                        // Someone is reading: do not take it away.
+                        if let Some(line) = &mut self.context.voice_line {
+                            let stay = Instant::now() + Duration::from_secs(60);
+                            line.expires_at = line.expires_at.max(stay);
+                        }
+                    }
+                }
                 UiInput::CardScroll(rows) if rows != 0 => {
                     let layout = self.layout.as_mut().unwrap();
                     if platform::card_scroll_hit(&self.context.presentation, &state, layout)

@@ -241,6 +241,7 @@ pub fn heard_prefix(
 }
 
 pub mod meter;
+pub mod ptt;
 
 pub trait AudioBackend: Send + Sync {
     fn capture_16k(&self) -> BoxStream<'static, Result<Pcm, AudioError>>;

@@ -484,6 +484,12 @@ pub struct ControlSettings {
     pub pacing: ActionPacing,
     pub wake_enabled: bool,
     pub wake_words: Vec<String>,
+    /// Hear only while the shortcut is held. No wake word is needed then.
+    #[serde(default, skip_serializing_if = "crate::control::is_false")]
+    pub push_to_talk: bool,
+    /// Such as "F9" or "Ctrl+Space". Empty means F9.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub push_to_talk_key: String,
     pub early_asr_ms: u64,
     pub min_silence_ms: u64,
     pub min_speech_ms: u64,
@@ -537,6 +543,8 @@ impl Default for ControlSettings {
             pacing: ActionPacing::default(),
             wake_enabled: false,
             wake_words: Vec::new(),
+            push_to_talk: false,
+            push_to_talk_key: String::new(),
             early_asr_ms: 250,
             min_silence_ms: 600,
             min_speech_ms: 100,

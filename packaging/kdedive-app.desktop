@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=KDEDive
+GenericName=Assistente de voz
+Comment=Controle o KDE Plasma por voz ou texto
+Exec="@BIN@" daemon start
+Icon=kdedive
+Terminal=false
+Categories=Utility;Accessibility;
+Keywords=voz;assistente;microfone;automação;
+Actions=stop;
+
+[Desktop Action stop]
+Name=Parar o KDEDive
+Exec="@BIN@" daemon stop

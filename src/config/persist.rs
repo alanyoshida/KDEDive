@@ -91,6 +91,18 @@ pub fn save_runtime_settings_patch(path: &Path, p: &RuntimeSettingsPatch) -> io:
     save_document(path, doc, io::ErrorKind::InvalidData).map(drop)
 }
 
+/// Persist the panel's push-to-talk mode and shortcut.
+pub fn save_push_to_talk(path: &Path, enabled: bool, key: &str) -> io::Result<()> {
+    let _guard = credentials::lock(path)?;
+    let source = fs::read_to_string(path)?;
+    let mut doc = source
+        .parse::<DocumentMut>()
+        .map_err(|_| io::ErrorKind::InvalidData)?;
+    field(&mut doc, "control", "push_to_talk", enabled)?;
+    field(&mut doc, "control", "push_to_talk_key", key)?;
+    save_document(path, doc, io::ErrorKind::InvalidData).map(drop)
+}
+
 /// Persist the panel's spoken replies switch.
 pub fn save_silent_replies(path: &Path, silent: bool) -> io::Result<()> {
     let _guard = credentials::lock(path)?;

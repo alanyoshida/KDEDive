@@ -19,6 +19,8 @@ pub enum PanelAction {
     Stop,
     ToggleMute,
     ToggleSpeech,
+    ToggleTalkMode,
+    ChangeTalkKey,
     ResetSession,
     SelectSkin(SkinId),
     SetLocale(Locale),
@@ -49,6 +51,8 @@ pub struct QuickPanel {
     pub watch: crate::daemon::WatchStatus,
     /// `None` hides the switch: no voice output is configured.
     pub spoken_replies: Option<bool>,
+    /// `None` hides the push-to-talk rows.
+    pub talk: Option<crate::audio::ptt::Settings>,
 }
 
 impl QuickPanel {

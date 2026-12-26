@@ -210,6 +210,12 @@ msg_keys! {
     PanelMode,
     PanelPacing,
     PanelSpokenReplies,
+    PanelTalkMode,
+    PanelTalkOpen,
+    PanelTalkHold,
+    PanelTalkKey,
+    PanelTalkPress,
+    PanelTalkTaken,
     PanelMicOn,
     PanelMicOff,
     PanelMicUnmute,
@@ -690,9 +696,9 @@ mod tests {
     }
 
     #[test]
-    fn all_486_keys_have_clean_translations_and_ascii_fallbacks() {
+    fn all_492_keys_have_clean_translations_and_ascii_fallbacks() {
         assert_eq!(Locale::ALL.len(), 9);
-        assert_eq!(MsgKey::ALL.len(), 479);
+        assert_eq!(MsgKey::ALL.len(), 485);
         for &key in MsgKey::ALL {
             let expected_slots = slots(I18nCatalog::new(Locale::En).text(key));
             for locale in Locale::ALL {

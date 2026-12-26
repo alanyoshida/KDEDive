@@ -380,13 +380,26 @@ pub(super) fn draw_buffer(
     color: Color,
     buffer: &mut Buffer,
 ) {
+    draw_scrolled((fonts, cache), pixels, b, color, buffer, 0);
+}
+
+/// Draw `buffer` into `b`, moved up by `scroll` pixels and clipped to the box.
+fn draw_scrolled(
+    (fonts, cache): (&mut FontSystem, &mut SwashCache),
+    pixels: &mut Pixmap,
+    b: Rect,
+    color: Color,
+    buffer: &mut Buffer,
+    scroll: u32,
+) {
+    let scroll = scroll as i32;
     let (pw, ph) = (pixels.width() as i32, pixels.height() as i32);
     let dst = pixels.data_mut();
     // cosmic-text's draw callback reports unscrolled glyph coordinates.
     let left = buffer.scroll().horizontal.round() as i32;
     buffer.draw(fonts, cache, color, |x, y, w, h, c| {
         let x = x - left;
-        for py in y..y + h as i32 {
+        for py in y - scroll..y - scroll + h as i32 {
             for px in x..x + w as i32 {
                 let (dx, dy) = (b.x + px, b.y + py);
                 if px < 0
@@ -1336,13 +1349,25 @@ impl Renderer {
         }
         if let Some((area, text)) = &layout.reply {
             let mut buffer = wrap_text(&mut self.fonts, text, Some(area.width), s, Weight::NORMAL);
-            draw_buffer(
+            let scroll = layout.reply_scroll.min(layout.reply_overflow);
+            draw_scrolled(
                 (&mut self.fonts, &mut self.cache),
                 &mut p,
                 *area,
                 INK,
                 &mut buffer,
+                scroll,
             );
+            if layout.reply_overflow > 0 {
+                let total = (area.height + layout.reply_overflow) as f32;
+                let thumb = (area.height as f32 * area.height as f32 / total).max(16. * s);
+                let travel = area.height as f32 - thumb;
+                let y = area.y as f32 + travel * scroll as f32 / layout.reply_overflow as f32;
+                let x = (area.x + area.width as i32) as f32 + 6. * s;
+                if let Some(path) = line_path((x, y + s), (x, y + thumb - s)) {
+                    stroke(&mut p, &path, MUTED, 3. * s);
+                }
+            }
         }
         if let Some((area, text)) = &layout.review {
             let mut buffer =

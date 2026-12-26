@@ -842,6 +842,43 @@ async fn uncertain_speech_never_enters_a_retained_hud_command() {
 }
 
 #[tokio::test]
+async fn a_typed_question_opens_the_box_with_the_whole_reply() {
+    let hud = Arc::new(Recorder::default());
+    let control = hud.start().await;
+    control.begin_edit().await.unwrap();
+    hud.io.hud.push(OverlayEvent::SubmitCommand(
+        "what is six times seven".into(),
+    ));
+    until(|| !hud.io.brains.lock().unwrap().is_empty()).await;
+    let brain = hud.io.brains.lock().unwrap()[0].1.clone();
+    let reply = "Six times seven is forty two. ".repeat(60);
+    brain
+        .unbounded_send(BrainEvent::TextDelta(reply.clone()))
+        .unwrap();
+    brain.unbounded_send(BrainEvent::Finished).unwrap();
+    until(|| {
+        hud.cues.lock().unwrap().iter().any(|cue| {
+            matches!(&cue.kind, HudCueKind::Voice(Some(line))
+                if line.body().is_some_and(|body| body.starts_with("Six times seven")))
+        })
+    })
+    .await;
+    until(|| hud.last().0.pill == PillState::Ready).await;
+    let generation = hud.cues.lock().unwrap().iter().rev().find_map(|cue| {
+        matches!(&cue.kind, HudCueKind::Voice(Some(_))).then_some(cue.generation_id)
+    });
+    assert_eq!(generation, Some(hud.last().1.generation_id));
+    assert!(
+        !hud.cues
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|cue| matches!(cue.kind, HudCueKind::Voice(None)))
+    );
+    control.stop().await.unwrap();
+}
+
+#[tokio::test]
 async fn an_understood_command_opens_the_box_with_its_words() {
     let hud = Recorder::listening(false);
     let control = hud.start_with_voice_transcript().await;

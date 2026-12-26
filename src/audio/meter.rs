@@ -60,6 +60,13 @@ pub fn record(samples: &[i16]) {
     if cfg!(test) {
         return;
     }
+    // With push-to-talk, the wave stays flat until the key is down.
+    let flat = [0; 320];
+    let samples = if super::ptt::passing() {
+        samples
+    } else {
+        &flat
+    };
     METER.lock().unwrap().record(samples, Instant::now());
 }
 

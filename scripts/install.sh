@@ -74,7 +74,22 @@ else
     run cargo install --git "$repo" --locked --force --root "$prefix"
 fi
 
-# 4. Voz local (opcional): transcrição e fala em contêineres Docker
+# 4. Atalho no menu de aplicativos
+data=${XDG_DATA_HOME:-$HOME/.local/share}
+if [ -f "$source_dir/packaging/kdedive-app.desktop" ]; then
+    run mkdir -p "$data/applications" "$data/icons/hicolor/scalable/apps"
+    run cp "$source_dir/packaging/kdedive.svg" "$data/icons/hicolor/scalable/apps/kdedive.svg"
+    printf '+ criar %s\n' "$data/applications/kdedive-app.desktop"
+    if [ "$dry" = 0 ]; then
+        escaped=$(printf '%s' "$prefix/bin/kdedive" | sed 's/[&|\\]/\\&/g')
+        sed "s|@BIN@|$escaped|g" "$source_dir/packaging/kdedive-app.desktop" \
+            >"$data/applications/kdedive-app.desktop"
+    fi
+else
+    echo "Atalho não instalado: rode este script a partir do repositório clonado."
+fi
+
+# 5. Voz local (opcional): transcrição e fala em contêineres Docker
 if [ "$voice" = 1 ] || ask "Configurar a voz local (transcrição e fala, via Docker, alguns GB)?"; then
     if ! command -v docker >/dev/null 2>&1; then
         if ask "Docker não encontrado. Instalar o pacote docker.io?"; then

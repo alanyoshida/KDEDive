@@ -218,6 +218,9 @@ pub struct PillLayout {
     pub(super) review_unknown: bool,
     /// Final reply shown in rows added under everything else.
     pub(super) reply: Option<(Rect, String)>,
+    /// Pixels of reply hidden below the box, and how far it is scrolled.
+    pub(super) reply_overflow: u32,
+    pub(super) reply_scroll: u32,
     reply_extra: u32,
     pub(super) host: Rect,
     pub(super) locale: Locale,
@@ -366,6 +369,8 @@ impl PillLayout {
             review: None,
             review_unknown: false,
             reply: None,
+            reply_overflow: 0,
+            reply_scroll: 0,
             reply_extra: 0,
             editor: None,
             stop: None,
@@ -610,6 +615,7 @@ impl PillLayout {
     pub(super) fn set_reply(&mut self, text: Option<&str>, fonts: &mut FontSystem) {
         self.bounds.height -= std::mem::take(&mut self.reply_extra);
         self.reply = None;
+        self.reply_overflow = 0;
         let Some(text) = text else {
             return;
         };
@@ -623,20 +629,16 @@ impl PillLayout {
             .host
             .height
             .saturating_sub(self.bounds.height + px(12.));
-        let cap = measure(fonts, "1\n2\n3\n4\n5\n6\n7\n8\n9\n10").min(room);
-        let mut shown = text.to_owned();
-        let mut height = measure(fonts, &shown);
-        while height > cap && shown.chars().count() > 40 {
-            let keep = shown.chars().count() * 9 / 10;
-            shown = shown.chars().take(keep).collect::<String>() + "…";
-            height = measure(fonts, &shown);
-        }
-        let height = height.min(cap);
+        let cap = measure(fonts, "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12").min(room);
+        let full = measure(fonts, text);
+        let height = full.min(cap);
         if height == 0 {
             return;
         }
         let area = rect(margin, self.bounds.height, width, height);
-        self.reply = Some((area, shown));
+        self.reply = Some((area, text.to_owned()));
+        self.reply_overflow = full - height;
+        self.reply_scroll = self.reply_scroll.min(self.reply_overflow);
         self.reply_extra = height + px(12.);
         self.bounds.height += self.reply_extra;
         self.bounds.y = self.bounds.y.min(
@@ -983,7 +985,12 @@ mod tests {
         assert_eq!(layout.face_height(), face);
         let long = "palavra ".repeat(400);
         layout.set_reply(Some(&long), &mut renderer.fonts);
-        assert!(layout.bounds.height <= face + 260);
+        assert!(layout.bounds.height <= face + 300);
+        assert!(
+            layout.reply_overflow > 0,
+            "the rest is reached by scrolling"
+        );
+        assert_eq!(layout.reply.as_ref().unwrap().1, long);
         layout.set_reply(None, &mut renderer.fonts);
         assert_eq!(layout.bounds.height, face);
     }

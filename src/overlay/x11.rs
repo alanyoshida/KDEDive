@@ -930,6 +930,8 @@ impl Windows {
                             .is_none_or(|r| r.contains(e.event_x >> 16, e.event_y >> 16))
                     {
                         inputs.push(UiInput::CardScroll(delta));
+                    } else if e.event == self.pill.window && self.face != FaceKind::Trusted {
+                        inputs.push(UiInput::ReplyScroll(delta));
                     }
                 }
                 Event::XinputButtonPress(e)

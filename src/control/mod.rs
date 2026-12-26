@@ -1250,6 +1250,8 @@ pub enum TranscriptEntry<'a> {
     },
     /// Accepted as an instruction, without the wake word.
     Command(&'a str),
+    /// The final answer, as shown in the panel.
+    Reply(&'a str),
 }
 
 pub type TranscriptSink = Arc<dyn Fn(TranscriptEntry<'_>) + Send + Sync>;

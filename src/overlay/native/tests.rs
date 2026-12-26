@@ -954,6 +954,33 @@ async fn private_voice_coalesces_by_revision_and_retires_on_protection_and_hando
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_reply_stays_readable_while_paused_and_scrolls_with_the_wheel() {
+    let mut hud = live_on(1280, 800);
+    show(&mut hud, PillState::Paused);
+    let text = "palavra ".repeat(600);
+    let reply = VoiceLine::reply(
+        7,
+        1,
+        crate::overlay::ReplyStage::Text,
+        &text,
+        Duration::from_secs(30),
+    );
+    feedback(&hud, 7, 1, HudCueKind::Voice(Some(reply)));
+    hud.poll().unwrap();
+    let layout = hud.layout.as_ref().unwrap();
+    assert!(layout.reply.is_some(), "the answer must show while paused");
+    assert!(layout.reply_overflow > 0);
+    assert_eq!(layout.reply_scroll, 0);
+
+    hud.windows.inputs.push(UiInput::ReplyScroll(1));
+    hud.poll().unwrap();
+    assert!(hud.layout.as_ref().unwrap().reply_scroll > 0);
+    hud.windows.inputs.push(UiInput::ReplyScroll(-100));
+    hud.poll().unwrap();
+    assert_eq!(hud.layout.as_ref().unwrap().reply_scroll, 0);
+}
+
+#[tokio::test(start_paused = true)]
 async fn private_voice_expires_rejects_retired_content_and_never_uses_editor_text() {
     let mut hud = live_on(1280, 96);
     show(&mut hud, PillState::Listening);

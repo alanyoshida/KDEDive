@@ -91,6 +91,25 @@ tail -f ~/.config/kdedive/voice.log
 Esse arquivo guarda o que foi falado perto do microfone. Apague quando quiser; ao
 chegar a 1 MB ele vira `voice.log.1`.
 
+## Segurar para falar (push-to-talk)
+
+No menu do painel:
+
+- **Microfone**: alterna entre **Aberto** e **Segurar tecla**.
+- **Atalho para falar**: clique e pressione a tecla nova (Esc cancela). O padrão é F9.
+  Valem F1 a F12, letras, números, Espaço, Pause, Insert e combinações com Ctrl,
+  Alt, Shift ou Super.
+
+No modo **Segurar tecla**, o áudio só é ouvido enquanto a tecla está pressionada,
+**não é preciso dizer a palavra de ativação**, e a frase termina quando você solta.
+Pausas de até 4 segundos com a tecla pressionada não cortam a frase.
+
+As escolhas ficam salvas em `[control] push_to_talk` e `push_to_talk_key`.
+
+Limitações: funciona em sessão X11; o atalho fica reservado para o KDEDive enquanto
+ele roda; e apertar a tecla durante uma ação pausa a automação, como qualquer outra
+tecla.
+
 ## 3. Ligar e desligar pelo menu
 
 Abra o menu do painel flutuante do KDEDive:

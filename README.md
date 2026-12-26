@@ -30,6 +30,8 @@ Por enquanto o foco é somente o KDE Plasma:
 - Balão com a resposta abaixo do painel flutuante, sem marcas de markdown.
 - Colar com Ctrl+V no campo de texto do painel.
 - Botão no menu para ligar e desligar a resposta falada.
+- Push-to-talk com atalho configurável pelo menu.
+- Onda do microfone ao lado de "Ouvindo", balão com o comando e histórico em `voice.log`.
 - Transcrição vazia (ruído) não desliga mais o microfone.
 
 ## Instalação
@@ -42,6 +44,10 @@ git clone https://github.com/alanyoshida/KDEDive.git
 cd KDEDive
 sh scripts/install.sh            # --dry-run mostra o que seria feito
 ```
+
+Depois de instalado, abra o **KDEDive** pelo menu de aplicativos do KDE (ou pelo
+KRunner). Ele roda em segundo plano, sem terminal. Para encerrar, clique com o botão
+direito no atalho e escolha **Parar o KDEDive**, ou rode `kdedive daemon stop`.
 
 ### Dependências
 

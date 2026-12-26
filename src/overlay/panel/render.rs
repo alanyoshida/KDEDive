@@ -461,6 +461,31 @@ impl Sheet<'_> {
             false,
             model.recording.ui_notice().map(|key| l.text(key)),
         );
+        if let Some(talk) = &model.talk {
+            self.row(
+                l.text(MsgKey::PanelTalkMode),
+                Some(l.text(if talk.enabled {
+                    MsgKey::PanelTalkHold
+                } else {
+                    MsgKey::PanelTalkOpen
+                })),
+                Some(Action(PanelAction::ToggleTalkMode)),
+                false,
+                None,
+            );
+            let value = if talk.capturing {
+                l.text(MsgKey::PanelTalkPress)
+            } else {
+                talk.key.as_str()
+            };
+            self.row(
+                l.text(MsgKey::PanelTalkKey),
+                Some(value),
+                Some(Action(PanelAction::ChangeTalkKey)),
+                false,
+                talk.taken.then(|| l.text(MsgKey::PanelTalkTaken)),
+            );
+        }
         if let Some(on) = model.spoken_replies {
             self.row(
                 l.text(MsgKey::PanelSpokenReplies),

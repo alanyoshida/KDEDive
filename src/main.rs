@@ -220,6 +220,16 @@ fn bind_runtime(
         ),
         BrainPlan::Disabled => ("disabled", "unknown", None),
     };
+    if let (true, Some(dir)) = (
+        app.routing.speech.provider() != "disabled",
+        default_config_dir(),
+    ) {
+        let key = match app.control.push_to_talk_key.as_str() {
+            "" => kdedive::audio::ptt::DEFAULT_KEY,
+            key => key,
+        };
+        kdedive::audio::ptt::start(app.control.push_to_talk, key, dir.join("kdedive.toml"));
+    }
     kdedive::models::voice_output::set_spoken_replies(
         app.voice_output.enabled.then_some(!app.ui.silent_replies),
     );
@@ -351,6 +361,7 @@ async fn launch(
                 TranscriptEntry::Partial(_) => Ok(()),
                 TranscriptEntry::Final(text) => logging::voice::append(&history, "ouvido", text),
                 TranscriptEntry::Command(text) => logging::voice::append(&history, "comando", text),
+                TranscriptEntry::Reply(text) => logging::voice::append(&history, "resposta", text),
                 TranscriptEntry::Ignored { reason, text } => {
                     logging::voice::append(&history, &format!("ignorado ({reason})"), text)
                 }
@@ -363,7 +374,7 @@ async fn launch(
                 TranscriptEntry::Partial(text) => Entry::Partial(text),
                 TranscriptEntry::Final(text) => Entry::Final(text),
                 TranscriptEntry::Ignored { reason, text } => Entry::Ignored { reason, text },
-                TranscriptEntry::Command(_) => return,
+                TranscriptEntry::Command(_) | TranscriptEntry::Reply(_) => return,
             });
         }));
     }

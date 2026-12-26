@@ -787,7 +787,7 @@ impl<'a> RememberIntent<'a> {
 }
 
 fn addressed<'a>(config: &ControlConfig, text: &'a str) -> Option<&'a str> {
-    if !config.wake_enabled {
+    if !config.wake_enabled || crate::audio::ptt::enabled() {
         return Some(text);
     }
     let text = text.trim_start();

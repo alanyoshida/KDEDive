@@ -1138,7 +1138,10 @@ impl Owner {
             return;
         }
         // Long enough to read, about 15 characters a second.
-        let reading = Duration::from_secs((text.chars().count() as u64 / 15).clamp(8, 45));
+        let reading = Duration::from_secs((text.chars().count() as u64 / 12).clamp(20, 180));
+        if let Some(emit) = &self.runtime.transcript {
+            emit(TranscriptEntry::Reply(&text));
+        }
         let hud = self.feedback();
         let speaking = self.speaking.clone();
         let generation = self.status.generation_id;
@@ -1306,6 +1309,15 @@ impl Owner {
             .take_while(|chunk| futures::future::ready(chunk.is_ok()))
             .filter_map(|chunk| futures::future::ready(chunk.ok()))
             .boxed();
+        let mut config = self.config.clone();
+        let pcm = if crate::audio::ptt::enabled() {
+            // Holding the key is the address, and releasing it ends the sentence.
+            config.wake_enabled = false;
+            config.min_silence_ms = crate::audio::ptt::PAUSE_MS;
+            crate::audio::ptt::gate(pcm)
+        } else {
+            pcm
+        };
         let ctx = self.context(CancellationToken::new());
         let (signal, stop) = mpsc::channel(1);
         self.stop = stop;
@@ -1322,7 +1334,7 @@ impl Owner {
                     self.models.speech.as_ref(),
                     ctx,
                     pcm,
-                    &self.config,
+                    &config,
                     None,
                     (!duplex).then_some(audio),
                 )
@@ -1435,10 +1447,21 @@ impl Owner {
             self.context.decider_projection().to_vec(),
         );
         let cancel = token.drop_guard();
+        let held = crate::audio::ptt::enabled();
         mic.check = Some(AddressCheck {
             transcript,
             decision: Box::pin(async move {
                 let _cancel = cancel;
+                if held {
+                    // The user addressed the agent by holding the key.
+                    drop(decision);
+                    return VoiceInput::Decided {
+                        origin,
+                        destination_generation,
+                        text: command_text,
+                        outcome: AddressOutcome::Command,
+                    };
+                }
                 let outcome = match tokio::time::timeout_at(deadline, decision).await {
                     Ok(Ok(AddressabilityVerdict::Command)) => AddressOutcome::Command,
                     Ok(Ok(AddressabilityVerdict::Uncertain)) => AddressOutcome::Uncertain,

@@ -20,6 +20,13 @@ fn without_a_terminal_it_installs_no_packages_and_no_voice_servers() {
 }
 
 #[test]
+fn the_application_menu_entry_is_part_of_the_installation() {
+    let (_, text) = run(&["--dry-run"]);
+    assert!(text.contains("kdedive-app.desktop"), "{text}");
+    assert!(text.contains("kdedive.svg"), "{text}");
+}
+
+#[test]
 fn unknown_options_are_refused() {
     assert!(!run(&["--forca"]).0);
 }

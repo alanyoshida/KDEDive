@@ -543,6 +543,7 @@ impl DaemonServer {
                 recording: s.recording,
                 watch: s.watch,
                 spoken_replies: crate::models::voice_output::spoken_replies(),
+                talk: crate::audio::ptt::settings(),
             }));
         }
     }
@@ -915,6 +916,38 @@ impl DaemonServer {
             SetLocale(v) => patch.locale = Some(v),
             SetHudStyle(v) => patch.hud_style = Some(v),
             SetHudAnchor(v) => patch.hud_anchor = Some(v),
+            ToggleTalkMode => {
+                use crate::audio::ptt;
+                let Some(mut talk) = ptt::settings() else {
+                    return Failure::Invalid("push_to_talk_unavailable").into();
+                };
+                talk.enabled = !talk.enabled;
+                ptt::update(|s| s.enabled = talk.enabled);
+                let path = self.0.config.clone();
+                let saved = tokio::task::spawn_blocking(move || {
+                    crate::config::persist::save_push_to_talk(&path, talk.enabled, &talk.key)
+                })
+                .await;
+                if !matches!(saved, Ok(Ok(()))) {
+                    tracing::warn!("push_to_talk_not_saved");
+                }
+                // Reopen the microphone so the new mode applies at once.
+                if !self.0.settings.borrow().muted {
+                    let control = self.control();
+                    if control.set_muted(true).await.is_err()
+                        || control.set_muted(false).await.is_err()
+                    {
+                        tracing::warn!("microphone_not_reopened");
+                    }
+                }
+                self.refresh_panel().await;
+                return IpcResponse::Accepted;
+            }
+            ChangeTalkKey => {
+                crate::audio::ptt::change_key();
+                self.refresh_panel().await;
+                return IpcResponse::Accepted;
+            }
             ToggleSpeech => {
                 use crate::models::voice_output::{set_spoken_replies, spoken_replies};
                 let Some(on) = spoken_replies().map(|on| !on) else {
