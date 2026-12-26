@@ -1170,7 +1170,13 @@ impl Owner {
             return;
         }
         let key = self.playback_key();
-        announce(revision, ReplyStage::Speaking, Duration::from_secs(60));
+        // Open until all audio is queued; the estimate is generous on purpose.
+        let speaking_for = (text.chars().count() as u64 / 8).clamp(60, 600);
+        announce(
+            revision,
+            ReplyStage::Speaking,
+            Duration::from_secs(speaking_for),
+        );
         // Owner drops this future on interruption, just like queued Brain audio.
         self.playback = Some(Box::pin(async move {
             let started = Instant::now();
@@ -1180,8 +1186,13 @@ impl Owner {
                     let spoken = Duration::from_secs_f64(
                         samples as f64 / f64::from(voice_output::PCM_RATE_HZ),
                     );
-                    let left = spoken.saturating_sub(started.elapsed());
-                    announce(revision + 1, ReplyStage::Speaking, left.max(reading));
+                    // Wait for the player to finish, never past the audio's length.
+                    let limit = Instant::now() + spoken.saturating_sub(started.elapsed()) + LINGER;
+                    while audio.is_playing() && Instant::now() < limit {
+                        tokio::time::sleep(Duration::from_millis(100)).await;
+                    }
+                    // Then the box closes and the panel goes back to listening.
+                    announce(revision + 1, ReplyStage::Speaking, LINGER);
                 }
                 Err(_) => {
                     announce(revision + 1, ReplyStage::Text, reading);
@@ -1285,6 +1296,9 @@ impl Owner {
         self.instant_turn = false;
     }
 }
+
+/// How long the reply stays after its audio ends.
+const LINGER: Duration = Duration::from_secs(3);
 
 impl Owner {
     pub(in crate::control) fn listen(&mut self) {

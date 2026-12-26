@@ -52,8 +52,11 @@ pub trait VoiceOutput: Send + Sync {
 
 pub const PCM_RATE_HZ: u32 = crate::audio::TAP_PLAYBACK_RATE_HZ;
 const PACKET_SAMPLES: usize = 480;
-// Match the Owner's one-minute playback queue, including chunked responses.
-const MAX_PCM_BYTES: usize = PCM_RATE_HZ as usize * 60 * size_of::<i16>();
+// Ten minutes covers the longest reply the panel keeps.
+const MAX_PCM_BYTES: usize = PCM_RATE_HZ as usize * 600 * size_of::<i16>();
+/// Longest wait for the server. Playback time does not count: the response is
+/// read only as fast as it is played.
+const SERVER_WAIT: Duration = Duration::from_secs(60);
 
 /// The caller supplies only a committed final answer, never a streaming delta.
 pub fn eligible(enabled: bool, brain_audio_output: bool, final_reply: &str) -> bool {
@@ -248,13 +251,10 @@ impl Http {
             ));
         }
         self.meter.mark_unpriced();
-        let mut response = self
-            .transport
-            .post("/audio/speech")
-            .timeout(Duration::from_secs(60))
-            .json(&body)
-            .send()
+        let request = self.transport.post("/audio/speech").json(&body).send();
+        let mut response = tokio::time::timeout(SERVER_WAIT, request)
             .await
+            .map_err(|_| ModelError::DeadlineExceeded)?
             .map_err(transport_error)?;
         if !response.status().is_success() {
             return Err(ModelError::Transport(format!(
@@ -271,7 +271,11 @@ impl Http {
         }
         let mut bytes = Vec::with_capacity(PACKET_SAMPLES * 2);
         let mut total = 0;
-        while let Some(chunk) = response.chunk().await.map_err(transport_error)? {
+        while let Some(chunk) = tokio::time::timeout(SERVER_WAIT, response.chunk())
+            .await
+            .map_err(|_| ModelError::DeadlineExceeded)?
+            .map_err(transport_error)?
+        {
             if chunk.len() > MAX_PCM_BYTES - total {
                 return Err(invalid_pcm());
             }
@@ -931,6 +935,22 @@ mod tests {
         );
         assert!(matches!(result, Err(ModelError::Protocol(_))));
         assert_eq!(audio.take_playback(), [vec![1]]);
+    }
+
+    #[tokio::test]
+    async fn a_reply_longer_than_a_minute_is_played_to_the_end() {
+        let (listener, settings) = endpoint().await;
+        let dir = tempfile::tempdir().unwrap();
+        let store = crate::config::EnvFileStore::new(dir.path().join("env"));
+        let output = build_with_store(&settings, &store, SessionMeter::new(None))
+            .unwrap()
+            .unwrap();
+        let data = vec![0; PCM_RATE_HZ as usize * 75 * 2];
+        let (pcm, ()) = tokio::join!(
+            output.synthesize(REPLY),
+            respond(&listener, 200, "audio/pcm", &data)
+        );
+        assert_eq!(pcm.unwrap().len(), data.len() / 2);
     }
 
     #[tokio::test]

@@ -2822,3 +2822,37 @@ async fn paused_hud_uses_the_review_reason_in_each_locale_and_clears_on_resume()
         );
     }
 }
+
+/// A voice whose audio is already over when it is queued.
+struct Spoken;
+
+impl VoiceOutput for Spoken {
+    fn synthesize<'a>(&'a self, _text: &'a str) -> BoxFuture<'a, Result<Pcm, ModelError>> {
+        Box::pin(async { Ok(vec![0; 2400]) })
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn the_reply_box_closes_soon_after_its_audio_ends() {
+    let hud = Recorder::listening(false);
+    let control = hud.start_speaking(Arc::new(Spoken)).await;
+    hud.recognition
+        .push(Ok(SpeechEvent::Final("check the inbox".into())));
+    until(|| !hud.io.brains.lock().unwrap().is_empty()).await;
+    let brain = hud.io.brains.lock().unwrap()[0].1.clone();
+    brain
+        .unbounded_send(BrainEvent::TextDelta("Two new messages. ".repeat(40)))
+        .unwrap();
+    brain.unbounded_send(BrainEvent::Finished).unwrap();
+    // The text is long enough to get twenty seconds or more without audio.
+    until(|| {
+        hud.cues.lock().unwrap().iter().any(|cue| {
+            matches!(&cue.kind, HudCueKind::Voice(Some(line))
+                if line.body().is_some_and(|b| b.contains("Two new messages."))
+                    && line.expires_at.saturating_duration_since(std::time::Instant::now().into())
+                        <= Duration::from_secs(3))
+        })
+    })
+    .await;
+    control.stop().await.unwrap();
+}

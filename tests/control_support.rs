@@ -679,6 +679,36 @@ impl Recorder {
         .await
     }
 
+    /// A session that speaks its replies with `voice`.
+    pub async fn start_speaking(
+        self: &Arc<Self>,
+        voice: Arc<dyn kdedive::models::VoiceOutput>,
+    ) -> ControlHandle {
+        ControlHandle::start_with_runtime(
+            ControlConfig {
+                voice_transcript: true,
+                ..config()
+            },
+            self.io.clone(),
+            self.clone(),
+            Some(self.io.clone()),
+            ModelBundle {
+                decider: Arc::new(NoopDecider),
+                speech: self.clone(),
+                brain: self.io.clone(),
+                motor: self.io.clone(),
+                verify: self.io.clone(),
+                capabilities: self.io.capabilities,
+            },
+            kdedive::control::ControlRuntime {
+                voice_output: Some(voice),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+    }
+
     pub async fn start_with(
         self: &Arc<Self>,
         desktop: Arc<dyn DesktopBackend>,
