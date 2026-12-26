@@ -2,7 +2,6 @@
 //! Never hide the window to achieve this: Stop stays live throughout.
 use super::*;
 
-#[cfg(not(target_os = "macos"))]
 mod local {
     use super::*;
     use crate::recording::{RecordingError, RecordingErrorCode};
@@ -22,7 +21,6 @@ mod local {
     }
 
     pub(in crate::overlay::native) fn suppressed() -> bool {
-        #[cfg(target_os = "linux")]
         if super::ack::suppressed() {
             return true;
         }
@@ -71,26 +69,20 @@ mod local {
         }
     }
 }
-#[cfg(not(target_os = "macos"))]
+
 pub(crate) use local::VoiceGuard;
-#[cfg(not(target_os = "macos"))]
+
 pub(super) use local::{register, suppressed};
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(test)]
 pub(super) use crate::recording::linux::voice as mac_protocol;
-#[cfg(all(test, not(any(target_os = "macos", target_os = "linux"))))]
-#[path = "../../desktop/macos/voice.rs"]
-pub(super) mod mac_protocol;
 
-#[cfg(any(test, target_os = "macos", target_os = "linux"))]
 pub(super) mod ack {
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    use super::mac_protocol::SuppressVoice;
+
     use super::*;
-    #[cfg(target_os = "linux")]
+
     use crate::recording::linux::SuppressVoice;
-    #[cfg(target_os = "macos")]
-    use crate::recording::macos::SuppressVoice;
+
     use std::{
         sync::OnceLock,
         task::{Context, Poll, Wake, Waker},
@@ -144,8 +136,6 @@ pub(super) mod ack {
         }
     }
 }
-#[cfg(target_os = "macos")]
-pub(super) use ack::suppressed;
 
 impl<S: Surfaces> Hud<S> {
     pub(super) fn clear_for_recording(&mut self) -> ResultOf<()> {

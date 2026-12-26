@@ -34,7 +34,6 @@ pub(super) fn spawn_with_stderr(
     spawn_contained(command, stdin, stdout, stderr, 3)
 }
 
-#[cfg(target_os = "linux")]
 pub(super) fn spawn_with_fd3(
     mut command: Command,
     stdin: PipeReader,
@@ -86,7 +85,7 @@ fn spawn_contained(
             if libc::setpgid(0, 0) != 0 {
                 return Err(io::Error::last_os_error());
             }
-            #[cfg(target_os = "linux")]
+
             if libc::syscall(
                 libc::SYS_close_range,
                 first,

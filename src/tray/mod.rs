@@ -7,26 +7,15 @@ use crate::{
     overlay::panel::{PanelAction, QuickPanel},
 };
 
-#[cfg(all(target_os = "linux", feature = "tray"))]
+#[cfg(feature = "tray")]
 mod linux;
-#[cfg(target_os = "macos")]
-mod macos;
-#[cfg(target_os = "windows")]
-mod win32;
 
 pub fn platform_tray() -> std::sync::Arc<dyn TrayHost> {
-    #[cfg(all(target_os = "linux", feature = "tray"))]
+    #[cfg(feature = "tray")]
     {
         return linux::start();
     }
-    #[cfg(target_os = "windows")]
-    {
-        return win32::start();
-    }
-    #[cfg(target_os = "macos")]
-    {
-        return macos::start();
-    }
+
     #[allow(unreachable_code)]
     std::sync::Arc::new(NoopTrayHost)
 }

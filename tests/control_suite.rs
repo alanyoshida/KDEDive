@@ -6109,7 +6109,6 @@ async fn instant_commands_use_the_desktop_and_leave_brain_for_other_prompts() {
     );
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn instant_urls_use_the_native_launcher_and_require_destructive_review() {
     use std::{env, fs, os::unix::fs::PermissionsExt};
@@ -8107,7 +8106,6 @@ async fn brain_handover_keeps_the_dispatch_outcome_without_the_local_dictation()
     control.stop().await.unwrap();
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn unsupported_aggregate_reload_rejects_remember_before_persisting() {
     use deskdive::{config::MemoryStore, models::LifecycleOperation};
@@ -10987,7 +10985,6 @@ mod m1 {
         assert!(io.applied.lock().unwrap().is_empty());
     }
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn policy_review_source_and_reason_reach_operator_status() {
         let io = Arc::new(Harness::default());

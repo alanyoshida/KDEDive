@@ -1,5 +1,3 @@
-#[path = "../src/desktop/macos/protected.rs"]
-mod protected;
 #[path = "control_support.rs"]
 pub mod support;
 
@@ -288,25 +286,6 @@ fn shift_insert_is_protected_entry_for_key_and_hold_on_both_surface_kinds() {
     );
 }
 
-fn focus_evidence(
-    window_id: u32,
-    system: Result<Option<i32>, protected::ProtectedEntryReason>,
-    app: Result<Option<i32>, protected::ProtectedEntryReason>,
-) -> TextEntryEvidence {
-    let foreground = || protected::Foreground {
-        pid: 12,
-        application: "Editor".into(),
-        window_id,
-        window: 7,
-    };
-    protected::merge_focus(foreground(), system, app, foreground())
-}
-
-fn missing_focus(window_id: u32) -> TextEntryEvidence {
-    let missing = protected::ax_attribute(-25212, None);
-    focus_evidence(window_id, missing, missing)
-}
-
 async fn entry_control(
     entry: TextEntryEvidence,
     cfg: ControlConfig,
@@ -319,6 +298,13 @@ async fn entry_control(
     desktop.io.window.store(42, Ordering::Relaxed);
     let control = desktop.start_with(cfg, Arc::new(NoopDecider)).await;
     (desktop.io.clone(), control)
+}
+
+fn missing_focus(window_id: u32) -> TextEntryEvidence {
+    TextEntryEvidence::UnknownFocus {
+        application: "Editor".into(),
+        window_id: window_id.to_string(),
+    }
 }
 
 #[tokio::test]
@@ -355,88 +341,6 @@ async fn guide_and_dry_run_never_actuate_or_offer_unknown_focus_confirmation() {
         }
         assert!(io.applied.lock().unwrap().is_empty());
     }
-}
-
-#[tokio::test]
-async fn only_dual_ax_no_value_can_offer_a_named_review() {
-    use protected::{ax_attribute, check_roles, check_trust};
-    let cfg = ControlConfig {
-        unknown_text_focus: UnknownTextFocus::Confirm,
-        ..config()
-    };
-    let missing = ax_attribute(-25212, None);
-    let secure = Some("AXSecureTextField");
-    for other in [
-        ax_attribute(-25205, None),
-        ax_attribute(-25204, None),
-        ax_attribute(0, None),
-        ax_attribute(-25212, Some(7)),
-        ax_attribute(0, Some(7)),
-        Err(check_trust(true, true).unwrap_err()),
-        Err(check_trust(false, false).unwrap_err()),
-        Err(check_roles(secure, Ok(None)).unwrap_err()),
-        Err(check_roles(Some("AXTextField"), Ok(secure)).unwrap_err()),
-    ] {
-        for evidence in [
-            focus_evidence(42, missing, other),
-            focus_evidence(42, other, missing),
-        ] {
-            let (io, control) = entry_control(evidence, cfg.clone()).await;
-            let result = submit(&control, press("x")).await;
-            assert!(matches!(result, ResultMsg::Failed(_)), "{other:?}");
-            assert_eq!(control.status().await.unwrap().review_id, None);
-            assert!(io.applied.lock().unwrap().is_empty());
-        }
-    }
-    let (io, control) = entry_control(missing_focus(42), cfg).await;
-    review(&control, press("x")).await;
-    let details = io.last_review().details;
-    assert_eq!(details.application.as_deref(), Some("Editor"));
-    assert_eq!(
-        details.action,
-        deskdive::overlay::ReviewAction::Text { characters: 1 }
-    );
-    assert!(io.applied.lock().unwrap().is_empty());
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
-async fn reviewed_text_rechecks_each_character_and_revokes_on_first_change() {
-    use TextEntryEvidence::*;
-    let paste = || async {
-        protected::before_key_down(
-            "V",
-            &["Meta".into()],
-            &Default::default(),
-            &Default::default(),
-            || missing_focus(42),
-        )
-        .await
-    };
-    for change in [missing_focus(43), Clear, Protected, Unavailable] {
-        let mut probes = [missing_focus(42), change, missing_focus(42)].into_iter();
-        let mut posted = String::new();
-        protected::with_reviewed_focus(missing_focus(42), async {
-            let result = protected::type_text(
-                "🎵bc",
-                || std::future::ready(Ok(probes.next().unwrap())),
-                |ch| {
-                    posted.push(ch);
-                    Ok(())
-                },
-            )
-            .await;
-            assert!(result.is_err());
-            assert_eq!(posted, "🎵");
-            assert_eq!(probes.len(), 1);
-            assert!(paste().await.is_err());
-        })
-        .await;
-    }
-    protected::with_reviewed_focus(missing_focus(42), async {
-        paste().await.unwrap();
-    })
-    .await;
-    assert!(paste().await.is_err());
 }
 
 #[tokio::test]
@@ -1101,7 +1005,6 @@ async fn unavailable_probe_in_another_window_never_sends_pinned_text_to_decider(
 async fn positive_protection_survives_unavailable_entry_evidence_for_the_same_window() {
     for source in [
         InterventionSource::Win32LowLevelHook,
-        #[cfg(target_os = "linux")]
         InterventionSource::XInput2,
     ] {
         let desktop = Arc::new(Desktop {
@@ -1210,7 +1113,6 @@ async fn equal_unavailable_entry_samples_respect_the_effective_review_policy() {
 async fn unavailable_uia_or_at_spi_evidence_is_strict_only_when_configured() {
     for source in [
         InterventionSource::Win32LowLevelHook,
-        #[cfg(target_os = "linux")]
         InterventionSource::XInput2,
     ] {
         for review_policy in [
@@ -1480,7 +1382,6 @@ async fn local_denial_precedes_missing_confirmation_for_a_reviewable_key() {
     assert!(io.applied.lock().unwrap().is_empty());
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn external_policy_required_review_without_trusted_overlay_returns_confirmation_unavailable()
 {
@@ -1493,7 +1394,6 @@ async fn external_policy_required_review_without_trusted_overlay_returns_confirm
     }
 }
 
-#[cfg(unix)]
 async fn check_headless_review(review_policy: ReviewPolicy) {
     let io = Arc::new(Harness::default());
     let mut cfg = config();

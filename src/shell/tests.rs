@@ -331,7 +331,6 @@ fn acp_authentication_model_and_protocol_failures_are_distinct() {
     }
 }
 
-#[cfg(unix)]
 mod processes {
     use super::*;
     use crate::shell::ShellFailure::*;

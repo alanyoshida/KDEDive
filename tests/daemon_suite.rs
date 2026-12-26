@@ -351,7 +351,6 @@ async fn shutdown_revokes_control_and_releases_inputs_before_recording_finishes(
     assert!(controller.status().last_file.is_some());
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn default_ipc_socket_serves_short_and_long_homes() {
     use std::{
@@ -437,7 +436,6 @@ async fn default_ipc_socket_serves_short_and_long_homes() {
     fs::remove_dir_all(fallback.parent().unwrap()).unwrap();
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn private_socket_recovers_dead_instance_and_shuts_down() {
     use std::{
@@ -682,7 +680,7 @@ async fn memory_is_scoped_private_and_rejects_sensitive_lines() {
     assert!(!dir.path().join("memory").exists());
     assert!(!dir.path().join("skins").exists());
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "Use large text");
-    #[cfg(unix)]
+
     {
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
@@ -1208,7 +1206,6 @@ async fn panel_mute_blocks_voice_without_persisting_it() {
     assert_eq!(server.control().status().await.unwrap().grant_owner, None);
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn ipc_rejects_forged_requests_and_oversized_frames_before_dispatch() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -1410,7 +1407,6 @@ async fn ipc_v2_review_is_optional_on_status_and_registration_and_absent_from_se
     server.control().stop().await.unwrap();
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn handoff_closes_a_stalled_observation_response_before_resume() {
     use deskdive::{
@@ -1486,7 +1482,6 @@ async fn handoff_closes_a_stalled_observation_response_before_resume() {
     task.await.unwrap().unwrap();
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn jpeg_bin_v1_requires_both_peers_and_the_current_listener_nonce() {
     use deskdive::{
@@ -1602,7 +1597,6 @@ async fn jpeg_bin_v1_requires_both_peers_and_the_current_listener_nonce() {
     task.await.unwrap().unwrap();
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn ipc_v2_rejects_v1_mutations_and_keeps_status_compatible() {
     use deskdive::{daemon::ipc::IpcWireRequest, i18n::Locale};
@@ -1687,7 +1681,6 @@ async fn ipc_v2_rejects_v1_mutations_and_keeps_status_compatible() {
     task.await.unwrap().unwrap();
 }
 
-#[cfg(unix)]
 fn point_move() -> deskdive::control::Update {
     use deskdive::{
         control::{Action, Update},
@@ -1699,7 +1692,6 @@ fn point_move() -> deskdive::control::Update {
     })
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn status_falls_back_once_when_an_older_v2_daemon_closes_the_stream() {
     use deskdive::{
@@ -2611,7 +2603,6 @@ async fn status_reports_live_voice_device_recovery_and_degraded_states() {
     }
 }
 
-#[cfg(unix)]
 mod v05_ipc {
     use super::*;
     use deskdive::{
@@ -3439,7 +3430,6 @@ async fn resident_daemon_stays_alive_on_stop_and_resumes_for_local_operator() {
         .unwrap();
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn retired_v2_requests_return_an_explicit_error_without_starting_work() {
     use serde_json::json;

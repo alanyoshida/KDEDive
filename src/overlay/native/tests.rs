@@ -1006,7 +1006,6 @@ async fn private_voice_expires_rejects_retired_content_and_never_uses_editor_tex
     }
 }
 
-#[cfg(not(target_os = "macos"))]
 #[test]
 fn mac_recording_wakes_the_hud_and_waits_for_a_committed_clear_until_stop() {
     use voice_display::{ack as mac, mac_protocol};
@@ -1769,7 +1768,6 @@ async fn drag_is_discrete_on_full_frames_and_expires_with_phase() {
     assert_eq!(hud.pill.as_ref().unwrap().data(), expected.data());
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test(start_paused = true)]
 async fn root_click_distinguishes_old_stop_from_new_confirm() {
     let mut hud = live_hud();
@@ -1853,7 +1851,6 @@ async fn retirement_clears_active_and_pending_cues_before_next_scene() {
     assert!(!has_marks(hud.windows.canvas.as_ref().unwrap()));
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test(start_paused = true)]
 async fn old_stop_is_guarded_when_redock_keeps_the_same_window_origin() {
     let mut hud = live_hud();
@@ -3166,7 +3163,6 @@ async fn expired_impacts_are_removed_before_the_first_remapped_frame() {
     assert!(hud.windows.visible && !hud.windows.stale_on_map);
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test(start_paused = true)]
 async fn x11_rejects_pre_presentation_clicks_even_after_settle_and_across_wrap() {
     for presented in [500u32, 3, u32::MAX - 1] {
@@ -3280,7 +3276,6 @@ async fn changed_presentation_rearms_confirm_but_repainting_same_review_does_not
     );
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test(start_paused = true)]
 async fn queued_editor_click_cannot_cancel_a_new_review() {
     let mut hud = live_on(1920, 96);
@@ -3362,7 +3357,6 @@ fn redraw_does_not_reopen_a_dismissed_editor() {
     }
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn stale_editor_click_does_not_resume_newly_paused_session() {
     for state in [PillState::Running, PillState::Ready] {
@@ -3398,7 +3392,6 @@ fn stale_editor_click_does_not_resume_newly_paused_session() {
     }
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test(start_paused = true)]
 async fn consecutive_presentations_preserve_displaced_stop_until_drained() {
     let mut hud = live_on(1920, 96);
@@ -3440,7 +3433,6 @@ async fn consecutive_presentations_preserve_displaced_stop_until_drained() {
     assert!(hud.prior_stops.is_empty());
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test(start_paused = true)]
 async fn two_displaced_docks_do_not_turn_intervening_editor_click_into_stop() {
     let mut hud = live_on(1280, 96);
@@ -3496,7 +3488,6 @@ async fn two_displaced_docks_do_not_turn_intervening_editor_click_into_stop() {
     assert!(events.next().now_or_never().is_none());
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test(start_paused = true)]
 async fn stationary_stop_survives_review_id_change_before_new_marker() {
     let mut hud = live_on(1920, 96);
@@ -3552,7 +3543,6 @@ async fn stationary_stop_survives_review_id_change_before_new_marker() {
     assert!(hud.prior_stops.is_empty());
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn stationary_stop_click_after_dpi_redock_but_before_marker_still_stops() {
     let mut hud = live_on(1920, 96);

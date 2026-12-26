@@ -1,5 +1,5 @@
 //! End-to-end Owner and stdio tests. The scripted peer is not an installed agent.
-#![cfg(target_os = "linux")]
+
 #[path = "control_support.rs"]
 pub mod support;
 

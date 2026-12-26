@@ -89,18 +89,12 @@ pub(super) fn lock(path: &Path) -> io::Result<File> {
         Some(_) => {
             // Older lock files have inherited permissions. Never read or write their contents.
             let mut options = File::options();
-            #[cfg(unix)]
+
             {
                 use std::os::unix::fs::OpenOptionsExt;
                 options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
             }
-            #[cfg(windows)]
-            {
-                use std::os::windows::fs::OpenOptionsExt;
-                options.custom_flags(
-                    windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT,
-                );
-            }
+
             options.read(true).write(true).open(&path)?
         }
     };

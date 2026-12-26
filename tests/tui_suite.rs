@@ -55,7 +55,7 @@ async fn probe_draws_then_clears() {
     assert!(overlay.scene().unwrap().shapes.is_empty());
     assert!(desktop.recorded().is_empty());
 }
-#[cfg(target_os = "linux")]
+
 #[tokio::test]
 async fn native_display_check() {
     if std::env::var_os("DISPLAY").is_some() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
@@ -596,7 +596,6 @@ fn live_selection_waits_for_authority_and_submits_only_one_correlated_shell_prom
     );
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn live_status_reads_the_additive_handoff_field_on_the_wire() {
     use deskdive::daemon::{CurrentStatus, LocalIpcClient, ipc::IpcWireRequest};
@@ -1710,7 +1709,6 @@ fn binding_paste_edits_only_the_model_override() {
     );
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn clipboard_reader_discards_failed_incomplete_and_timed_out_output() {
     use tokio::{
@@ -1759,7 +1757,7 @@ fn credentials_never_leave_the_private_store() {
         assert_eq!(store.lookup(&reference).unwrap().unwrap().expose(), secret);
         assert!(!fs::read_to_string(&path).unwrap().contains(secret));
         assert!(!path.parent().unwrap().join("env").exists());
-        #[cfg(unix)]
+
         {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(

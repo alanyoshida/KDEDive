@@ -74,8 +74,6 @@ async fn run_child(test: &str, case: &str, ca_file: Option<&Path>) {
     let tunnels = match case {
         "trusted" => 4,
         // A bad explicit Schannel bundle is rejected before opening a socket.
-        #[cfg(all(target_os = "windows", target_arch = "aarch64"))]
-        "unusable" => 0,
         _ => 2,
     };
     let key = if case == "trusted" {
@@ -141,7 +139,6 @@ async fn exchange(url: &str) -> bool {
     }
 }
 
-#[cfg(not(all(target_os = "windows", target_arch = "aarch64")))]
 async fn check_both(host: &str, expected: Trust) {
     use std::sync::Arc;
     use tokio_rustls::{
@@ -221,103 +218,3 @@ async fn check_both(host: &str, expected: Trust) {
 }
 
 // Use the same DER fixtures without pulling a rustls provider into ARM64 tests.
-#[cfg(all(target_os = "windows", target_arch = "aarch64"))]
-async fn check_both(host: &str, expected: Trust) {
-    use std::process::Stdio;
-    use tokio::{
-        io::{AsyncBufReadExt, BufReader},
-        process::Command,
-    };
-    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-
-    const SERVER: &str = r#"
-import base64, hashlib, socket, ssl, sys, tempfile
-from pathlib import Path
-
-scheme, trusted = sys.argv[1:]
-context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-with tempfile.TemporaryDirectory() as directory:
-    chain = Path(directory) / "server.pem"
-    key = base64.encodebytes(Path("localhost-test-key.der").read_bytes()).decode("ascii")
-    cert = ssl.DER_cert_to_PEM_cert(Path("localhost.der").read_bytes())
-    chain.write_text(cert + "-----BEGIN PRIVATE KEY-----\n" + key + "-----END PRIVATE KEY-----\n", encoding="ascii")
-    context.load_cert_chain(chain)
-names = []
-context.set_servername_callback(lambda sock, name, ctx: names.append(name))
-with socket.socket() as listener:
-    listener.bind(("127.0.0.1", 0))
-    listener.listen(1)
-    print(listener.getsockname()[1], flush=True)
-    peer, _ = listener.accept()
-peer.settimeout(4)
-head = b""
-try:
-    with context.wrap_socket(peer, server_side=True) as tls:
-        while b"\r\n\r\n" not in head:
-            block = tls.recv(4096)
-            if not block:
-                break
-            head += block
-        if trusted == "yes":
-            assert names == ["localhost"], names
-            lines = head.decode("ascii").split("\r\n")
-            headers = {k.lower(): v.strip() for k, v in (line.split(":", 1) for line in lines[1:] if line)}
-            if scheme == "https":
-                assert lines[0].startswith("POST ") and headers["x-project"] == "http-only"
-                tls.sendall(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
-            else:
-                assert lines[0].startswith("GET ") and "x-project" not in headers
-                key = headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-                accept = base64.b64encode(hashlib.sha1(key.encode("ascii")).digest())
-                tls.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + b"\r\n\r\n")
-except (ssl.SSLError, ConnectionError):
-    if trusted == "yes":
-        raise
-if trusted == "no":
-    assert not head, "client sent data before verifying the certificate"
-"#;
-    for scheme in ["https", "wss"] {
-        if expected == Trust::InvalidBundle {
-            let url = format!("{scheme}://{host}");
-            assert!(matches!(
-                Transport::new(&url, None, "authorization"),
-                Err(super::ModelError::Config(_))
-            ));
-            if scheme == "wss" {
-                let request = url.into_client_request().unwrap();
-                assert!(matches!(
-                    super::dial_ws(request).await,
-                    Err(super::ModelError::Config(_))
-                ));
-            }
-            continue;
-        }
-        let trusted = expected == Trust::Trusted;
-        timeout(Duration::from_secs(5), async {
-            let mut child = Command::new("python")
-                .args([
-                    "-I",
-                    "-c",
-                    SERVER,
-                    scheme,
-                    if trusted { "yes" } else { "no" },
-                ])
-                .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tls"))
-                .stdout(Stdio::piped())
-                .kill_on_drop(true)
-                .spawn()
-                .expect("Python 3 is required for the Windows ARM64 TLS fixture");
-            let mut port = String::new();
-            BufReader::new(child.stdout.take().unwrap())
-                .read_line(&mut port)
-                .await
-                .unwrap();
-            let port: u16 = port.trim().parse().expect("TLS fixture did not start");
-            let url = format!("{scheme}://{host}:{port}");
-            assert_eq!(exchange(&url).await, trusted, "{url}");
-            assert!(child.wait().await.unwrap().success(), "{url}");
-        })
-        .await
-        .expect("TLS loopback exchange timed out");
-    }
-}

@@ -85,7 +85,6 @@ fn transcript_slow_reader_never_blocks_the_producer() {
     assert!(lines.lines().all(|line| line == expected));
 }
 
-#[cfg(target_os = "linux")]
 fn recorder(script: &str) -> tempfile::TempDir {
     use std::{fs, os::unix::fs::symlink, path::Path};
 
@@ -96,7 +95,6 @@ fn recorder(script: &str) -> tempfile::TempDir {
     dir
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn microphone_selection_and_local_packet_report() {
     use deskdive::audio::{self, MicrophoneStatus};
@@ -175,7 +173,6 @@ async fn microphone_selection_and_local_packet_report() {
     assert_eq!(stalled.unwrap().status, MicrophoneStatus::Stalled);
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn capture_requires_a_complete_packet_every_two_seconds_even_on_silence() {
     use deskdive::audio::{AudioBackend, AudioError, LinuxAudio};

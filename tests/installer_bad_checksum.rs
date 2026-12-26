@@ -1,7 +1,4 @@
-#![cfg(all(
-    any(target_os = "linux", target_os = "macos"),
-    any(target_arch = "x86_64", target_arch = "aarch64")
-))]
+#![cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 
 use std::{env::consts::ARCH, fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
 use tokio::{

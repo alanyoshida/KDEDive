@@ -192,11 +192,9 @@ mod tests {
             JsonlLedger::new(dir.path().join("logs")).unwrap(),
         )
         .unwrap();
-        #[cfg(unix)]
+
         let endpoint = dir.path().join("run/mcp.sock");
-        #[cfg(windows)]
-        let endpoint =
-            std::path::PathBuf::from(format!(r"\\.\pipe\deskdive-test-{}", Uuid::new_v4()));
+
         let listener = spawn_ipc_server(&endpoint, server.clone()).unwrap();
         let nonce = server.instance().nonce;
         let id = host.status().await.unwrap().session_id;

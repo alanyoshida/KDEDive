@@ -799,7 +799,7 @@ async fn file_loading_redaction_and_process_precedence() {
             "# comment\nFILE_KEY=plain-value\nQUOTED_KEY=\"quoted=value\"\nSHELL_KEY=wrong\n",
         )
         .unwrap();
-        #[cfg(unix)]
+
         {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&env_file, std::fs::Permissions::from_mode(0o600)).unwrap();
@@ -2826,20 +2826,7 @@ async fn doctor_auth_attempts_each_realtime_route_once_and_never_prints_credenti
             .env("TEST_AUTH", "private-fixture")
             .args(["doctor", "--auth", "--json", "--config"])
             .arg(path);
-        #[cfg(windows)]
-        for key in [
-            "SystemRoot",
-            "WINDIR",
-            "SYSTEMDRIVE",
-            "PATH",
-            "TEMP",
-            "TMP",
-            "COMSPEC",
-        ] {
-            if let Some(value) = std::env::var_os(key) {
-                command.env(key, value);
-            }
-        }
+
         let serve = async {
             let (tcp, _) = tokio::time::timeout(Duration::from_secs(15), listener.accept())
                 .await

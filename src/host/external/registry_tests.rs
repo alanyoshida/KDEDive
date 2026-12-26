@@ -852,7 +852,7 @@ fn applied(image_bytes: usize) -> RequestState {
         review_progress: None,
         observation: (image_bytes != 0).then(|| HostObservation {
             observation_id: 4,
-            #[cfg(any(all(test, unix), target_os = "macos"))]
+            #[cfg(test)]
             ocr: None,
             bounds: Rect {
                 x: 0,

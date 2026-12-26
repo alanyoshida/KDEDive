@@ -67,11 +67,9 @@ async fn legacy_and_uncertain_replies_never_replay() {
     }
 }
 
-#[cfg(unix)]
 #[path = "control_support.rs"]
 pub mod support;
 
-#[cfg(unix)]
 mod resident {
     use super::*;
     use deskdive::{

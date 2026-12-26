@@ -45,7 +45,7 @@ impl From<ImageError> for SaveError {
 #[must_use]
 pub struct PendingScreenshot {
     configured: PathBuf,
-    #[cfg(target_os = "linux")]
+
     directory: fs::File,
     file: fs::File,
     temp: PathBuf,
@@ -69,7 +69,6 @@ fn checked_metadata(path: &Path) -> Result<fs::Metadata, SaveError> {
     }
 }
 
-#[cfg(unix)]
 fn check_identity(original: &fs::File, current: fs::Metadata) -> Result<(), SaveError> {
     use std::os::unix::fs::MetadataExt;
     let original = original.metadata()?;
@@ -81,7 +80,7 @@ fn check_identity(original: &fs::File, current: fs::Metadata) -> Result<(), Save
 
 // Pin each component before resolving the next. The retained directory
 // descriptor also anchors cleanup if the configured path is later redirected.
-#[cfg(target_os = "linux")]
+
 fn open_directory(dir: &Path) -> Result<(fs::File, PathBuf), SaveError> {
     use std::os::{fd::AsRawFd, unix::fs::OpenOptionsExt};
 
@@ -107,7 +106,7 @@ fn open_directory(dir: &Path) -> Result<(fs::File, PathBuf), SaveError> {
     Ok((handle, path))
 }
 
-#[cfg(any(target_os = "macos", all(test, unix)))]
+#[cfg(test)]
 fn normalize_macos_root(
     dir: PathBuf,
     read_link: impl Fn(&str) -> Option<PathBuf>,
@@ -127,20 +126,6 @@ fn normalize_macos_root(
         }
     }
     Ok(dir)
-}
-
-#[cfg(not(target_os = "linux"))]
-fn checked_directory(dir: &Path) -> Result<PathBuf, SaveError> {
-    let mut path = PathBuf::new();
-    for part in dir.components() {
-        path.push(part);
-        if let Component::Normal(_) = part
-            && !checked_metadata(&path)?.is_dir()
-        {
-            return Err(SaveError::UnsafePath);
-        }
-    }
-    Ok(path)
 }
 
 fn validate_png(png: &[u8]) -> Result<(), SaveError> {
@@ -197,17 +182,14 @@ pub fn stage_png(
     validate_png(png)?;
     check_cancel(cancel)?;
     let configured = std::path::absolute(dir)?;
-    #[cfg(target_os = "macos")]
-    let configured = normalize_macos_root(configured, |root| fs::read_link(root).ok())?;
-    #[cfg(target_os = "linux")]
+
     let (directory, dir) = open_directory(&configured)?;
-    #[cfg(not(target_os = "linux"))]
-    let dir = checked_directory(&configured)?;
+
     let name = format!("deskdive-{}", Uuid::new_v4());
     let temp = dir.join(format!(".{name}.tmp"));
     let mut pending = PendingScreenshot {
         configured,
-        #[cfg(target_os = "linux")]
+
         directory,
         file: private_fs::create_private(&temp)?,
         temp,
@@ -222,13 +204,11 @@ pub fn stage_png(
 
 impl PendingScreenshot {
     fn check_temp(&self) -> Result<(), SaveError> {
-        #[cfg(not(target_os = "linux"))]
-        checked_directory(&self.configured)?;
         let current = checked_metadata(&self.temp)?;
         if !current.is_file() {
             return Err(SaveError::UnsafePath);
         }
-        #[cfg(unix)]
+
         check_identity(&self.file, current)?;
         Ok(())
     }
@@ -237,7 +217,7 @@ impl PendingScreenshot {
     pub fn commit(self) -> Result<(), SaveError> {
         // Publication adds a second link until Drop removes the temporary name.
         private_fs::verify_private(&self.file, true).map_err(|_| SaveError::UnsafePath)?;
-        #[cfg(target_os = "linux")]
+
         check_identity(
             &self.directory,
             open_directory(&self.configured)?.0.metadata()?,
@@ -404,7 +384,6 @@ mod tests {
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
-    #[cfg(unix)]
     #[test]
     fn rechecks_private_mode_before_publication() {
         use std::os::unix::fs::PermissionsExt;
@@ -429,7 +408,6 @@ mod tests {
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
-    #[cfg(unix)]
     #[test]
     fn symlink_target_fails_finalization_and_cleans_temp() {
         let dir = tempfile::tempdir().unwrap();
@@ -446,7 +424,6 @@ mod tests {
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
-    #[cfg(unix)]
     #[test]
     fn macos_root_aliases_require_exact_link_targets() {
         for name in ["var", "tmp", "etc"] {
@@ -469,7 +446,6 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
     #[test]
     fn stages_under_tmp_but_rejects_nested_links() {
         let dir = tempfile::tempdir_in("/tmp").unwrap();
@@ -484,15 +460,13 @@ mod tests {
             )
         };
         let pending = stage(dir.path().to_owned()).unwrap();
-        #[cfg(target_os = "macos")]
-        assert_eq!(pending.configured, dir.path().canonicalize().unwrap());
+
         pending.commit().unwrap();
         let link = dir.path().join("link");
         std::os::unix::fs::symlink(dir.path(), &link).unwrap();
         assert!(matches!(stage(link), Err(SaveError::UnsafePath)));
     }
 
-    #[cfg(unix)]
     #[test]
     fn rejects_symlinked_directory_and_ancestor() {
         let dir = tempfile::tempdir().unwrap();
@@ -515,7 +489,6 @@ mod tests {
         assert_eq!(fs::read_dir(real.join("child")).unwrap().count(), 0);
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn swapped_directory_cannot_redirect_publication_or_cleanup() {
         let dir = tempfile::tempdir().unwrap();
@@ -535,7 +508,6 @@ mod tests {
         assert_eq!(fs::read_dir(other).unwrap().count(), 1);
     }
 
-    #[cfg(unix)]
     #[test]
     fn replaced_temp_is_neither_published_nor_deleted() {
         let dir = tempfile::tempdir().unwrap();

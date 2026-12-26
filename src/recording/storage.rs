@@ -67,7 +67,7 @@ impl RecordingFile {
             )
         })?;
         let mut builder = fs::DirBuilder::new();
-        #[cfg(unix)]
+
         {
             use std::os::unix::fs::DirBuilderExt;
             builder.mode(0o700);
@@ -119,7 +119,7 @@ impl RecordingFile {
             suffix += 1;
         }
         fs::rename(&self.temp, &path).map_err(io_error)?;
-        #[cfg(unix)]
+
         let _ = File::open(&self.dir).and_then(|dir| dir.sync_all());
         Ok(path)
     }

@@ -208,26 +208,6 @@ pub fn parse_endpoint(endpoint: &str) -> Result<Url, ModelError> {
 
 // Schannel does not read SSL_CERT_FILE. Keep its system roots and verification
 // defaults, and give HTTP and WebSocket handshakes the same extra anchors.
-#[cfg(all(target_os = "windows", target_arch = "aarch64"))]
-fn native_connector(url: &Url) -> Result<Option<native_tls::TlsConnector>, ModelError> {
-    if !matches!(url.scheme(), "https" | "wss") {
-        return Ok(None);
-    }
-    let Some(path) = std::env::var_os("SSL_CERT_FILE") else {
-        return Ok(None);
-    };
-    let invalid = || ModelError::Config("Cannot load certificates from SSL_CERT_FILE".into());
-    let pem = std::fs::read_to_string(path).map_err(|_| invalid())?;
-    let roots = native_tls::Certificate::stack_from_pem(pem.as_bytes()).map_err(|_| invalid())?;
-    if roots.is_empty() {
-        return Err(invalid());
-    }
-    let mut builder = native_tls::TlsConnector::builder();
-    for root in roots {
-        builder.add_root_certificate(root);
-    }
-    builder.build().map(Some).map_err(|_| invalid())
-}
 
 /// Use reqwest's system matcher, but never interpret a malformed selected
 /// proxy as permission to send a diagnostic directly.
@@ -288,11 +268,7 @@ impl Transport {
             value.set_sensitive(true);
             headers.insert(header, value);
         }
-        #[cfg(all(target_os = "windows", target_arch = "aarch64"))]
-        let client = match native_connector(&base)? {
-            Some(connector) => client.use_preconfigured_tls(connector),
-            None => client,
-        };
+
         let client = client
             .redirect(reqwest::redirect::Policy::none())
             .build()
@@ -461,11 +437,7 @@ async fn ws_attempt(
             false,
         )
     })?;
-    #[cfg(all(target_os = "windows", target_arch = "aarch64"))]
-    let connector = native_connector(&url)
-        .map_err(|error| (error, false))?
-        .map(tokio_tungstenite::Connector::NativeTls);
-    #[cfg(not(all(target_os = "windows", target_arch = "aarch64")))]
+
     let connector = None;
     let socket = proxy::connect(&url).await.map_err(|error| (error, false))?;
     let _ = socket.set_nodelay(true);

@@ -76,10 +76,8 @@ impl LocalListener {
             ConnectionScope::FrameTap => ".tap",
             ConnectionScope::Controller => ".controller",
         });
-        #[cfg(unix)]
+
         return ipc::resolve_endpoint(name.into());
-        #[cfg(windows)]
-        name.into()
     }
 
     pub fn bind(
@@ -93,10 +91,7 @@ impl LocalListener {
 }
 
 impl OwnerRestrictedListener for LocalListener {
-    #[cfg(unix)]
     type Stream = tokio::net::UnixStream;
-    #[cfg(windows)]
-    type Stream = tokio::net::windows::named_pipe::NamedPipeServer;
 
     fn accept(&mut self) -> BoxFuture<'_, io::Result<Self::Stream>> {
         Box::pin(self.listener.accept())
@@ -674,7 +669,6 @@ mod tests {
         host.control().stop().await.unwrap();
     }
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn private_listeners_use_distinct_scoped_endpoints() {
         use std::os::unix::fs::PermissionsExt;

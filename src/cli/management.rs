@@ -146,9 +146,7 @@ pub fn ipc_permission_denied_detail(error: &io::Error) -> String {
         .raw_os_error()
         .map(|code| format!(" (OS error {code})"))
         .unwrap_or_default();
-    #[cfg(windows)]
-    let guidance = "The daemon named pipe only accepts the current user outside AppContainer or sandboxed processes.";
-    #[cfg(not(windows))]
+
     let guidance = "The daemon IPC socket only accepts connections from the owning user.";
     format!("IPC permission denied{os}. {guidance}")
 }

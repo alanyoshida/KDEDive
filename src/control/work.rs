@@ -607,19 +607,7 @@ impl Work {
         // Even a backend returning immediately must give pending takeover events
         // a chance to preempt the next primitive in a burst.
         tokio::task::yield_now().await;
-        #[cfg(windows)]
-        if matches!(primitive, Primitive::Text(_))
-            && let Some(attempt) = &self.attempt
-        {
-            return crate::desktop::win32::TEXT_STEP
-                .scope(attempt.step.clone(), self.apply_now(frame, primitive))
-                .await;
-        }
-        #[cfg(target_os = "macos")]
-        if let Some(focus @ TextEntryEvidence::UnknownFocus { .. }) = self.entry.take() {
-            let apply = self.apply_now(frame, primitive);
-            return crate::desktop::macos::protected::with_reviewed_focus(focus, apply).await;
-        }
+
         self.apply_now(frame, primitive).await
     }
 
@@ -1141,19 +1129,7 @@ impl Work {
                             started_at,
                             completed_at: Instant::now(),
                         };
-                        #[cfg(windows)]
-                        if name == "open_url" && self.policy.win32() {
-                            let cancel = self.ctx.cancellation_token.clone();
-                            return Ok(crate::desktop::win32::Launcher::reconcile_open_url(
-                                &target,
-                                receipt,
-                                cancel,
-                                |handler| async move {
-                                    native::reconcile_foreground(self, &handler, receipt).await
-                                },
-                            )
-                            .await);
-                        }
+
                         if name == "launch_app" && self.policy.win32() {
                             let result = native::reconcile_foreground(self, &target, receipt).await;
                             return Ok(match result {

@@ -1146,8 +1146,7 @@ impl Owner {
         let reply = text.clone();
         let announce = move |revision, stage, lasts: Duration| {
             *speaking.lock().unwrap() = Some(Instant::now() + lasts);
-            let line =
-                crate::overlay::VoiceLine::reply(generation, revision, stage, &reply, lasts);
+            let line = crate::overlay::VoiceLine::reply(generation, revision, stage, &reply, lasts);
             hud.send(HudCueKind::Voice(Some(line)));
         };
         let voice = (self.runtime.voice_output.clone(), self.audio.clone());

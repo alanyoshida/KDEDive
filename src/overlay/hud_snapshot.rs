@@ -110,7 +110,7 @@ pub fn current() -> Option<Arc<HudSnapshot>> {
 
 // Read only the last *published* grid. A failed native upload must never
 // become the baseline for a later partial update.
-#[cfg(any(windows, test))]
+#[cfg(test)]
 pub(super) fn recording_tiles(
     workspace: Rect,
     layout_generation: u64,
@@ -163,7 +163,7 @@ pub(super) fn recording_tiles(
     })
 }
 
-#[cfg(any(windows, test))]
+#[cfg(test)]
 fn copy_tile(image: &Pixmap, x: usize, y: usize) -> Option<super::RecordingTile> {
     use super::RECORDING_TILE_EDGE as EDGE;
     let stride = image.width() as usize;

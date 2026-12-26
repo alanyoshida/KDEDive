@@ -111,12 +111,10 @@ pub fn finish_storage(guard: Guard, path: &Path) -> u128 {
     drain_us
 }
 
-#[cfg(target_os = "linux")]
 pub fn rss_kib(pid: u32) -> u64 {
     proc_kib(pid, "VmRSS:")
 }
 
-#[cfg(target_os = "linux")]
 fn proc_kib(pid: u32, field: &str) -> u64 {
     fs::read_to_string(format!("/proc/{pid}/status"))
         .unwrap()
@@ -135,14 +133,7 @@ fn emit(i: u64) {
 }
 
 pub fn current_rss() -> Option<u64> {
-    #[cfg(target_os = "linux")]
-    {
-        Some(rss_kib(std::process::id()))
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        None
-    }
+    Some(rss_kib(std::process::id()))
 }
 
 pub fn sync_log(path: &Path) {
@@ -261,7 +252,7 @@ pub fn logging_case(role: &str) {
     let path = dir.path().join("active");
     let diskless = matches!(role, "flood" | "exit");
     let guard = install("trace", &path, if diskless { 0 } else { LIMIT });
-    #[cfg(target_os = "linux")]
+
     let baseline = rss_kib(std::process::id());
     let before = Instant::now();
     match role {
@@ -366,7 +357,7 @@ pub fn logging_case(role: &str) {
             // prevent replacement by occupying the destination with a directory.
             let previous = path.with_extension("1");
             let permissions = dir.path().metadata().unwrap().permissions();
-            #[cfg(unix)]
+
             let denied = {
                 use std::os::unix::fs::PermissionsExt;
                 let probe = dir.path().join("probe");
@@ -380,8 +371,7 @@ pub fn logging_case(role: &str) {
                     }
                 }
             };
-            #[cfg(not(unix))]
-            let denied = false;
+
             if !denied {
                 fs::create_dir(&previous).unwrap();
             }
@@ -401,7 +391,7 @@ pub fn logging_case(role: &str) {
         }
         _ => unreachable!(),
     }
-    #[cfg(target_os = "linux")]
+
     println!(
         "stress {role} baseline_kib={baseline} peak_rss_kib={}",
         proc_kib(std::process::id(), "VmHWM:")

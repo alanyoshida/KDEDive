@@ -1,5 +1,5 @@
 use super::*;
-#[cfg(any(test, target_os = "macos"))]
+#[cfg(test)]
 pub(in crate::overlay) fn appkit_event_instant(
     now: Instant,
     uptime_secs: f64,
@@ -9,12 +9,11 @@ pub(in crate::overlay) fn appkit_event_instant(
         .unwrap_or(now)
 }
 
-#[cfg(any(test, target_os = "macos"))]
+#[cfg(test)]
 pub(in crate::overlay) fn appkit_physical_click(source: Option<(i64, i64)>, marker: i64) -> bool {
     matches!(source, Some((0, user_data)) if user_data != marker)
 }
 
-#[cfg(any(target_os = "linux", windows))]
 fn visibility_hook(
     weak: std::sync::Weak<mpsc::Sender<Request>>,
     waker: Option<Arc<dyn Fn() + Send + Sync>>,
@@ -24,18 +23,13 @@ fn visibility_hook(
     Arc::new(move |hide| {
         let sender = weak.upgrade().ok_or_else(|| closed().to_string())?;
         let (done, ack) = mpsc::sync_channel(1);
-        #[cfg(target_os = "linux")]
+
         let command = if hide {
             Command::ForceHide
         } else {
             Command::ForceRestore
         };
-        #[cfg(windows)]
-        let command = if hide {
-            Command::Hide
-        } else {
-            Command::Restore
-        };
+
         sender
             .send((
                 command,
@@ -54,11 +48,6 @@ fn visibility_hook(
     })
 }
 
-#[cfg(target_os = "macos")]
-pub(in crate::overlay) use macos::Panels as Windows;
-#[cfg(target_os = "windows")]
-pub(in crate::overlay) use win32::Windows;
-#[cfg(target_os = "linux")]
 pub(in crate::overlay) use x11::Windows;
 
 pub(super) fn install<S: Surfaces>(
@@ -66,13 +55,8 @@ pub(super) fn install<S: Surfaces>(
     _weak: std::sync::Weak<mpsc::Sender<Request>>,
     _waker: Option<Arc<dyn Fn() + Send + Sync>>,
 ) -> ResultOf<()> {
-    #[cfg(target_os = "linux")]
     _windows.set_visibility_hook(visibility_hook(_weak, _waker))?;
-    #[cfg(windows)]
-    {
-        *crate::desktop::win32::VISIBILITY_HOOK.lock().unwrap() =
-            Some(visibility_hook(_weak, _waker));
-    }
+
     Ok(())
 }
 

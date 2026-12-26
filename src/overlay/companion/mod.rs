@@ -366,7 +366,7 @@ impl CompanionSurface {
         pixels
     }
 }
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;

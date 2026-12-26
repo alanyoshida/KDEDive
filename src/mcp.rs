@@ -2583,7 +2583,7 @@ async fn encode_observation(
         "height": height,
         "observation_id": observation.observation_id,
     });
-    #[cfg(any(all(test, unix), target_os = "macos"))]
+    #[cfg(test)]
     let meta = {
         let mut meta = meta;
         if let Some(ocr) = observation.ocr {
@@ -2618,7 +2618,6 @@ mod tests {
         json!({"jsonrpc":"2.0", "id":id, "method":"tools/call", "params":{"name":name, "arguments":args}})
     }
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn ocr_metadata_is_optional_and_travels_with_one_image_through_ipc() {
         let (host, _) = test_host().await;

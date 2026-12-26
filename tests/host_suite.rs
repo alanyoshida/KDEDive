@@ -66,11 +66,9 @@ impl Fixture {
             JsonlLedger::new(dir.path().join("ledger")).unwrap(),
         )
         .unwrap();
-        #[cfg(unix)]
+
         let path = dir.path().join("run/host.sock");
-        #[cfg(windows)]
-        let path =
-            std::path::PathBuf::from(format!(r"\\.\pipe\deskdive-test-{}", uuid::Uuid::new_v4()));
+
         let client = Arc::new(LocalIpcClient::new(path));
         let listener = remote.then(|| spawn_ipc_server(client.endpoint(), server.clone()).unwrap());
         let host: Box<dyn Host> = if remote {
@@ -623,7 +621,6 @@ async fn ipc_status_forwards_review_pause_cause_until_resume() {
     f.close().await;
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn only_current_status_falls_back_once_on_old_peer_errors() {
     use IpcRequest::{Pause, Status, StatusCurrent};
@@ -691,7 +688,6 @@ async fn only_current_status_falls_back_once_on_old_peer_errors() {
     assert!(matches!(denied, Ok(IpcResponse::Error { code, .. }) if code == "blocked"));
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn version_one_cannot_mutate_a_live_v2_session() {
     use deskdive::daemon::ipc::IpcWireRequest;
@@ -1182,7 +1178,6 @@ async fn reviewing_a_block_retains_the_aborted_counts_and_excludes_competing_own
     }
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn attached_clients_share_the_resident_session_even_headless() {
     use std::process::Stdio;

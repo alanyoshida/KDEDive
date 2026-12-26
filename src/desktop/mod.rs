@@ -14,22 +14,19 @@ pub mod fake;
 pub mod focus;
 mod geometry;
 pub mod index;
-#[cfg(all(target_os = "linux", feature = "wayland"))]
+#[cfg(feature = "wayland")]
 pub mod kwin;
-#[cfg(target_os = "macos")]
-pub(crate) mod macos;
+
 pub mod preflight;
 pub mod semantic;
 pub mod viewport;
-#[cfg(all(target_os = "linux", feature = "wayland"))]
+#[cfg(feature = "wayland")]
 pub mod wayland;
-#[cfg(target_os = "windows")]
-pub(crate) mod win32;
-#[path = "win32/plan.rs"]
-pub mod win32_plan;
-#[cfg(target_os = "linux")]
+
+pub mod plan;
+
 pub mod x11;
-#[cfg(target_os = "linux")]
+
 pub(crate) mod xdg;
 
 pub use driver::FRAME_HISTORY_BYTES;
@@ -38,22 +35,20 @@ pub use fake::FakeDesktop;
 pub use focus::{FocusCandidate, FocusMatch};
 pub use geometry::{CoordinateMapper, LogicalPoint};
 pub use index::{ObservationIndex, ObservationRef, ObservationStamp};
-#[cfg(target_os = "macos")]
-pub use macos::MacDesktop;
+
 pub use preflight::{CheckResult, SurfaceEvidence, TargetBinding, WindowGeometry, WindowIdentity};
 pub use semantic::{EntryEvidence, EntryReason, EntrySource, EntryState, SemanticSnapshot};
 pub use viewport::{CoordinateSpace, ObservationViewport, ViewId, ViewRegion};
-#[cfg(target_os = "windows")]
-pub use win32::Win32Desktop;
+
 /// Per-driver ledger of exact press-time strokes, including modifier changes.
 /// Release and rollback run in reverse order and retain every failed up edge.
-pub use win32_plan::Keys as PressedKeys;
-#[cfg(target_os = "linux")]
+pub use plan::Keys as PressedKeys;
+
 pub use x11::X11Desktop;
 
 /// The backend for an explicit session. Callers that already know the answer,
 /// such as the CLI after asking the user, use this instead of detection.
-#[cfg(target_os = "linux")]
+
 pub fn desktop_for(
     session: crate::session::Session,
 ) -> Result<Arc<dyn DesktopBackend>, DesktopError> {
@@ -81,7 +76,6 @@ pub fn platform_desktop() -> Result<Arc<dyn DesktopBackend>, DesktopError> {
 pub fn platform_desktop_with_settings(
     _settings: &crate::config::ControlSettings,
 ) -> Result<Arc<dyn DesktopBackend>, DesktopError> {
-    #[cfg(target_os = "linux")]
     {
         use crate::session::{Outcome, resolve};
         match resolve() {
@@ -111,14 +105,6 @@ pub fn platform_desktop_with_settings(
                 "no display found. Run inside a graphical session".into(),
             )),
         }
-    }
-    #[cfg(target_os = "windows")]
-    {
-        Ok(Arc::new(Win32Desktop::new()?))
-    }
-    #[cfg(target_os = "macos")]
-    {
-        Ok(Arc::new(MacDesktop::new()?))
     }
 }
 
@@ -211,7 +197,7 @@ pub trait DesktopBackend: Send + Sync {
     }
 
     /// Effective proofs for the selected Wayland connection, including opt-in and liveness.
-    #[cfg(all(target_os = "linux", feature = "wayland"))]
+    #[cfg(feature = "wayland")]
     fn wayland_evidence(&self) -> Option<WaylandEvidence> {
         None
     }
@@ -229,11 +215,6 @@ pub trait DesktopBackend: Send + Sync {
     fn held_inputs(&self) -> Option<crate::control::HeldInputs> {
         None
     }
-
-    /// Zero keeps observation on the one-shot path.
-    #[cfg(target_os = "macos")]
-    #[doc(hidden)]
-    fn configure_macos_stream(&self, _idle_secs: u64) {}
 
     /// Bind the disclosure policy before the first capture, including passive reads.
     fn configure_exclusions(&self, apps: &[String]) -> Result<(), DesktopError> {
@@ -687,7 +668,7 @@ pub struct Capabilities {
 
 /// Evidence for the selected native compositor only. XWayland capabilities
 /// and a configured opt-in cannot supply a missing proof.
-#[cfg(all(target_os = "linux", feature = "wayland"))]
+#[cfg(feature = "wayland")]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct WaylandEvidence {
     pub clean_exclusion: bool,
@@ -704,7 +685,7 @@ pub struct WaylandEvidence {
     pub focus_and_hit_ownership: bool,
 }
 
-#[cfg(all(target_os = "linux", feature = "wayland"))]
+#[cfg(feature = "wayland")]
 impl WaylandEvidence {
     pub fn supports_pointer(self, wayland_input: bool) -> bool {
         let has_takeover = self

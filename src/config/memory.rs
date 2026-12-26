@@ -184,7 +184,6 @@ impl MemoryStore {
         let mut hash = DefaultHasher::new();
         let existing = open_private_upgrading(&self.path);
         let text = if let Some((text, meta)) = Self::read_private(existing)? {
-            #[cfg(unix)]
             {
                 use std::os::unix::fs::MetadataExt;
                 meta.ino().hash(&mut hash);

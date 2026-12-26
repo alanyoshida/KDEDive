@@ -367,8 +367,7 @@ impl Work {
         let cancel = self.ctx.cancellation_token.clone();
         let attempt = a.clone();
         let policy = self.policy.clone();
-        #[cfg(target_os = "macos")]
-        let entry = self.entry.clone();
+
         tokio::spawn(async move {
             let a = &attempt;
             let bound = a.bound.get().unwrap();
@@ -488,9 +487,7 @@ impl Work {
                         )
                         .await
                 };
-                #[cfg(target_os = "macos")]
-                let mut down = crate::desktop::macos::protected::spawn_press(entry, press);
-                #[cfg(not(target_os = "macos"))]
+
                 let mut down = tokio::spawn(press);
                 let result = tokio::select! {
                     biased;

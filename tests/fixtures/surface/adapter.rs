@@ -135,7 +135,7 @@ pub struct Entry {
 pub fn worker_command(directory: &Path, case: &str) -> (String, Vec<String>) {
     let exe_path = std::env::current_exe().unwrap();
     let dir = directory.to_string_lossy().into_owned();
-    #[cfg(unix)]
+
     {
         let exe = exe_path.to_string_lossy().into_owned();
         (
@@ -147,24 +147,6 @@ pub fn worker_command(directory: &Path, case: &str) -> (String, Vec<String>) {
                 exe,
                 dir,
                 case.into(),
-            ],
-        )
-    }
-    #[cfg(windows)]
-    {
-        let exe_dir = exe_path.parent().unwrap().to_string_lossy().into_owned();
-        let exe_name = exe_path.file_name().unwrap().to_string_lossy().into_owned();
-        let cmd = std::env::var_os("ComSpec")
-            .map(|v| v.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "cmd.exe".into());
-        (
-            cmd,
-            vec![
-                "/D".into(),
-                "/C".into(),
-                format!(
-                    "set DESKDIVE_FIXTURE_DIR={dir}&&set DESKDIVE_FIXTURE_CASE={case}&&cd /d {exe_dir}&&.\\{exe_name} --exact fixtures::adapter::wire_worker --ignored --nocapture 2>&1 1>NUL"
-                ),
             ],
         )
     }

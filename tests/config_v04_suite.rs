@@ -433,7 +433,7 @@ fn explicit_config_requires_a_readable_file_and_preserves_permissions() {
     assert!(load_with_trust(Some(&path)).is_err());
     assert!(load_with_trust(Some(dir.path())).is_err());
     fs::write(&path, "[control]\nreview_policy = 'reduced'").unwrap();
-    #[cfg(unix)]
+
     {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
@@ -447,7 +447,6 @@ fn explicit_config_requires_a_readable_file_and_preserves_permissions() {
     assert!(load_with_trust(Some(&path)).is_err());
 }
 
-#[cfg(unix)]
 #[test]
 fn linked_config_fails_before_any_provider_probe() {
     use std::os::unix::fs::symlink;
@@ -494,7 +493,6 @@ fn linked_config_fails_before_any_provider_probe() {
     assert!(load_with_trust(Some(&path)).is_err());
 }
 
-#[cfg(unix)]
 #[test]
 fn foreign_owned_file_is_rejected_before_parsing() {
     use std::{os::unix::fs::MetadataExt, path::Path};
@@ -1363,7 +1361,6 @@ fn credentials_use_native_file_access() {
     assert!(!source.contains("powershell"));
 }
 
-#[cfg(unix)]
 #[test]
 fn credentials_reject_links_and_public_files_without_replacing_them() {
     use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
@@ -1403,7 +1400,6 @@ fn credentials_reject_links_and_public_files_without_replacing_them() {
     assert_eq!(fs::read(&store.path).unwrap(), original);
 }
 
-#[cfg(unix)]
 #[test]
 fn credentials_reject_a_symlinked_lock_before_writing() {
     let root = tempfile::tempdir().unwrap();
@@ -1452,7 +1448,7 @@ fn credentials_precedence_redaction_and_atomic_concurrent_updates() {
             .store("bad", &SecretValue::new("x\nINJECT=y"))
             .is_err()
     );
-    #[cfg(unix)]
+
     {
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(
@@ -1671,7 +1667,7 @@ fn env_lookup_permissions_is_v1_decide_and_gemini_probe_url() {
         store.lookup("alpha").unwrap().unwrap().expose(),
         "v04-secret"
     );
-    #[cfg(unix)]
+
     {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&store.path, fs::Permissions::from_mode(0o644)).unwrap();

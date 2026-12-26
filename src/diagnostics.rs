@@ -110,7 +110,6 @@ async fn check(
     })
 }
 
-#[cfg(target_os = "linux")]
 fn unavailable_hud_message(outcome: &crate::session::Outcome) -> &'static str {
     if matches!(
         outcome,
@@ -133,13 +132,10 @@ pub async fn run_local_self_check(
     let overlay = platform_overlay_with_options(hud)?;
     // The platform factory also serves capture-only sessions with a no-op overlay.
     if !overlay.is_visible_surface() {
-        #[cfg(target_os = "linux")]
         return Err(OverlayError::Unavailable(
             unavailable_hud_message(&crate::session::resolve()).into(),
         )
         .into());
-        #[cfg(not(target_os = "linux"))]
-        return Err(OverlayError::Unavailable("native HUD unavailable".into()).into());
     }
     Ok(check(
         desktop.as_ref(),
@@ -160,7 +156,7 @@ use url::Url;
 pub const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Advertised device types only. A successful read grants no input permissions.
-#[cfg(all(target_os = "linux", feature = "wayland"))]
+#[cfg(feature = "wayland")]
 pub async fn remote_desktop_device_types() -> Option<u32> {
     timeout(PROBE_TIMEOUT, async {
         let bus = zbus::Connection::session().await.ok()?;
@@ -699,7 +695,6 @@ mod tests {
         assert!(!missing_diag.capture_excluded);
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn wayland_unavailable_message_qualifies_x11_fallback() {
         use crate::session::{Control, How, Outcome, Session};

@@ -263,7 +263,7 @@ impl PolicyGate {
         class: ActionClass,
         app: &str,
     ) -> Result<bool, PolicyReason> {
-        use crate::desktop::win32_plan::{AppTarget, app_target};
+        use crate::desktop::plan::{AppTarget, app_target};
 
         let mut rules = self
             .settings

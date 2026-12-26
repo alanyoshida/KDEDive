@@ -1,5 +1,3 @@
-#![cfg(target_os = "linux")]
-
 #[cfg(feature = "wayland")]
 use deskdive::desktop;
 #[cfg(feature = "wayland")]

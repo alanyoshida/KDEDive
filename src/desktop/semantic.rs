@@ -13,25 +13,19 @@ use crate::{
     surface::{SurfaceBinding, SurfaceBindingRef, SurfaceKind},
 };
 
-#[cfg(all(target_os = "linux", any(feature = "tray", feature = "wayland")))]
+#[cfg(any(feature = "tray", feature = "wayland"))]
 pub mod atspi;
-#[cfg(target_os = "macos")]
-pub mod ax;
-#[cfg(any(all(test, unix), target_os = "macos"))]
+
+#[cfg(test)]
 pub mod ocr;
-#[cfg(target_os = "windows")]
-pub mod uia;
 
 /// Construct once per Session. Only an available provider may be advertised.
 /// Each platform owns its runtime checks and uses the Session's monotonic origin.
 pub fn platform(clock_origin: Instant) -> Option<SemanticCoordinator> {
-    #[cfg(all(target_os = "linux", any(feature = "tray", feature = "wayland")))]
+    #[cfg(any(feature = "tray", feature = "wayland"))]
     use atspi::provider;
-    #[cfg(target_os = "macos")]
-    use ax::provider;
-    #[cfg(target_os = "windows")]
-    use uia::provider;
-    #[cfg(all(target_os = "linux", not(any(feature = "tray", feature = "wayland"))))]
+
+    #[cfg(not(any(feature = "tray", feature = "wayland")))]
     fn provider(_: Instant) -> Option<Arc<dyn SemanticProvider>> {
         None
     }
@@ -129,9 +123,6 @@ pub struct SnapshotLimits {
 pub const MAX_DISCOVERY_LABELS: usize = 16;
 pub const MAX_DISCOVERY_BYTES: usize = 1024;
 
-#[cfg(windows)]
-use uia::BUTTON_TIMEOUT;
-#[cfg(not(windows))]
 const BUTTON_TIMEOUT: Duration = STATELESS_TIMEOUT;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -247,8 +238,6 @@ pub struct PressFence {
 #[derive(Default)]
 struct PressState {
     entered: bool,
-    #[cfg(windows)]
-    permit: Option<(Arc<uia::InvokePermit>, BoxFuture<'static, ()>)>,
 }
 
 struct PendingPress(PressFence);
@@ -279,10 +268,7 @@ impl PressFence {
 
     fn close(&self) -> BackgroundPressOutcome {
         let state = &mut *self.state.lock().unwrap();
-        #[cfg(windows)]
-        if let Some((permit, _cancelled)) = state.permit.take() {
-            state.entered = !permit.revoke();
-        }
+
         self.cancel.cancel();
         if state.entered {
             BackgroundPressOutcome::Uncertain
@@ -310,7 +296,7 @@ pub(crate) fn check_application(
     Ok(())
 }
 
-#[cfg(any(windows, target_os = "macos", feature = "tray", feature = "wayland"))]
+#[cfg(any(feature = "tray", feature = "wayland"))]
 mod buttons {
     use super::*;
 

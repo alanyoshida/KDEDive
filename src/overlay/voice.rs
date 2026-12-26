@@ -27,7 +27,10 @@ enum VoiceText {
     Command(String),
     Listening,
     Reason(MsgKey),
-    Reply { stage: ReplyStage, body: std::sync::Arc<str> },
+    Reply {
+        stage: ReplyStage,
+        body: std::sync::Arc<str>,
+    },
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -173,7 +176,10 @@ pub(crate) fn plain_text(reply: &str) -> String {
             line.replace_range(open..=middle + close, &label);
         }
         // A spaced asterisk is a product. Any other one is emphasis.
-        line = line.replace(" * ", " × ").replace(['*', '`'], "").replace("__", "");
+        line = line
+            .replace(" * ", " × ")
+            .replace(['*', '`'], "")
+            .replace("__", "");
         lines.push(line);
     }
     lines.join("\n").trim().to_owned()

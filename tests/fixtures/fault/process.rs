@@ -45,22 +45,9 @@ impl Home {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        #[cfg(not(windows))]
+
         cmd.env("PATH", "/usr/bin:/bin");
-        #[cfg(windows)]
-        for key in [
-            "SystemRoot",
-            "WINDIR",
-            "SYSTEMDRIVE",
-            "PATH",
-            "TEMP",
-            "TMP",
-            "COMSPEC",
-        ] {
-            if let Some(value) = std::env::var_os(key) {
-                cmd.env(key, value);
-            }
-        }
+
         cmd
     }
 
@@ -141,7 +128,6 @@ impl Home {
         }
     }
 
-    #[cfg(target_os = "linux")]
     pub fn assert_rotation(&self) {
         assert!(self.logs.join("resident.log.1").metadata().unwrap().len() > 0);
     }
@@ -189,7 +175,6 @@ pub async fn run(mut cmd: Command) -> Report {
     Report::new(bounded(cmd.output()).await.unwrap())
 }
 
-#[cfg(target_os = "linux")]
 pub mod linux {
     use super::*;
     use std::{os::unix::net::UnixStream, path::Path, time::Duration};
@@ -358,7 +343,7 @@ pub mod linux {
 
 // A real terminal on all three descriptors. Send input only after the expected
 // output appears, so EOF cannot race the error notification.
-#[cfg(target_os = "linux")]
+
 pub async fn terminal(mut cmd: Command, trigger: Option<(&str, &[u8])>) -> Report {
     use std::{
         io::{self, Read, Write},
@@ -426,28 +411,4 @@ pub async fn terminal(mut cmd: Command, trigger: Option<(&str, &[u8])>) -> Repor
         report
     })
     .await
-}
-
-#[cfg(target_os = "macos")]
-pub async fn macos_capture_guard() -> tokio::sync::MutexGuard<'static, ()> {
-    use deskdive::desktop::{DesktopBackend, MacDesktop};
-    static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-    static WARM: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
-    let guard = LOCK.lock().await;
-    WARM.get_or_init(|| async {
-        // Cold ScreenCaptureKit startup on virtualized macOS runners can
-        // exceed the 3 s capture deadline under simultaneous test launches.
-        // Warm the capture service once before any loopback timer starts.
-        if let Ok(desktop) = MacDesktop::new()
-            && desktop.capabilities().capture
-        {
-            for _ in 0..2 {
-                if desktop.observe(Default::default()).await.is_ok() {
-                    break;
-                }
-            }
-        }
-    })
-    .await;
-    guard
 }

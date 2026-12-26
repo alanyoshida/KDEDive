@@ -268,7 +268,7 @@ fn mixed_scale_physical_input_round_trips_on_each_display() {
             )
             .unwrap();
         let (pixel, _) = map.to_physical(Some(id), point).unwrap();
-        let absolute = win32_plan::absolute(pixel, desktop.x, desktop.width).unwrap();
+        let absolute = plan::absolute(pixel, desktop.x, desktop.width).unwrap();
         let landed = desktop.x + (absolute * desktop.width as i32 / 65536);
         assert!(landed.abs_diff(expected) <= 1);
     }
@@ -285,7 +285,6 @@ fn blank_frames_ignore_alpha_and_end_at_the_first_drawn_pixel() {
     }
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn gnome_xwayland_blank_diagnostic_ignores_alpha_and_normal_x11() {
     let mut image = image::RgbaImage::from_pixel(64, 32, image::Rgba([0, 0, 0, 255]));
@@ -298,7 +297,7 @@ fn gnome_xwayland_blank_diagnostic_ignores_alpha_and_normal_x11() {
 
 #[test]
 fn windows_layout_keys_and_shell_destinations() {
-    use win32_plan::*;
+    use plan::*;
     for vk in [0x27, 0x25, 0x26, 0x28, 0x24, 0x23, 0x2d, 0x2e, 0x21, 0x22] {
         assert!(is_extended_key(vk, 0));
     }
@@ -349,19 +348,19 @@ fn exact_window_id_wins_even_when_another_window_title_matches_it() {
 
 #[test]
 fn failed_window_enumeration_discards_partial_results() {
-    let result = win32_plan::enumerate_windows(|windows| {
+    let result = plan::enumerate_windows(|windows| {
         windows.push(win32_window("0x2a", "New Tab", "chrome.exe"));
         0
     });
     assert!(
         matches!(result, Err(DesktopError::Backend(message)) if message.contains("EnumWindows"))
     );
-    assert!(win32_plan::enumerate_windows(|_| 1).unwrap().is_empty());
+    assert!(plan::enumerate_windows(|_| 1).unwrap().is_empty());
 }
 
 #[test]
 fn window_activation_requires_acceptance_and_the_exact_foreground_hwnd() {
-    use win32_plan::activation_result;
+    use plan::activation_result;
 
     assert!(activation_result(0x2a, true, 0x2a).unwrap());
     assert!(matches!(
@@ -388,7 +387,7 @@ async fn open_url_reconciles_only_a_unique_handler_and_the_exact_foreground_hwnd
         control::{Evidence, ResultMsg},
         models::Verdict,
     };
-    use win32_plan::{activation_result, pick_launch_window, reconcile_url_handler};
+    use plan::{activation_result, pick_launch_window, reconcile_url_handler};
 
     let now = tokio::time::Instant::now();
     let receipt = Receipt {
@@ -447,7 +446,7 @@ async fn open_url_reconciles_only_a_unique_handler_and_the_exact_foreground_hwnd
 
 #[test]
 fn browser_names_find_registered_executables_and_keep_path_precedence() {
-    use win32_plan::executable;
+    use plan::executable;
 
     let dir = tempfile::tempdir().unwrap();
     for (name, exe) in [
@@ -478,8 +477,8 @@ fn browser_names_find_registered_executables_and_keep_path_precedence() {
     );
 }
 
-fn entry(name: &str, id: &str) -> win32_plan::StartApp {
-    win32_plan::StartApp {
+fn entry(name: &str, id: &str) -> plan::StartApp {
+    plan::StartApp {
         name: name.into(),
         id: id.into(),
     }
@@ -487,7 +486,7 @@ fn entry(name: &str, id: &str) -> win32_plan::StartApp {
 
 #[test]
 fn browser_start_entries_do_not_match_unrelated_substrings() {
-    use win32_plan::start_app;
+    use plan::start_app;
 
     let apps = [
         entry("Chrome Remote Desktop", "Remote"),
@@ -504,7 +503,7 @@ fn browser_start_entries_do_not_match_unrelated_substrings() {
 
 #[test]
 fn installed_browsers_require_files_in_standard_install_directories() {
-    use win32_plan::installed_browser;
+    use plan::installed_browser;
 
     let dir = tempfile::tempdir().unwrap();
     let roots =
@@ -540,7 +539,7 @@ fn installed_browsers_require_files_in_standard_install_directories() {
 
 #[test]
 fn copilot_variants_require_a_unique_name_or_registered_id() {
-    use win32_plan::{resolve_start_app, start_app};
+    use plan::{resolve_start_app, start_app};
 
     let standalone = "Microsoft.Copilot_8wekyb3d8bbwe!App";
     let office = "Microsoft.MicrosoftOfficeHub_8wekyb3d8bbwe!Microsoft.MicrosoftOfficeHub";
@@ -570,7 +569,7 @@ fn copilot_variants_require_a_unique_name_or_registered_id() {
 
 #[test]
 fn launch_candidates_preserve_hwnds_and_require_matching_processes() {
-    use win32_plan::pick_launch_window;
+    use plan::pick_launch_window;
 
     let windows = [
         win32_window("0x11", "Google Chrome", "msedge.exe"),
@@ -602,7 +601,7 @@ fn launch_candidates_preserve_hwnds_and_require_matching_processes() {
 
 #[test]
 fn cold_browser_launch_ignores_titles_and_shared_classes_until_the_process_appears() {
-    use win32_plan::pick_launch_window;
+    use plan::pick_launch_window;
 
     for (target, exe) in [
         ("Google Chrome", "chrome.exe"),
@@ -633,7 +632,7 @@ fn cold_browser_launch_ignores_titles_and_shared_classes_until_the_process_appea
 
 #[test]
 fn a_copilot_start_entry_does_not_identify_a_browser_window() {
-    use win32_plan::{pick_launch_window, resolve_start_app};
+    use plan::{pick_launch_window, resolve_start_app};
 
     let apps = [
         entry("Copilot in Microsoft Edge", "MSEdge._crx_copilot"),

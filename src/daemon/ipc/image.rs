@@ -106,7 +106,7 @@ mod tests {
         };
         let frame = |id| HostObservation {
             observation_id: id,
-            #[cfg(any(all(test, unix), target_os = "macos"))]
+            #[cfg(test)]
             ocr: None,
             bounds,
             image: vec![0xff, 0xd8, id as u8, 0xd9],

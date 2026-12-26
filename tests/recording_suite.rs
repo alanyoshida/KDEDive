@@ -36,25 +36,6 @@ fn hud_snapshot_tracks_exclusion_until_cleared() {
     assert_eq!(hud_snapshot::overlay_excluded(), Some(false));
     assert!(hud_snapshot::current().is_none());
 
-    #[cfg(target_os = "windows")]
-    {
-        use deskdive::recording::windows::WinRecorder;
-
-        let settings = RecordingSettings {
-            include_hud: false,
-            ..Default::default()
-        };
-        let error = WinRecorder.probe(&settings).unwrap_err();
-        assert_eq!(error.code, RecordingErrorCode::CleanUnsupported);
-        let request = RecordingStartRequest {
-            settings,
-            monitor_id: None,
-        };
-        let (status, _) = watch::channel(RecordingStatus::default());
-        let result = WinRecorder.start(request, PathBuf::new(), None, status);
-        assert_eq!(result.err(), Some(error));
-    }
-
     hud_snapshot::clear();
     assert_eq!(hud_snapshot::overlay_excluded(), None);
     assert!(hud_snapshot::current().is_none());
@@ -250,7 +231,7 @@ fn private_directory_and_atomic_publication_with_utc_collision_suffixes() {
         fs::read_to_string(dir.join("deskdive-20000229-123456.mp4")).unwrap(),
         "movie"
     );
-    #[cfg(unix)]
+
     {
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(
@@ -816,7 +797,6 @@ fn predicted_playback_does_not_skip_earlier_mic_audio() {
     assert_eq!(&pcm[960..], &[100; 480]);
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn linux_recording_probe_and_isolated_x11_mux() {
     use deskdive::recording::{audio::timestamp_ns, linux::LinuxRecorder};

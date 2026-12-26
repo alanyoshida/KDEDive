@@ -1036,7 +1036,7 @@ impl DaemonServer {
 }
 
 /// Terminal emulators tried in order when opening the console on Linux.
-#[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+
 const LINUX_TERMINAL_LAUNCHERS: &[(&str, &[&str])] = &[
     ("x-terminal-emulator", &["-e"]),
     ("kitty", &["-e"]),
@@ -1065,32 +1065,7 @@ fn spawn_console(
 ) -> bool {
     use std::process::{Command, Stdio};
     let ui_args = console_args(config_path, config_explicit);
-    #[cfg(target_os = "windows")]
-    {
-        Command::new("cmd")
-            .args(["/C", "start", ""])
-            .arg(exe)
-            .args(&ui_args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .is_ok()
-    }
-    #[cfg(target_os = "macos")]
-    {
-        Command::new("open")
-            .args(["-a", "Terminal"])
-            .arg(exe)
-            .arg("--args")
-            .args(&ui_args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .is_ok()
-    }
-    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+
     {
         for (term, prefix) in LINUX_TERMINAL_LAUNCHERS {
             if Command::new(term)
@@ -1136,7 +1111,6 @@ mod tests {
         );
     }
 
-    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
     #[test]
     fn open_console_supports_ghostty() {
         // Regression: on machines whose only installed terminal is Ghostty,
@@ -1196,10 +1170,9 @@ mod tests {
             JsonlLedger::new(dir.path().join("logs")).unwrap(),
         )
         .unwrap();
-        #[cfg(unix)]
+
         let endpoint = dir.path().join("run/test.sock");
-        #[cfg(windows)]
-        let endpoint = PathBuf::from(format!(r"\\.\pipe\deskdive-{}", Uuid::new_v4()));
+
         let task = spawn_ipc_server(&endpoint, server.clone()).unwrap();
         let ipc = Arc::new(LocalIpcClient::new(endpoint));
         let host = IpcHost::new(ipc.clone());

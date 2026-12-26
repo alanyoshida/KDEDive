@@ -57,7 +57,7 @@ pub enum CheckResult {
     Elevated,
 }
 
-#[cfg(any(windows, test))]
+#[cfg(test)]
 pub(super) fn check_integrity(current: Option<u32>, target: Option<u32>) -> CheckResult {
     match (current, target) {
         (Some(own), Some(other)) if other > own => CheckResult::Elevated,
@@ -73,7 +73,7 @@ impl WindowGeometry {
     }
 
     /// Only a stable window can narrow the area used for app exclusion.
-    #[cfg(any(windows, test))]
+    #[cfg(test)]
     pub(super) fn coverage_bounds(
         self,
         source: Rect,

@@ -41,7 +41,6 @@ async fn helper_deadlines_and_cancelled_launches_preserve_the_public_contract() 
     }
 }
 
-#[cfg(unix)]
 mod unix {
     use super::*;
     use deskdive::subprocess::Helper;
@@ -141,7 +140,7 @@ mod unix {
                         "WAYLAND_DISPLAY",
                     ],
                     HelperKind::PolicyEvaluator | HelperKind::AgentShell => &[],
-                    #[cfg(target_os = "linux")]
+
                     HelperKind::PipeWireCapture => &[],
                 }
             } else {
@@ -176,7 +175,6 @@ mod unix {
         }
     }
 
-    #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn inheritable_descriptors_do_not_cross_the_helper_boundary() {
         use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
@@ -203,7 +201,7 @@ mod unix {
             assert_eq!(io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
             return true;
         }
-        #[cfg(target_os = "linux")]
+
         if descendant {
             if let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) {
                 return stat
@@ -283,7 +281,6 @@ mod unix {
             assert_eq!(unsafe { libc::getpgid(descendant) }, leader);
             assert_ne!(leader, unsafe { libc::getpgrp() });
 
-            #[cfg(target_os = "linux")]
             assert_eq!(
                 std::fs::read_link(format!("/proc/{leader}/fd/1")).unwrap(),
                 std::fs::read_link(format!("/proc/{descendant}/fd/1")).unwrap()

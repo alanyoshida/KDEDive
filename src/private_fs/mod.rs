@@ -1,18 +1,13 @@
 //! Private files shared by local stores. Check the opened handle before any I/O.
-#[cfg(unix)]
+
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
-#[cfg(windows)]
-use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+
 use std::{
     fs::{self, File},
     io,
     path::{Path, PathBuf},
 };
 
-#[cfg(windows)]
-mod windows;
-
-#[cfg(unix)]
 fn account_home_dir() -> io::Result<PathBuf> {
     use std::{
         ffi::{CStr, OsStr},
@@ -59,10 +54,8 @@ fn account_home_dir() -> io::Result<PathBuf> {
 }
 
 pub(crate) fn account_home() -> io::Result<PathBuf> {
-    #[cfg(unix)]
     let home = account_home_dir()?;
-    #[cfg(windows)]
-    let home = windows::account_home_dir()?;
+
     if !home.is_absolute() {
         return Err(io::ErrorKind::InvalidData.into());
     }
@@ -74,20 +67,13 @@ pub(crate) fn reject_link(path: &Path) -> io::Result<Option<fs::Metadata>> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         result => result?,
     };
-    #[cfg(windows)]
-    if meta.file_attributes()
-        & windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT
-        != 0
-    {
-        return Err(io::ErrorKind::PermissionDenied.into());
-    }
+
     if meta.is_symlink() {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     Ok(Some(meta))
 }
 
-#[cfg(unix)]
 fn require_owner(meta: &fs::Metadata) -> io::Result<()> {
     // SAFETY: geteuid has no preconditions.
     if meta.uid() != unsafe { libc::geteuid() } {
@@ -99,7 +85,7 @@ fn require_owner(meta: &fs::Metadata) -> io::Result<()> {
 /// Create missing directories and restrict the app-owned leaf directory.
 pub(crate) fn create_private_dir(path: &Path) -> io::Result<()> {
     reject_link(path)?;
-    #[cfg(unix)]
+
     {
         fs::DirBuilder::new()
             .recursive(true)
@@ -116,13 +102,10 @@ pub(crate) fn create_private_dir(path: &Path) -> io::Result<()> {
         }
         Ok(())
     }
-    #[cfg(windows)]
-    windows::create_private_dir(path)
 }
 
 /// Exclusively create a new file. Never truncate an existing destination.
 pub(crate) fn create_private(path: &Path) -> io::Result<File> {
-    #[cfg(unix)]
     let file = File::options()
         .read(true)
         .write(true)
@@ -130,14 +113,12 @@ pub(crate) fn create_private(path: &Path) -> io::Result<File> {
         .mode(0o600)
         .custom_flags(libc::O_NOFOLLOW)
         .open(path)?;
-    #[cfg(windows)]
-    let file = windows::create_private(path)?;
+
     verify_private(&file, true)?;
     Ok(file)
 }
 
 pub(crate) fn verify_private(file: &File, require_single_link: bool) -> io::Result<()> {
-    #[cfg(unix)]
     {
         let meta = file.metadata()?;
         require_owner(&meta)?;
@@ -149,8 +130,6 @@ pub(crate) fn verify_private(file: &File, require_single_link: bool) -> io::Resu
         }
         Ok(())
     }
-    #[cfg(windows)]
-    windows::verify_private(file, require_single_link)
 }
 
 pub(crate) fn open_private(path: &Path) -> io::Result<File> {
@@ -163,7 +142,7 @@ pub(crate) fn open_owned(path: &Path) -> io::Result<File> {
         reject_link(parent)?;
     }
     let file = open_no_follow(path, false)?;
-    #[cfg(unix)]
+
     {
         let meta = file.metadata()?;
         require_owner(&meta)?;
@@ -171,8 +150,7 @@ pub(crate) fn open_owned(path: &Path) -> io::Result<File> {
             return Err(io::ErrorKind::InvalidData.into());
         }
     }
-    #[cfg(windows)]
-    windows::verify_owned(&file)?;
+
     Ok(file)
 }
 
@@ -181,22 +159,10 @@ pub(crate) fn append_private(path: &Path) -> io::Result<File> {
 }
 
 pub(crate) fn open_private_upgrading(path: &Path) -> io::Result<File> {
-    #[cfg(windows)]
-    match reject_link(path)? {
-        Some(meta) if !meta.is_file() => return Err(io::ErrorKind::InvalidData.into()),
-        Some(_) => windows::upgrade_file(path)?,
-        None => {}
-    }
     open_private(path)
 }
 
 pub(crate) fn append_private_upgrading(path: &Path) -> io::Result<File> {
-    #[cfg(windows)]
-    match reject_link(path)? {
-        Some(meta) if !meta.is_file() => return Err(io::ErrorKind::InvalidData.into()),
-        Some(_) => windows::upgrade_file(path)?,
-        None => {}
-    }
     append_private(path)
 }
 
@@ -219,10 +185,9 @@ fn open_no_follow(path: &Path, append: bool) -> io::Result<File> {
     }
     let mut options = File::options();
     options.read(true).append(append);
-    #[cfg(unix)]
+
     options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-    #[cfg(windows)]
-    options.custom_flags(windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT);
+
     options.open(path)
 }
 
@@ -271,7 +236,7 @@ mod tests {
         file.write_all(b"two")?;
         assert_eq!(fs::read(&path)?, b"onetwo");
         verify_private(&open_private(&path)?, true)?;
-        #[cfg(unix)]
+
         {
             assert_eq!(dir.metadata()?.mode() & 0o777, 0o700);
             assert_eq!(file.metadata()?.mode() & 0o777, 0o600);
@@ -295,7 +260,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(unix)]
     #[test]
     fn refuses_non_files_and_changed_permissions() -> io::Result<()> {
         let root = tempfile::tempdir()?;
@@ -312,7 +276,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(unix)]
     #[test]
     fn refuses_directory_file_and_dangling_symlinks() -> io::Result<()> {
         use std::os::unix::fs::symlink;

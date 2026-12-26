@@ -109,7 +109,6 @@ pub const STREAMS: [Fault; 8] = [
     Fault::Drop,
 ];
 
-#[cfg(target_os = "linux")]
 pub fn matrix() -> impl Iterator<Item = Fault> {
     STATUSES.into_iter().map(Fault::Status).chain(STREAMS)
 }

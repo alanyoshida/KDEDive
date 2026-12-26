@@ -1,32 +1,19 @@
-//! Windows input and app selection rules, independent of the calling thread's DPI and layout.
+//! Input ledger and app selection rules.
 use std::path::PathBuf;
 
 use super::{
     DesktopError, FocusCandidate, FocusMatch, MouseButton, Rect, focus::executable_basename,
 };
 
-// Exercise the helper wire and protection rules even on non-Windows hosts.
-#[cfg(all(test, not(windows)))]
-#[path = "../semantic/uia.rs"]
-mod uia;
-
-#[cfg(any(windows, test))]
-#[path = "text.rs"]
-pub(crate) mod text;
-
-#[cfg(any(windows, test))]
-#[path = "live_region.rs"]
-pub(crate) mod live_region;
-
-#[cfg(any(windows, test))]
+#[cfg(test)]
 use crate::control::DispatchDisposition;
 
-#[cfg(any(windows, test))]
+#[cfg(test)]
 use super::{AppCoverage, MonitorInfo};
 
 /// Device names can be reassigned when the layout changes. Scope every
 /// name to the same sorted desktop, including scale and work-area changes.
-#[cfg(any(windows, test))]
+#[cfg(test)]
 pub(super) fn scope_displays(monitors: &mut [MonitorInfo]) -> u64 {
     monitors.sort_by(|a, b| a.id.cmp(&b.id));
     let layout = rmp_serde::to_vec(&monitors).expect("monitor metadata is serializable");
@@ -39,7 +26,7 @@ pub(super) fn scope_displays(monitors: &mut [MonitorInfo]) -> u64 {
 
 /// Exclusion is decided against the entire capture source. A window on
 /// another display needs no identity probe. A missing rectangle proves nothing.
-#[cfg(any(windows, test))]
+#[cfg(test)]
 pub(super) fn window_coverage(
     source: Rect,
     bounds: Option<Rect>,
@@ -72,7 +59,7 @@ pub(super) fn window_coverage(
     }
 }
 
-#[cfg(any(windows, test))]
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CoverageBlock {
     ProtectedFocus,
@@ -81,7 +68,7 @@ pub(crate) enum CoverageBlock {
     EnumerationFailed,
 }
 
-#[cfg(any(windows, test))]
+#[cfg(test)]
 impl CoverageBlock {
     pub(crate) const fn message(self) -> &'static str {
         match self {
@@ -99,7 +86,7 @@ impl CoverageBlock {
 /// Check `is_hud_layer` before `cloaked` so an unverified DeskDive HUD fails
 /// closed even while cloaked. A cloaked non-HUD protected window renders no
 /// pixels on screen. Missing bounds (`None`) fail closed.
-#[cfg(any(windows, test))]
+#[cfg(test)]
 pub(crate) fn classify_coverage_window(
     is_hud_layer: bool,
     hud_proven: bool,
@@ -121,7 +108,7 @@ pub(crate) fn classify_coverage_window(
     None
 }
 
-#[cfg(any(windows, test))]
+#[cfg(test)]
 pub(super) fn web_url(input: &str) -> Result<String, DesktopError> {
     if input.trim() != input
         || input.contains(char::is_control)
@@ -167,7 +154,7 @@ where
 
 /// Waiting for an STA thread and preparing the shell arguments are cancellable.
 /// Once the worker crosses the final check, a blocked shell may still dispatch.
-#[cfg(any(windows, test))]
+#[cfg(test)]
 pub(super) async fn shell_worker(
     cancel: tokio_util::sync::CancellationToken,
     execute: impl FnOnce(&dyn Fn() -> bool) -> std::io::Result<()> + Send + 'static,
@@ -267,13 +254,13 @@ pub fn copy_bgra(dst: &mut [u8], src: &[u8], width: u32, r: Rect) {
     }
 }
 
-#[cfg(any(target_os = "windows", test))]
+#[cfg(test)]
 pub(super) fn edit_style_editable(style: i32, last_error: u32) -> Option<bool> {
     const ES_READONLY: i32 = 0x0800;
     (style != 0 || last_error == 0).then_some(style & ES_READONLY == 0)
 }
 
-#[cfg(any(target_os = "windows", test))]
+#[cfg(test)]
 pub(super) mod overlay_presses {
     use std::collections::VecDeque;
     use tokio::time::Instant;
@@ -312,7 +299,7 @@ pub(super) mod overlay_presses {
 pub struct Keys<T>(Vec<(String, Vec<T>)>);
 
 impl<T: Copy> Keys<T> {
-    #[cfg(any(windows, test))]
+    #[cfg(test)]
     pub(crate) fn reserve(&mut self, key: &str, strokes: impl Iterator<Item = T>) {
         self.0.push((key.to_owned(), strokes.collect()));
     }
@@ -581,7 +568,7 @@ pub fn executable(
         .or_else(|| registered(&exe))
 }
 
-#[cfg(any(windows, test))]
+#[cfg(test)]
 pub(super) async fn resolve_executable(
     target: AppTarget<'_>,
     search: &[PathBuf],
@@ -646,7 +633,7 @@ pub fn pick_launch_window<'a>(
 
 /// A Start entry has no inferred executable. Without a unique registered
 /// identity in the current window list there is no safe activation target.
-#[cfg(any(windows, test))]
+#[cfg(test)]
 pub(super) fn registered_launch_window(
     windows: &[FocusCandidate],
     app_id: &str,

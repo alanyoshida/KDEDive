@@ -639,9 +639,8 @@ impl Windows {
     }
 
     fn request_paste(&self, time: u32) -> XResult<()> {
-        let atom = |name: &[u8]| -> XResult<u32> {
-            Ok(self.conn.intern_atom(false, name)?.reply()?.atom)
-        };
+        let atom =
+            |name: &[u8]| -> XResult<u32> { Ok(self.conn.intern_atom(false, name)?.reply()?.atom) };
         self.conn.convert_selection(
             self.pill.window,
             atom(b"CLIPBOARD")?,

@@ -10,7 +10,6 @@ use futures::{FutureExt, StreamExt, poll};
 use tokio::time::{Instant, timeout};
 use tokio_util::sync::CancellationToken;
 
-#[cfg(target_os = "linux")]
 #[path = "fixtures/xvfb.rs"]
 mod xvfb;
 
@@ -585,7 +584,6 @@ fn review_countdown_and_buttons_never_confirm_a_timeout() {
     );
 }
 
-#[cfg(target_os = "linux")]
 fn audio_tool(dir: &tempfile::TempDir, name: &str, script: &str) -> std::path::PathBuf {
     use std::{fs, os::unix::fs::symlink, path::Path};
     let path = dir.path().join(name);
@@ -598,7 +596,6 @@ fn audio_tool(dir: &tempfile::TempDir, name: &str, script: &str) -> std::path::P
     path
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn alsa_utils_stream_via_null_devices() {
     use deskdive::audio::LinuxAudio;
@@ -635,7 +632,6 @@ async fn alsa_utils_stream_via_null_devices() {
     .unwrap();
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn linux_pcm_frames_and_flush_interrupt_a_live_subprocess() {
     use deskdive::audio::LinuxAudio;
@@ -681,7 +677,7 @@ printf '\001\200\377\177'"#,
     assert!(!Path::new(&format!("/proc/{pid}")).exists());
 }
 
-#[cfg(all(target_os = "linux", feature = "wayland"))]
+#[cfg(feature = "wayland")]
 mod wayland_tests {
     use super::*;
     use std::{fs, os::unix::fs::PermissionsExt, path::Path};
@@ -943,7 +939,6 @@ exec /bin/cat "$2.png""#,
     }
 }
 
-#[cfg(target_os = "linux")]
 mod x11_tests {
     use super::*;
     use deskdive::desktop::x11::XInputSources;

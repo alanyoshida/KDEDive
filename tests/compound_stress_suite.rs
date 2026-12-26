@@ -490,7 +490,6 @@ async fn log_flood_and_storage() {
     }
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn log_write_limit_during_physical_takeover() {
     use std::{
@@ -571,7 +570,6 @@ async fn log_write_limit_during_physical_takeover() {
     );
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn sigkill_recovery_queue() {
     use deskdive::{

@@ -1,6 +1,5 @@
 //! The same admission, coordinate and process-boundary code runs on Linux CI.
 //! The Vision framework call itself requires a macOS build.
-#![cfg(unix)]
 
 use deskdive::{
     control::{ControlConfig, EntryEvidenceRef, start_control},
@@ -438,28 +437,6 @@ async fn supervisor_reaps_crash_timeout_and_cancelled_helper_before_handoff() {
     assert!(run("cat", ocr::BUDGET).await.is_none());
 }
 
-#[cfg(target_os = "macos")]
-#[tokio::test]
-#[ignore = "requires the integrated macOS Vision helper on macOS"]
-async fn same_binary_vision_worker_accepts_a_clean_jpeg_in_budget() {
-    let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_deskdive"));
-    command.arg("--deskdive-vision-helper");
-    let mut jpeg = Vec::new();
-    image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
-        .encode_image(&image::RgbImage::new(640, 480))
-        .unwrap();
-    let start = Instant::now();
-    let output = ocr::supervise(command, &jpeg, start + ocr::BUDGET, Arc::default())
-        .await
-        .unwrap();
-    let rows = ocr::Ocr::decode(&output, (640, 480)).unwrap();
-    assert!(start.elapsed() < ocr::BUDGET);
-    assert_eq!(
-        json!(rows),
-        json!({"source":"ocr", "rows":[], "truncated":false})
-    );
-}
-
 #[tokio::test]
 async fn only_owner_authorized_clean_client_replies_can_reach_vision() {
     // The recipient is fixed by Owner::delivered. This path never accepts a
@@ -496,10 +473,6 @@ async fn only_owner_authorized_clean_client_replies_can_reach_vision() {
     let (_, full) = authorized.split_once("ObserveResult::Full(frame)").unwrap();
     assert!(full.contains("self.recognize(control, &image)"));
     assert!(full.contains("attach(frame, rows)"));
-    let native = include_str!("../src/desktop/semantic/ocr_macos.m");
-    assert!(native.contains("VNRequestTextRecognitionLevelFast"));
-    assert!(native.contains("usesLanguageCorrection = NO"));
-    assert!(!native.contains("ScreenCaptureKit"));
     let (host, desktop, caps) = start().await;
     host.control().pause().await.unwrap();
     assert!(

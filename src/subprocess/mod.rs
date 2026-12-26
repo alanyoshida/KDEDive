@@ -16,15 +16,9 @@ use tokio_util::sync::CancellationToken;
 mod shell;
 pub(crate) use shell::{ShellEvent, ShellLimits, ShellPipes, supervise_shell};
 
-#[cfg(unix)]
 mod unix;
-#[cfg(windows)]
-mod windows;
 
-#[cfg(unix)]
 use unix as platform;
-#[cfg(windows)]
-use windows as platform;
 
 pub const STATELESS_TIMEOUT: Duration = Duration::from_millis(250);
 pub const ADAPTER_STARTUP_TIMEOUT: Duration = Duration::from_secs(3);
@@ -36,7 +30,7 @@ pub enum HelperKind {
     SemanticSnapshot,
     PolicyEvaluator,
     ExternalSurface,
-    #[cfg(target_os = "linux")]
+
     PipeWireCapture,
     AgentShell,
 }
@@ -45,7 +39,7 @@ impl HelperKind {
     fn framed(self) -> bool {
         match self {
             Self::ExternalSurface => true,
-            #[cfg(target_os = "linux")]
+
             Self::PipeWireCapture => true,
             _ => false,
         }
@@ -137,7 +131,7 @@ impl HelperConfig {
     fn command(&self) -> Command {
         let mut command = Command::new(&self.program);
         command.args(&self.args).env_clear();
-        #[cfg(target_os = "linux")]
+
         let names: &[&str] = match self.kind {
             HelperKind::SemanticSnapshot | HelperKind::SemanticEntry => &[
                 "DBUS_SESSION_BUS_ADDRESS",
@@ -155,10 +149,7 @@ impl HelperConfig {
                 &[]
             }
         };
-        #[cfg(windows)]
-        let names = ["SystemRoot"];
-        #[cfg(not(any(target_os = "linux", windows)))]
-        let names: &[&str] = &[];
+
         for name in names {
             if let Some(value) = std::env::var_os(name) {
                 command.env(name, value);
@@ -248,7 +239,6 @@ impl Supervisor for OsSupervisor {
         config: HelperConfig,
         cancel: CancellationToken,
     ) -> BoxFuture<'_, Result<Box<dyn Helper>, HelperError>> {
-        #[cfg(target_os = "linux")]
         if config.kind == HelperKind::PipeWireCapture {
             return Box::pin(async { Err(HelperError::ContainmentUnavailable) });
         }
@@ -258,7 +248,7 @@ impl Supervisor for OsSupervisor {
 
 impl OsSupervisor {
     /// Transfer the authorized PipeWire remote only to the capture helper.
-    #[cfg(target_os = "linux")]
+
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn spawn_with_fd3(
         &self,

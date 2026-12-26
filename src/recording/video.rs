@@ -37,7 +37,6 @@ struct Coordinator {
 }
 
 struct Active {
-    #[cfg(not(any(windows, target_os = "macos")))]
     _voice: crate::overlay::VoiceGuard,
     session: Box<dyn ActiveRecordingSession>,
     file: RecordingFile,
@@ -200,7 +199,7 @@ impl Coordinator {
             settings: settings.clone(),
             monitor_id: self.monitor_id.clone(),
         };
-        #[cfg(not(any(windows, target_os = "macos")))]
+
         let voice = crate::overlay::VoiceGuard::acquire()?;
         let session = self
             .backend
@@ -236,7 +235,6 @@ impl Coordinator {
             true
         });
         Ok(Active {
-            #[cfg(not(any(windows, target_os = "macos")))]
             _voice: voice,
             session,
             file,

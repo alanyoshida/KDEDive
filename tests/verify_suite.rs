@@ -1,6 +1,6 @@
 #[path = "models_motor_fixtures.rs"]
 pub mod fixture;
-#[cfg(target_os = "linux")]
+
 #[path = "control_support.rs"]
 pub mod support;
 
@@ -55,12 +55,11 @@ fn window(id: &str, title: &str) -> WindowInfo {
     }
 }
 
-#[cfg(target_os = "linux")]
 mod launch {
     use super::*;
     use deskdive::{
         control::{Action, Evidence, ResultMsg, SessionState, Update, start_control},
-        desktop::{FocusCandidate, InputKind, InterventionSource, win32_plan},
+        desktop::{FocusCandidate, InputKind, InterventionSource, plan},
     };
     use std::{env, fs, os::unix::fs::PermissionsExt, time::Duration};
     use support::{Harness, config, envelope};
@@ -153,7 +152,7 @@ mod launch {
                 match self.case {
                     Case::Background | Case::Focus => self.io.window.store(0x20, Ordering::SeqCst),
                     Case::ActivationFailed | Case::BrainRecovery => {
-                        return win32_plan::activation_result(0x20, true, 0x10);
+                        return plan::activation_result(0x20, true, 0x10);
                     }
                     Case::Interrupted => {
                         self.io.physical(InputKind::Key {
@@ -2048,7 +2047,6 @@ fn retained_task_verdicts_survive_conversation_eviction_and_memory_reload() {
     }
 }
 
-#[cfg(target_os = "linux")]
 mod w34_native_settlement {
     use super::*;
     use deskdive::{
@@ -2734,7 +2732,6 @@ mod w34_native_settlement {
     }
 }
 
-#[cfg(target_os = "linux")]
 mod w34_adapter_settlement {
     use super::*;
     use deskdive::{

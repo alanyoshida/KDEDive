@@ -284,7 +284,7 @@ fn printed_mcp_config_keeps_the_hud_top_offset() {
 
 /// The MCP client starts the server later, from its own environment. What was
 /// chosen when the config was printed has to be in the command it prints.
-#[cfg(target_os = "linux")]
+
 #[test]
 fn printed_mcp_config_keeps_the_chosen_session_and_refuses_to_forget() {
     let dir = tempfile::tempdir().unwrap();
@@ -352,7 +352,6 @@ fn usage_and_runtime_errors_have_distinct_exit_codes() {
     assert!(failure.stdout.is_empty());
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn doctor_microphones_are_local_and_honor_config_and_device_override() {
     use std::{fs, os::unix::fs::PermissionsExt};
@@ -428,7 +427,6 @@ fi
     assert!(!home.join("recordings").exists());
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn doctor_probes_endpoint_and_credentials_even_without_a_display() {
     let home = tempfile::tempdir().unwrap();
@@ -436,7 +434,7 @@ fn doctor_probes_endpoint_and_credentials_even_without_a_display() {
     std::fs::create_dir_all(&dir).unwrap();
     let env_file = dir.join("env");
     std::fs::write(&env_file, "export CUSTOM_TEST_KEY='file-sentinel'\n").unwrap();
-    #[cfg(unix)]
+
     {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&env_file, std::fs::Permissions::from_mode(0o600)).unwrap();
@@ -549,7 +547,6 @@ endpoint = "http://{}/v1/private-path"
     }
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn doctor_checks_only_selected_local_workers_and_their_gpu() {
     let home = tempfile::tempdir().unwrap();
@@ -606,7 +603,6 @@ fn doctor_checks_only_selected_local_workers_and_their_gpu() {
     }
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn localized_doctor_uses_the_hud_locale_and_preserves_english_json() {
     use deskdive::i18n::{I18nCatalog, Locale, MsgKey::*};
@@ -705,7 +701,6 @@ fn localized_doctor_uses_the_hud_locale_and_preserves_english_json() {
     assert_eq!(check(&report, "nvidia-smi")["detail"], "CUDA workers");
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn json_doctor_keeps_machine_output_clean_and_suggests_single_line_fixes() {
     let home = tempfile::tempdir().unwrap();
@@ -794,7 +789,7 @@ fn json_self_check_failure_emits_structured_error_json_and_unavailable_status() 
 }
 
 /// A doctor run in a throwaway home with the given display environment.
-#[cfg(target_os = "linux")]
+
 fn doctor_with(home: &std::path::Path, env: &[(&str, &str)], extra: &[&str]) -> serde_json::Value {
     let file = home.join("offline.toml");
     std::fs::write(
@@ -832,7 +827,6 @@ fn doctor_with(home: &std::path::Path, env: &[(&str, &str)], extra: &[&str]) -> 
     })
 }
 
-#[cfg(target_os = "linux")]
 fn check<'a>(report: &'a serde_json::Value, name: &str) -> &'a serde_json::Value {
     report["checks"]
         .as_array()
@@ -842,7 +836,6 @@ fn check<'a>(report: &'a serde_json::Value, name: &str) -> &'a serde_json::Value
         .unwrap_or_else(|| panic!("no {name} check in {report}"))
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn doctor_reports_the_configured_missing_monitor() {
     let Some((_display, mut command)) = isolated_display() else {
@@ -873,7 +866,6 @@ fn doctor_reports_the_configured_missing_monitor() {
     );
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn doctor_explains_a_display_that_is_set_but_dead() {
     let home = tempfile::tempdir().unwrap();
@@ -891,7 +883,6 @@ fn doctor_explains_a_display_that_is_set_but_dead() {
     );
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn a_mistyped_session_override_is_reported_not_ignored_and_never_hangs() {
     let home = tempfile::tempdir().unwrap();
@@ -917,7 +908,6 @@ fn a_mistyped_session_override_is_reported_not_ignored_and_never_hangs() {
     );
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn the_session_flag_overrides_detection_and_forgetting_removes_the_saved_choice() {
     let home = tempfile::tempdir().unwrap();
@@ -945,13 +935,12 @@ fn the_session_flag_overrides_detection_and_forgetting_removes_the_saved_choice(
 }
 
 /// A Wayland socket that accepts connections, so detection sees a compositor.
-#[cfg(target_os = "linux")]
+
 struct FakeWayland {
     dir: tempfile::TempDir,
     _listener: std::os::unix::net::UnixListener,
 }
 
-#[cfg(target_os = "linux")]
 fn fake_wayland() -> FakeWayland {
     let dir = tempfile::tempdir().unwrap();
     let listener = std::os::unix::net::UnixListener::bind(dir.path().join("wayland-test")).unwrap();
@@ -962,7 +951,7 @@ fn fake_wayland() -> FakeWayland {
 }
 
 /// Hyprland, GNOME and KDE all export `DISPLAY` for XWayland beside their own socket.
-#[cfg(target_os = "linux")]
+
 fn doctor_on_wayland_with_xwayland(extra: &[&str]) -> Option<serde_json::Value> {
     let (display, _) = isolated_display()?;
     let home = tempfile::tempdir().unwrap();
@@ -986,7 +975,6 @@ fn doctor_on_wayland_with_xwayland(extra: &[&str]) -> Option<serde_json::Value> 
     ))
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn a_wayland_desktop_with_xwayland_is_reported_as_wayland_but_still_driven_through_x11() {
     let Some(report) = doctor_on_wayland_with_xwayland(&[]) else {
@@ -1019,7 +1007,6 @@ fn a_wayland_desktop_with_xwayland_is_reported_as_wayland_but_still_driven_throu
     );
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn choosing_wayland_selects_the_native_path_even_beside_xwayland() {
     let Some(report) = doctor_on_wayland_with_xwayland(&["--session", "wayland"]) else {
@@ -1056,7 +1043,7 @@ fn choosing_wayland_selects_the_native_path_even_beside_xwayland() {
     }
 }
 
-#[cfg(all(target_os = "linux", feature = "wayland"))]
+#[cfg(feature = "wayland")]
 #[tokio::test]
 async fn wayland_doctor_only_reads_remote_desktop_device_types() {
     use futures::StreamExt;
@@ -1169,7 +1156,7 @@ async fn wayland_doctor_only_reads_remote_desktop_device_types() {
     daemon.kill().await.unwrap();
 }
 
-#[cfg(all(target_os = "linux", feature = "wayland"))]
+#[cfg(feature = "wayland")]
 #[test]
 fn kde_wayland_doctor_asks_for_spectacle_instead_of_grim() {
     let home = tempfile::tempdir().unwrap();
@@ -1207,7 +1194,7 @@ fn kde_wayland_doctor_asks_for_spectacle_instead_of_grim() {
     );
 }
 
-#[cfg(all(target_os = "linux", feature = "wayland"))]
+#[cfg(feature = "wayland")]
 #[test]
 fn register_command_writes_merges_and_requires_overwrite() {
     use std::os::unix::fs::PermissionsExt;
@@ -1281,7 +1268,7 @@ fn register_command_writes_merges_and_requires_overwrite() {
 
 /// Runs `deskdive <args>` on a real pseudo-terminal, so stdin and stderr are
 /// terminals. None when `script` (util-linux) is not installed.
-#[cfg(target_os = "linux")]
+
 fn on_a_terminal(args: &str, env: &[(&str, &str)]) -> Option<String> {
     use std::process::Stdio;
     let mut command = Command::new("script");
@@ -1313,7 +1300,7 @@ fn on_a_terminal(args: &str, env: &[(&str, &str)]) -> Option<String> {
 /// desktop where `DISPLAY` was unset, Wayland-only ones included, and offered
 /// their tools without desktop actions. A build that cannot drive the desktop
 /// must not turn that into a startup failure.
-#[cfg(all(target_os = "linux", not(feature = "wayland")))]
+#[cfg(not(feature = "wayland"))]
 #[test]
 fn mcp_still_starts_on_a_wayland_only_desktop_in_a_build_without_wayland() {
     use std::{io::Write, process::Stdio};
@@ -1358,7 +1345,7 @@ fn mcp_still_starts_on_a_wayland_only_desktop_in_a_build_without_wayland() {
 }
 
 /// Starts `command` as an MCP server, sends `requests` and returns what came back.
-#[cfg(target_os = "linux")]
+
 fn mcp_output(mut command: Command, requests: &str) -> std::process::Output {
     use std::{io::Write, process::Stdio};
     let mut child = command
@@ -1376,7 +1363,6 @@ fn mcp_output(mut command: Command, requests: &str) -> std::process::Output {
     child.wait_with_output().unwrap()
 }
 
-#[cfg(target_os = "linux")]
 fn serve_mcp(
     command: Command,
     requests: &str,
@@ -1394,13 +1380,11 @@ fn serve_mcp(
     )
 }
 
-#[cfg(target_os = "linux")]
 const LIST_TOOLS: &str = r#"{"jsonrpc":"2.0","id":1,"method":"initialize"}
 {"jsonrpc":"2.0","method":"notifications/initialized"}
 {"jsonrpc":"2.0","id":2,"method":"tools/list"}
 "#;
 
-#[cfg(target_os = "linux")]
 #[test]
 fn verbose_logging_cannot_enable_dev_trace_or_change_mcp_stdout() {
     let run = |level| {
@@ -1434,7 +1418,7 @@ fn verbose_logging_cannot_enable_dev_trace_or_change_mcp_stdout() {
 
 /// `DISPLAY` unset and a `WAYLAND_DISPLAY` that nothing answers on, as in a shell
 /// outside the graphical session. Before sessions were detected this started.
-#[cfg(target_os = "linux")]
+
 #[test]
 fn mcp_still_starts_when_the_only_display_is_dead() {
     let runtime = tempfile::tempdir().unwrap();
@@ -1456,7 +1440,7 @@ fn mcp_still_starts_when_the_only_display_is_dead() {
 /// Without its capture helper a live compositor cannot be captured. That is a
 /// reason to start without a desktop (as before there was a Wayland path),
 /// unless the user named Wayland, in which case they should hear it failed.
-#[cfg(target_os = "linux")]
+
 #[test]
 fn a_wayland_backend_that_cannot_start_only_stops_mcp_when_it_was_asked_for() {
     let wayland = fake_wayland();
@@ -1507,7 +1491,7 @@ fn a_wayland_backend_that_cannot_start_only_stops_mcp_when_it_was_asked_for() {
 
 /// A nested compositor beside the real X server used to work, because DeskDive
 /// simply used `DISPLAY`. With nobody to ask it must still do so.
-#[cfg(target_os = "linux")]
+
 #[test]
 fn an_ambiguous_session_without_anyone_to_ask_still_drives_x11() {
     use std::{io::Write, process::Stdio};
@@ -1559,7 +1543,7 @@ fn an_ambiguous_session_without_anyone_to_ask_still_drives_x11() {
 
 /// Like [`on_a_terminal`], answering whatever is asked with `input`. Also
 /// returns the exit code.
-#[cfg(target_os = "linux")]
+
 fn on_a_terminal_answering(
     args: &str,
     env: &[(&str, &str)],
@@ -1608,7 +1592,7 @@ fn on_a_terminal_answering(
 
 /// A typo is the user's to fix. Asking which server they meant would hide it,
 /// and at a terminal it used to do exactly that.
-#[cfg(target_os = "linux")]
+
 #[test]
 fn a_mistyped_session_is_an_error_on_a_terminal_too() {
     assert!(!BIN.contains('\''));
@@ -1631,7 +1615,7 @@ fn a_mistyped_session_is_an_error_on_a_terminal_too() {
 
 /// Picking Wayland at the prompt in a build that cannot drive it used to save
 /// the answer and then exit 1, even for `run --headless`, which needs no desktop.
-#[cfg(all(target_os = "linux", not(feature = "wayland")))]
+#[cfg(not(feature = "wayland"))]
 #[test]
 fn picking_wayland_at_the_prompt_in_a_build_without_it_leaves_run_headless_working() {
     assert!(!BIN.contains('\''));
@@ -1672,7 +1656,6 @@ fn picking_wayland_at_the_prompt_in_a_build_without_it_leaves_run_headless_worki
     assert_eq!(hinted.status.code(), Some(0));
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn mcp_never_prompts_on_a_terminal_when_the_session_is_ambiguous() {
     assert!(!BIN.contains('\''));
@@ -1704,14 +1687,13 @@ fn mcp_never_prompts_on_a_terminal_when_the_session_is_ambiguous() {
     assert!(mcp.contains("--session"), "{mcp}");
 }
 
-#[cfg(target_os = "linux")]
 struct Display {
     server: std::process::Child,
     number: u16,
 }
 
 /// Xvfb writes its pid into the lock file of the display number it owns.
-#[cfg(target_os = "linux")]
+
 fn lock_owner(number: u16) -> Option<u32> {
     std::fs::read_to_string(format!("/tmp/.X{number}-lock"))
         .ok()?
@@ -1720,7 +1702,6 @@ fn lock_owner(number: u16) -> Option<u32> {
         .ok()
 }
 
-#[cfg(target_os = "linux")]
 impl Display {
     /// False while another server holds the number, as when this one lost a race.
     fn owns_number(&self) -> bool {
@@ -1728,7 +1709,6 @@ impl Display {
     }
 }
 
-#[cfg(target_os = "linux")]
 impl Drop for Display {
     fn drop(&mut self) {
         use std::{process::Stdio, time::Duration};
@@ -1769,10 +1749,9 @@ impl Drop for Display {
 /// server, and the XWayland that Wayland compositors start on :0 or :1. Test
 /// servers must never be given a number a person could be using. `xvfb-run -a`
 /// counts down from :99, so this range stays clear of it too.
-#[cfg(target_os = "linux")]
+
 const PRIVATE_DISPLAYS: std::ops::RangeInclusive<u16> = 50..=98;
 
-#[cfg(target_os = "linux")]
 fn isolated_display() -> Option<(Display, Command)> {
     use std::{
         io::Read, os::unix::net::UnixStream, path::Path, process::Stdio, sync::Mutex,
@@ -1847,7 +1826,6 @@ fn isolated_display() -> Option<(Display, Command)> {
     panic!("no free private X display number in {PRIVATE_DISPLAYS:?}");
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn isolated_displays_use_the_private_range_and_never_touch_anothers_files() {
     use std::{os::unix::net::UnixStream, path::Path, process::Stdio};
@@ -1884,7 +1862,6 @@ fn isolated_displays_use_the_private_range_and_never_touch_anothers_files() {
     assert_ne!(lock_owner(number), Some(owner));
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn files_left_by_a_killed_server_are_removed_when_its_display_is_dropped() {
     let Some((mut display, _)) = isolated_display() else {
@@ -1899,7 +1876,6 @@ fn files_left_by_a_killed_server_are_removed_when_its_display_is_dropped() {
     assert_ne!(lock_owner(number), Some(owner));
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn headless_mcp_can_observe_without_creating_hud_windows() {
     use x11rb::protocol::xproto::ConnectionExt;
@@ -1926,7 +1902,6 @@ fn headless_mcp_can_observe_without_creating_hud_windows() {
     assert_eq!(canvas.atom, x11rb::NONE);
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn mcp_binary_reserves_every_stdout_line_for_json_rpc() {
     use std::{io::Write, process::Stdio};
@@ -1976,7 +1951,6 @@ fn mcp_binary_reserves_every_stdout_line_for_json_rpc() {
     assert_eq!(frames[3]["result"]["structuredContent"]["state"], "ready");
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn bench_writes_real_capture_reports_and_only_runs_gui_when_requested() {
     use x11rb::{
@@ -2147,7 +2121,6 @@ api_key_env = "DESKDIVE_MISSING_BENCH_KEY"
     }
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn standalone_remember_persists_and_exits_at_eof() {
     use std::process::Stdio;
@@ -2197,7 +2170,6 @@ async fn standalone_remember_persists_and_exits_at_eof() {
     }
 }
 
-#[cfg(target_os = "linux")]
 fn full_stderr() -> (std::io::PipeReader, std::io::PipeWriter) {
     use std::{io::Write, os::fd::AsRawFd};
     let (reader, mut writer) = std::io::pipe().unwrap();
@@ -2208,7 +2180,6 @@ fn full_stderr() -> (std::io::PipeReader, std::io::PipeWriter) {
     (reader, writer)
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn transcript_exits_with_full_or_closed_stderr() {
     use std::{process::Stdio, time::Duration};
@@ -2253,7 +2224,6 @@ async fn transcript_exits_with_full_or_closed_stderr() {
     }
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn headless_transcript_shows_only_local_stderr_and_binds_the_selected_microphone() {
     use std::{fs, os::unix::fs::PermissionsExt, process::Stdio, time::Duration};
@@ -2363,25 +2333,21 @@ endpoint = 'http://{}/v1'
     assert!(!fs::read_to_string(log).unwrap().contains("Die open"));
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn run_text_prompt_without_a_display_waits_for_the_reply_at_eof() {
     run_text_prompt(false, false).await;
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn standalone_dev_trace_goes_only_to_stderr() {
     run_text_prompt(true, false).await;
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn transcript_with_dev_trace_completes_with_blocked_stderr() {
     run_text_prompt(true, true).await;
 }
 
-#[cfg(target_os = "linux")]
 async fn ready_brain(home: &std::path::Path) -> (std::path::PathBuf, tokio::task::JoinHandle<()>) {
     use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -2435,7 +2401,6 @@ endpoint = "http://{}/v1"
     (file, server)
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn standalone_run_survives_a_closed_stderr() {
     use std::{process::Stdio, time::Duration};
@@ -2484,7 +2449,6 @@ async fn standalone_run_survives_a_closed_stderr() {
     server.await.unwrap();
 }
 
-#[cfg(target_os = "linux")]
 async fn run_text_prompt(dev: bool, blocked_transcript: bool) {
     use std::{process::Stdio, time::Duration};
     let home = tempfile::tempdir().unwrap();
@@ -2571,7 +2535,6 @@ fn invalid_config_is_rejected_before_initialization_on_every_command() {
     }
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn mcp_without_a_display_allows_discovery_and_refuses_desktop_actions() {
     use std::{io::Write, process::Stdio};
@@ -2604,7 +2567,7 @@ fn mcp_without_a_display_allows_discovery_and_refuses_desktop_actions() {
 }
 
 // A disabled Brain rejects free-form commands before the monitor is queried.
-#[cfg(target_os = "linux")]
+
 const MISSING_MONITOR: &str = r#"
 version=1
 [routing]
@@ -2617,7 +2580,6 @@ endpoint="http://127.0.0.1:1/v1"
 monitor_id="missing-screen"
 "#;
 
-#[cfg(target_os = "linux")]
 #[test]
 fn interactive_quit_is_clean_after_a_reported_command_failure() {
     let Some((display, _)) = isolated_display() else {
@@ -2643,7 +2605,6 @@ fn interactive_quit_is_clean_after_a_reported_command_failure() {
     assert!(!output.contains("The command did not finish."), "{output}");
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn configured_monitor_is_used_and_piped_failures_survive_eof_and_quit() {
     use std::process::Stdio;
@@ -2684,7 +2645,6 @@ async fn configured_monitor_is_used_and_piped_failures_survive_eof_and_quit() {
     }
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn quit_exits_while_the_input_pipe_is_still_open() {
     use std::process::Stdio;
@@ -2732,7 +2692,6 @@ fn hud_scale_is_finite_bounded_and_explicit_even_at_one() {
     }
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn printed_hud_options_preserve_session_and_config_without_a_display() {
     let output = Command::new(BIN)
@@ -2772,7 +2731,6 @@ fn printed_hud_options_preserve_session_and_config_without_a_display() {
     );
 }
 
-#[cfg(unix)]
 async fn ipc_command(
     noun: &str,
     args: &[&str],
@@ -2782,7 +2740,6 @@ async fn ipc_command(
     ipc_session(noun, args, [(expected, reply)], b"", 0o600).await
 }
 
-#[cfg(unix)]
 async fn ipc_session(
     noun: &str,
     args: &[&str],
@@ -2801,7 +2758,6 @@ async fn ipc_session(
     .await
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn attached_run_survives_a_closed_stderr() {
     use deskdive::daemon::{IpcRequest, IpcResponse};
@@ -2829,7 +2785,6 @@ async fn attached_run_survives_a_closed_stderr() {
     assert_eq!(output.status.code(), Some(0));
 }
 
-#[cfg(unix)]
 async fn ipc_session_with_stderr(
     noun: &str,
     args: &[&str],
@@ -2917,7 +2872,6 @@ fn events_requires_jsonl_and_accepts_a_full_width_cursor() {
     assert!(Cli::try_parse_from(["deskdive", "events", "--jsonl", "--after=-1"]).is_err());
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn events_jsonl_reads_ipc_with_cursor_and_emits_one_fact_per_line() {
     use deskdive::{
@@ -2988,7 +2942,6 @@ async fn events_jsonl_reads_ipc_with_cursor_and_emits_one_fact_per_line() {
     );
 }
 
-#[cfg(unix)]
 fn assert_six_mcp_tools(reply: &serde_json::Value) {
     let mut names: Vec<_> = reply["result"]["tools"]
         .as_array()
@@ -3010,7 +2963,6 @@ fn assert_six_mcp_tools(reply: &serde_json::Value) {
     );
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn attached_mcp_hud_auto_reports_resident_visibility_without_changing_tools() {
     use deskdive::{
@@ -3051,7 +3003,6 @@ async fn attached_mcp_hud_auto_reports_resident_visibility_without_changing_tool
     }
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn attached_prompt_permission_denied_preserves_the_ipc_error() {
     use deskdive::daemon::{IpcRequest, IpcResponse};
@@ -3084,7 +3035,6 @@ async fn attached_prompt_permission_denied_preserves_the_ipc_error() {
     );
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn attached_run_rejects_standalone_diagnostics_after_read_only_status() {
     use deskdive::daemon::{IpcRequest, IpcResponse};
@@ -3111,7 +3061,6 @@ async fn attached_run_rejects_standalone_diagnostics_after_read_only_status() {
     }
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn record_commands_share_the_ipc_contract_and_localize_only_human_output() {
     use deskdive::{
@@ -3535,7 +3484,7 @@ mod terminal_contracts {
     #[test]
     fn json_registration_preserves_bom_and_unmanaged_entries() {
         use serde_json::{Value, json};
-        #[cfg(unix)]
+
         use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
         let temp = tempfile::tempdir().unwrap();
@@ -3568,7 +3517,7 @@ mod terminal_contracts {
 
             for prefix in ["", "\u{feff}"] {
                 fs::write(&path, format!("{prefix}{original}")).unwrap();
-                #[cfg(unix)]
+
                 fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
                 for (add, expected, config) in [
                     (true, Added, &registered),
@@ -3577,7 +3526,7 @@ mod terminal_contracts {
                     (false, AlreadyDisconnected, &original),
                 ] {
                     let before = fs::read_to_string(&path).unwrap();
-                    #[cfg(unix)]
+
                     let inode = fs::metadata(&path).unwrap().ino();
                     assert_eq!(change(add).unwrap(), expected);
                     let saved = fs::read_to_string(&path).unwrap();
@@ -3590,7 +3539,7 @@ mod terminal_contracts {
                     if !changed {
                         assert_eq!(saved, before);
                     }
-                    #[cfg(unix)]
+
                     {
                         let meta = fs::metadata(&path).unwrap();
                         assert_eq!(meta.mode() & 0o777, 0o640);
@@ -3833,12 +3782,9 @@ mod terminal_contracts {
         }
 
         // Transport PermissionDenied maps to Blocked (exit code 5) with structured permission_denied.
-        #[cfg(windows)]
-        let denied_os_error = Some(5); // ERROR_ACCESS_DENIED
-        #[cfg(unix)]
+        // ERROR_ACCESS_DENIED
+
         let denied_os_error = Some(libc::EACCES);
-        #[cfg(not(any(windows, unix)))]
-        let denied_os_error: Option<i32> = None;
 
         let synthetic_denied =
             ipc_management_output(Err(io::Error::from(io::ErrorKind::PermissionDenied)))
@@ -3916,7 +3862,6 @@ fn management(home: &std::path::Path, args: &[&str]) -> Command {
     cmd
 }
 
-#[cfg(unix)]
 #[test]
 fn memory_file_and_editor_permission_denied_are_local_failures() {
     use std::os::unix::fs::PermissionsExt;
@@ -4084,7 +4029,6 @@ fn owner_requires_explicit_unattended_and_never_generates_it() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("--print-config"));
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn session_status_localizes_review_scope_strict_entry_and_mode() {
     use deskdive::{
@@ -4133,7 +4077,6 @@ async fn session_status_localizes_review_scope_strict_entry_and_mode() {
     }
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn attached_console_discloses_scope_strict_entry_and_local_handoff() {
     use deskdive::{
@@ -4185,7 +4128,6 @@ async fn attached_console_discloses_scope_strict_entry_and_local_handoff() {
     }
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn attached_clients_cannot_select_the_owner_review_policy() {
     use deskdive::daemon::{IpcRequest, IpcResponse};
@@ -4220,7 +4162,6 @@ async fn attached_clients_cannot_select_the_owner_review_policy() {
     }
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn standalone_mcp_reports_effective_review_and_preserves_json_rpc() {
     use deskdive::i18n::{I18nCatalog, Locale, MsgKey};
@@ -4294,7 +4235,6 @@ fn standalone_mcp_reports_effective_review_and_preserves_json_rpc() {
     }
 }
 
-#[cfg(unix)]
 #[test]
 fn owner_rejects_linked_config_before_opening_a_provider() {
     let dir = tempfile::tempdir().unwrap();
@@ -4325,7 +4265,6 @@ fn owner_rejects_linked_config_before_opening_a_provider() {
     );
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn headless_mcp_starts_with_redirected_home_and_no_project_config_discovery() {
     let home = tempfile::tempdir().unwrap();
@@ -4366,7 +4305,6 @@ fn headless_mcp_starts_with_redirected_home_and_no_project_config_discovery() {
     assert!(String::from_utf8_lossy(&result.stderr).contains("Unsupported configuration version"));
 }
 
-#[cfg(unix)]
 #[test]
 fn explicit_config_edits_reject_a_symlink_and_preserve_its_target() {
     let home = tempfile::tempdir().unwrap();
@@ -4394,7 +4332,6 @@ fn explicit_config_edits_reject_a_symlink_and_preserve_its_target() {
     assert_eq!(std::fs::read_to_string(target).unwrap(), source);
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn explicit_config_rejects_linked_or_non_private_credentials_before_network() {
     use std::os::unix::fs::{PermissionsExt, symlink};
@@ -4549,7 +4486,6 @@ fn credentials_are_read_from_stdin_and_never_echoed_in_management_output() {
     assert!(!dir.path().join(".config/deskdive/deskdive.toml").exists());
 }
 
-#[cfg(unix)]
 #[test]
 fn standalone_memory_editor_keeps_json_clean_and_rejects_token_assignments() {
     use std::os::unix::fs::PermissionsExt;
@@ -4599,7 +4535,6 @@ fn malformed_configuration_has_one_machine_result_and_exit_three() {
     }
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn standalone_mcp_discovers_tools_without_model_keys_and_sigint_exits_130() {
     use std::{
@@ -4641,7 +4576,6 @@ fn standalone_mcp_discovers_tools_without_model_keys_and_sigint_exits_130() {
     drop(stdin);
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn detached_logging_uses_only_the_child_writer_and_sigterm_drains_it() {
     use std::{
@@ -4779,7 +4713,6 @@ fn detached_logging_uses_only_the_child_writer_and_sigterm_drains_it() {
     lock.try_lock().unwrap();
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn tui_interrupt_restores_both_the_wizard_and_live_console() {
     use std::{process::Stdio, time::Duration};
@@ -4992,7 +4925,6 @@ fn relative_copilot_home_is_rejected_and_nothing_is_written() {
     }
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn standalone_mcp_exits_cleanly_and_releases_runtime_lock_on_session_stop() {
     use deskdive::control::{ClaimError, DesktopClaim};

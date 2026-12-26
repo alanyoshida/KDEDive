@@ -213,53 +213,10 @@ impl Ocr {
     }
 }
 
-#[cfg(unix)]
 const HELPER_ARG: &str = "--deskdive-vision-helper";
-#[cfg(unix)]
+
 static HELPER: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
 
-/// Dispatch before parsing CLI options, just like the UIA helper. Embedders
-/// without this entry point cannot accidentally start a second application.
-#[cfg(target_os = "macos")]
-pub fn try_run_helper() -> Option<std::process::ExitCode> {
-    use std::{
-        io::{self, Read, Write},
-        process::ExitCode,
-    };
-    if !std::env::args_os().skip(1).eq([HELPER_ARG]) {
-        let _ = HELPER.set(std::env::current_exe().ok()?);
-        return None;
-    }
-
-    unsafe extern "C" {
-        fn dd_vision_ocr(jpeg: *const u8, len: usize, out: *mut u8, capacity: usize) -> usize;
-    }
-    let mut jpeg = Vec::new();
-    if io::stdin()
-        .lock()
-        .take(MAX_JPEG as u64 + 1)
-        .read_to_end(&mut jpeg)
-        .is_err()
-        || jpeg.is_empty()
-        || jpeg.len() > MAX_JPEG
-    {
-        return Some(ExitCode::FAILURE);
-    }
-    let mut reply = vec![0u8; MAX_REPLY];
-    // The bridge borrows both buffers synchronously in this child only.
-    let count =
-        unsafe { dd_vision_ocr(jpeg.as_ptr(), jpeg.len(), reply.as_mut_ptr(), reply.len()) };
-    Some(
-        if count > 0 && count <= MAX_REPLY && io::stdout().lock().write_all(&reply[..count]).is_ok()
-        {
-            ExitCode::SUCCESS
-        } else {
-            ExitCode::FAILURE
-        },
-    )
-}
-
-#[cfg(unix)]
 pub(crate) async fn recognize(
     image: &Image<'_>,
     deadline: Instant,
@@ -290,7 +247,7 @@ pub(crate) async fn recognize(
 // The stateless line supervisor cannot acknowledge child exit to image
 // retirement. Keep the binary JPEG pipe and its read lease until wait() has
 // reaped the helper, even when the requesting future has already gone away.
-#[cfg(all(unix, any(test, target_os = "macos")))]
+#[cfg(test)]
 pub(crate) async fn supervise(
     mut command: tokio::process::Command,
     jpeg: &[u8],

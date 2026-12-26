@@ -132,7 +132,6 @@ async fn evaluator_can_escalate_or_deny_but_never_waive_review() {
     );
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn pass_requires_a_successful_evaluator_exit() {
     for (status, expected) in [(0, Pass), (1, Deny(EvaluatorUnavailable))] {

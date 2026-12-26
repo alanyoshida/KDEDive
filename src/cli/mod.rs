@@ -75,12 +75,12 @@ pub struct Cli {
     pub hud_scale: Option<f32>,
 
     /// Display server to use. Normally detected automatically.
-    #[cfg(target_os = "linux")]
+
     #[arg(long, global = true, value_name = "wayland|x11")]
     pub session: Option<crate::session::Session>,
 
     /// Forget a display server choice saved at the prompt, then continue.
-    #[cfg(target_os = "linux")]
+
     #[arg(long, global = true)]
     pub forget_session: bool,
 
@@ -212,7 +212,7 @@ pub enum Command {
         headless: bool,
     },
     /// Register this executable's KDE desktop entry for KWin Wayland permissions.
-    #[cfg(all(target_os = "linux", feature = "wayland"))]
+    #[cfg(feature = "wayland")]
     #[command(after_help = examples!("register", "register --overwrite"))]
     Register {
         /// Update an existing deskdive.desktop entry instead of refusing.

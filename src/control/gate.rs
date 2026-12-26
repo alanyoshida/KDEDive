@@ -764,17 +764,7 @@ pub(super) fn details(
             effect: None,
         },
     };
-    #[cfg(windows)]
-    let d = if text_payload(update).is_some_and(|s| s.contains(['\r', '\n'])) {
-        let warning = "In a terminal, Return may submit or execute each line.";
-        let effect = Some(d.effect.map_or_else(
-            || warning.to_owned(),
-            |effect| format!("{warning} {effect}"),
-        ));
-        ReviewDetails { effect, ..d }
-    } else {
-        d
-    };
+
     std::sync::Arc::new(d)
 }
 
@@ -931,7 +921,12 @@ fn hover_outline_left(before: &Observation, after: &Observation, area: Rect) -> 
     // Every changed pixel hugs an edge, and all four sides are mostly drawn.
     let mut sides = [0_u32; 4];
     for &(x, y) in &changed {
-        let near = [y - top < EDGE, bottom - y < EDGE, x - left < EDGE, right - x < EDGE];
+        let near = [
+            y - top < EDGE,
+            bottom - y < EDGE,
+            x - left < EDGE,
+            right - x < EDGE,
+        ];
         if !near.contains(&true) {
             return false;
         }
@@ -1610,9 +1605,17 @@ mod tests {
             height: 200,
         };
         let before = hover_frame((100, 80), &outline);
-        assert!(hover_outline_left(&before, &hover_frame((250, 20), &[]), area));
+        assert!(hover_outline_left(
+            &before,
+            &hover_frame((250, 20), &[]),
+            area
+        ));
         // The pointer is still there, so the outline did not vanish from leaving.
-        assert!(!hover_outline_left(&before, &hover_frame((100, 80), &[]), area));
+        assert!(!hover_outline_left(
+            &before,
+            &hover_frame((100, 80), &[]),
+            area
+        ));
         // Content inside the control changed as well.
         let after = hover_frame((250, 20), &[(100, 80)]);
         assert!(!hover_outline_left(&before, &after, area));
@@ -1621,6 +1624,10 @@ mod tests {
         assert!(!hover_outline_left(&before, &after, area));
         // The outline was somewhere the pointer had not been.
         let elsewhere = hover_frame((250, 20), &outline);
-        assert!(!hover_outline_left(&elsewhere, &hover_frame((10, 10), &[]), area));
+        assert!(!hover_outline_left(
+            &elsewhere,
+            &hover_frame((10, 10), &[]),
+            area
+        ));
     }
 }

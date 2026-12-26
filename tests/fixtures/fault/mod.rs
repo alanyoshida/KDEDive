@@ -1,7 +1,7 @@
 pub mod http;
 pub mod process;
 pub mod realtime;
-#[cfg(target_os = "linux")]
+
 pub mod wire;
 
 use std::time::Duration;

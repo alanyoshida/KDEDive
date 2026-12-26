@@ -61,7 +61,6 @@ async fn cancelled_and_expired_launch_skip_the_program() {
     ));
 }
 
-#[cfg(unix)]
 mod unix {
     use super::*;
 
@@ -162,7 +161,6 @@ mod unix {
         );
     }
 
-    #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn even_inheritable_descriptors_are_closed_at_exec() {
         use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
@@ -177,7 +175,6 @@ mod unix {
         assert_eq!(launch(config).await.receive().await.unwrap(), b"closed");
     }
 
-    #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn pipewire_transfers_only_fd3_and_preserves_binary_framing() {
         use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};

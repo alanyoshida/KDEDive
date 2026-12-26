@@ -224,7 +224,7 @@ fn read_asset(path: &Path, limit: usize) -> Option<Vec<u8>> {
     if !actual.is_file() || actual.len() > limit as u64 || path.canonicalize().ok()? != path {
         return None;
     }
-    #[cfg(unix)]
+
     {
         use std::os::unix::fs::MetadataExt;
         if (entry.dev(), entry.ino()) != (actual.dev(), actual.ino()) {

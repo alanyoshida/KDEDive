@@ -1,5 +1,5 @@
 use std::fs::{File, OpenOptions, TryLockError};
-#[cfg(unix)]
+
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
@@ -73,10 +73,9 @@ fn lock(dir: &Path, shared: bool) -> Result<File, ClaimError> {
     options.read(true).write(true).create(true).truncate(false);
     // Older versions created the root lock with the process umask. Reopen
     // that same file rather than requiring a migration or replacing it.
-    #[cfg(unix)]
+
     options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
-    #[cfg(windows)]
-    private_fs::reject_link(&path).map_err(io_error)?;
+
     let file = options.open(&path).map_err(io_error)?;
     let result = if shared {
         file.try_lock_shared()

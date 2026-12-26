@@ -411,7 +411,7 @@ impl Canvas {
         self.pixels.as_ref().unwrap_or(&self.base)
     }
 
-    #[cfg(any(windows, test))]
+    #[cfg(test)]
     pub(super) fn recording_pixels(&self) -> &Pixmap {
         if self.cues.pointing.is_some() {
             &self.base

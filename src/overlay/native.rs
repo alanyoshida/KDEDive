@@ -229,7 +229,7 @@ impl Events {
 enum Command {
     Replay(HistorySteps),
     CancelReplay,
-    #[cfg(not(target_os = "macos"))]
+
     SuppressVoice,
     ClearTrusted(u64),
     FrameTap(FrameTapState),
@@ -315,7 +315,7 @@ impl NativeOverlay {
         Self::start(Windows::new, options, true)
     }
 
-    #[cfg(all(target_os = "linux", feature = "wayland"))]
+    #[cfg(feature = "wayland")]
     pub(super) fn with_wayland_options(options: HudOptions) -> ResultOf<Self> {
         Self::start(wayland::Windows::new, options, false)
     }
@@ -379,16 +379,9 @@ impl NativeOverlay {
                     let _ = ready.send(Err(e));
                     return;
                 }
-                #[cfg(not(target_os = "macos"))]
+
                 voice_display::register((weak.clone(), waker.as_ref().map(Arc::downgrade)));
-                #[cfg(target_os = "macos")]
-                let voice_waker = waker.clone().filter(|_| _recording_display).map(|wake| {
-                    voice_display::ack::register(
-                        wake,
-                        crate::recording::macos::register_voice_display,
-                    )
-                });
-                #[cfg(target_os = "linux")]
+
                 let voice_waker = waker
                     .clone()
                     .filter(|_| _recording_display && crate::session::x11_session())
@@ -421,7 +414,6 @@ impl NativeOverlay {
                 let has_waker = waker.is_some();
                 let mut waiting = Vec::<Reply>::new();
                 loop {
-                    #[cfg(any(target_os = "macos", target_os = "linux"))]
                     if let Some(wake) = &voice_waker {
                         voice_display::ack::poll(&mut hud, wake);
                     }
@@ -714,8 +706,7 @@ struct Hud<S> {
     replay: Option<VisualReplay>,
     fading: bool,
     canvas: Option<Canvas>,
-    #[cfg(windows)]
-    canvas_generation: u64,
+
     passive: Option<Pixmap>,
     canvas_presentation: HudPresentation,
     replay_visible: bool,
@@ -797,8 +788,7 @@ impl<S: Surfaces> Hud<S> {
             replay: None,
             fading: false,
             canvas: None,
-            #[cfg(windows)]
-            canvas_generation: 0,
+
             passive: None,
             canvas_presentation: HudPresentation::None,
             replay_visible: false,
@@ -949,7 +939,7 @@ impl<S: Surfaces> Hud<S> {
     fn request(&mut self, command: Command) -> ResultOf<()> {
         match command {
             Command::Wake => Ok(()),
-            #[cfg(not(target_os = "macos"))]
+
             Command::SuppressVoice => self.clear_for_recording(),
             Command::FrameTap(state) => {
                 if state == FrameTapState::Sharing
@@ -1932,18 +1922,7 @@ impl<S: Surfaces> Hud<S> {
             } else {
                 (None, None)
             };
-            #[cfg(windows)]
-            let recording_tiles = {
-                if full {
-                    self.canvas_generation = self.canvas_generation.wrapping_add(1);
-                }
-                hud_snapshot::recording_tiles(
-                    self.workspace,
-                    self.canvas_generation,
-                    visible.then(|| canvas.recording_pixels()),
-                    damage,
-                )
-            };
+
             let face = if matches!(state, PillState::Reviewing(_))
                 || matches!(self.context.presentation, HudPresentation::Trusted(_))
             {
@@ -1970,22 +1949,11 @@ impl<S: Surfaces> Hud<S> {
                 },
                 radius_px: p.radius_px,
             });
-            #[cfg(windows)]
-            super::win32::stage_annotations(
-                scene,
-                self.workspace,
-                handoff
-                    || self.retired
-                    || self.replay_visible
-                    || self.canvas_presentation != HudPresentation::None,
-            );
+
             if let Err(error) = self.windows.draw_with_annotations(
                 DrawUpdate {
                     canvas: upload,
-                    #[cfg(windows)]
-                    recording_canvas: upload.map(|_| canvas.recording_pixels()),
-                    #[cfg(windows)]
-                    recording_tiles,
+
                     damage,
                     workspace: self.workspace,
                     pill_bounds: layout.bounds,

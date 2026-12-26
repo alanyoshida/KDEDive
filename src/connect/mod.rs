@@ -87,7 +87,7 @@ fn update(host: HostKind, binary: Option<&str>, path: Option<&Path>) -> io::Resu
     }
     let tmp = path.with_extension(uuid::Uuid::new_v4().to_string());
     let mut opts = fs::OpenOptions::new();
-    #[cfg(unix)]
+
     {
         use std::os::unix::fs::OpenOptionsExt;
         opts.mode(0o600);

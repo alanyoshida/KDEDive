@@ -20,11 +20,8 @@ use super::{rate::Converter, *};
 use crate::models::speech::PlaybackEcho;
 use crate::recording::audio::timestamp_ns;
 
-#[cfg(target_os = "windows")]
-#[path = "wasapi.rs"]
-mod wasapi;
-#[cfg(target_os = "windows")]
-pub(super) use wasapi::capture;
+
+
 
 #[derive(Default)]
 pub(super) struct CpalAudio {
@@ -298,34 +295,7 @@ impl CpalAudio {
 // One pending packet notification and one slot reserved for a terminal error.
 type CaptureEvent = Result<(), cpal::Error>;
 
-#[cfg(target_os = "macos")]
-pub(super) async fn capture(
-    tx: mpsc::Sender<Result<Pcm, AudioError>>,
-    device: Option<String>,
-    tap: Option<Arc<AudioTap>>,
-    state: Arc<Mutex<VoiceDeviceState>>,
-) {
-    let (notify, events) = mpsc::channel(2);
-    let deadline = Instant::now() + PACKET_TIMEOUT;
-    let stream = tokio::select! {
-        _ = tx.closed() => return,
-        result = microphone(tx.clone(), device, notify, tap) => result,
-    };
-    let error = match stream {
-        Err(error) => unavailable(error),
-        Ok(_stream) => {
-            let healthy = || *state.lock().unwrap() = VoiceDeviceState::Healthy;
-            let Some((error, _)) = monitor(&tx, events, deadline, healthy).await else {
-                return;
-            };
-            AudioError::Capture(error.to_string())
-        }
-    };
-    *state.lock().unwrap() = VoiceDeviceState::Degraded {
-        reason: error.to_string(),
-    };
-    let _ = tx.send(Err(error)).await;
-}
+
 
 async fn monitor(
     tx: &mpsc::Sender<Result<Pcm, AudioError>>,
@@ -363,7 +333,7 @@ async fn microphone(
     id: Option<String>,
     events: mpsc::Sender<CaptureEvent>,
     tap: Option<Arc<AudioTap>>,
-    #[cfg(target_os = "windows")] stalled: bool,
+    
 ) -> Result<Stream, cpal::Error> {
     let task = tokio::task::spawn_blocking(move || {
         let device = input_device(id.as_deref())?;
@@ -382,15 +352,8 @@ async fn microphone(
             stream.play()?;
             Ok(stream)
         };
-        #[cfg(target_os = "windows")]
-        return wasapi::negotiate(
-            device.default_input_config(),
-            || device.supported_input_configs(),
-            stalled,
-            open,
-        );
-        #[cfg(target_os = "macos")]
-        open(device.default_input_config()?)
+        
+        
     });
     timeout(PACKET_TIMEOUT, task)
         .await

@@ -429,7 +429,7 @@ fn host_observation(obs: Observation, image: Vec<u8>) -> HostObservation {
         observation_id: obs.observation_id,
         bounds: obs.bounds,
         image,
-        #[cfg(any(all(test, unix), target_os = "macos"))]
+        #[cfg(test)]
         ocr: None,
         monitors: obs.monitors,
         active_window: obs.active_window,

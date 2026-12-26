@@ -1,5 +1,4 @@
 //! Native Wayland policy and portal protocol, without a host display or input devices.
-#![cfg(target_os = "linux")]
 
 use deskdive::config::ControlSettings;
 use deskdive::control::ActionPacing;

@@ -6,7 +6,7 @@ use crate::ui_copy::*;
 use cosmic_text::{FontSystem, Weight};
 
 // Keep AppKit's bottom-left point coordinates out of the pixel layout.
-#[cfg(any(target_os = "macos", test))]
+#[cfg(test)]
 pub(super) mod appkit_geometry {
     pub fn top_inset(
         (y, height): (f64, f64),

@@ -256,7 +256,7 @@ pub struct ReviewProgress {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct HostObservation {
     pub observation_id: u64,
-    #[cfg(any(all(test, unix), target_os = "macos"))]
+    #[cfg(test)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ocr: Option<crate::desktop::semantic::ocr::Ocr>,
     pub bounds: Rect,

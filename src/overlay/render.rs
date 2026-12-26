@@ -1,6 +1,6 @@
 //! Both native windows and the in-memory preview use premultiplied RGBA.
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(test)]
 use cosmic_text::Cursor;
 use cosmic_text::{
     Align, Attrs, Buffer, Color, Ellipsize, EllipsizeHeightLimit, FontSystem, Metrics, Shaping,
@@ -29,13 +29,7 @@ pub(super) fn font_system() -> FontSystem {
         std::sync::OnceLock::new();
     let (locale, db) = FONTS.get_or_init(|| {
         let (locale, mut db) = FontSystem::new().into_locale_and_db();
-        let families = if cfg!(target_os = "windows") {
-            ["Segoe UI", "Arial"]
-        } else if cfg!(target_os = "macos") {
-            [".AppleSystemUIFont", "Helvetica Neue"]
-        } else {
-            ["Noto Sans", "DejaVu Sans"]
-        };
+        let families = ["Noto Sans", "DejaVu Sans"];
         for name in families {
             if db
                 .faces()
@@ -150,7 +144,7 @@ pub(super) struct Renderer {
     recording_type: Option<RecordingType>,
 }
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(test)]
 pub(super) struct EditorRanges {
     pub marked: std::ops::Range<usize>,
     pub selected: std::ops::Range<usize>,
@@ -158,7 +152,7 @@ pub(super) struct EditorRanges {
 
 // editor_draft, pill and draw_update run consecutively on the same HUD worker.
 // Pass only the ranges and the resulting pixel bounds, never the draft itself.
-#[cfg(any(target_os = "macos", test))]
+#[cfg(test)]
 thread_local! {
     pub(super) static EDITOR_RANGES: std::cell::Cell<Option<EditorRanges>> = const { std::cell::Cell::new(None) };
     pub(super) static CANDIDATE: std::cell::Cell<Option<Rect>> = const { std::cell::Cell::new(None) };
@@ -436,7 +430,7 @@ impl Renderer {
         if text.is_empty() {
             self.text(pixels, field, placeholder, MUTED, style, false);
         }
-        #[cfg(any(target_os = "macos", test))]
+        #[cfg(test)]
         if let Some(ranges) = EDITOR_RANGES.take() {
             CANDIDATE.set(Some(self.composition(pixels, field, text, ranges, scale)));
             return;
@@ -451,7 +445,7 @@ impl Renderer {
         }
     }
 
-    #[cfg(any(target_os = "macos", test))]
+    #[cfg(test)]
     fn composition(
         &mut self,
         pixels: &mut Pixmap,
@@ -1309,8 +1303,7 @@ impl Renderer {
             }
         }
         if let Some((area, text)) = &layout.reply {
-            let mut buffer =
-                wrap_text(&mut self.fonts, text, Some(area.width), s, Weight::NORMAL);
+            let mut buffer = wrap_text(&mut self.fonts, text, Some(area.width), s, Weight::NORMAL);
             draw_buffer(
                 (&mut self.fonts, &mut self.cache),
                 &mut p,

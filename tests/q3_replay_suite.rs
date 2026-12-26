@@ -826,7 +826,7 @@ async fn q3_tier1_200_event_3tier_memory_reset_editor_and_3h_budget() {
     let first = store
         .replace(store.load().unwrap().revision, "prefer calm pacing")
         .unwrap();
-    #[cfg(unix)]
+
     {
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(

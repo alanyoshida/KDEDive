@@ -63,8 +63,6 @@ impl Queue {
 
 pub(super) struct Worker {
     queue: Queue,
-    #[cfg(windows)]
-    thread: thread::JoinHandle<()>,
 }
 
 impl Drop for Worker {
@@ -73,17 +71,7 @@ impl Drop for Worker {
         state.closing.store(true, Ordering::Release);
         // Wake an idle receiver. A full queue already guarantees a wakeup.
         let _ = self.queue.sender.try_send(None);
-        #[cfg(windows)]
-        {
-            use std::os::windows::io::AsRawHandle;
-            use windows_sys::Win32::System::Threading::{
-                SetThreadPriority, THREAD_PRIORITY_NORMAL,
-            };
-            // SAFETY: self.thread owns the live Win32 thread handle until Drop completes.
-            unsafe {
-                SetThreadPriority(self.thread.as_raw_handle(), THREAD_PRIORITY_NORMAL);
-            }
-        }
+
         let finished = state.finished.lock().unwrap();
         let _ = state
             .completion
@@ -110,7 +98,7 @@ fn spawn(sink: impl Write + Send + 'static, format: LogFormat) -> io::Result<(Qu
         state: state.clone(),
     };
     // Intentionally detach. A blocked OS write cannot hold up execution cleanup.
-    #[cfg_attr(not(windows), allow(unused_variables))]
+    #[allow(unused_variables)]
     let thread = thread::Builder::new()
         .name("deskdive-log".into())
         .spawn(move || {
@@ -122,37 +110,13 @@ fn spawn(sink: impl Write + Send + 'static, format: LogFormat) -> io::Result<(Qu
             *state.finished.lock().unwrap() = true;
             state.completion.notify_one();
         })?;
-    Ok((
-        queue.clone(),
-        Worker {
-            queue,
-            #[cfg(windows)]
-            thread,
-        },
-    ))
+    Ok((queue.clone(), Worker { queue }))
 }
 
 fn lower_priority() {
-    #[cfg(target_os = "linux")]
     // SAFETY: On Linux PRIO_PROCESS with who=0 controls the calling thread.
     unsafe {
         libc::setpriority(libc::PRIO_PROCESS, 0, 10);
-    }
-    #[cfg(target_os = "macos")]
-    // SAFETY: The calling pthread accepts utility class and relative priority 0.
-    // Avoid QOS_CLASS_BACKGROUND so shutdown drain is not throttled past DRAIN.
-    unsafe {
-        libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_UTILITY, 0);
-    }
-    #[cfg(windows)]
-    {
-        use windows_sys::Win32::System::Threading::{
-            GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
-        };
-        // SAFETY: The pseudo-handle is valid for this thread and needs no CloseHandle.
-        unsafe {
-            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-        }
     }
 }
 
@@ -336,34 +300,13 @@ fn open_existing(path: &Path) -> io::Result<Option<File>> {
     }
 }
 
-#[cfg(unix)]
 type FileIdentity = (u64, u64);
-#[cfg(windows)]
-type FileIdentity = (u32, u32, u32);
 
 fn file_identity(file: &File) -> io::Result<FileIdentity> {
-    #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
         let meta = file.metadata()?;
         Ok((meta.dev(), meta.ino()))
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::io::AsRawHandle;
-        use windows_sys::Win32::Storage::FileSystem::{
-            BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle,
-        };
-        let mut info = BY_HANDLE_FILE_INFORMATION::default();
-        // SAFETY: `file` owns a valid handle for the duration of this call.
-        if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok((
-            info.dwVolumeSerialNumber,
-            info.nFileIndexHigh,
-            info.nFileIndexLow,
-        ))
     }
 }
 
@@ -577,7 +520,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(unix)]
     #[test]
     fn tail_reopens_a_generation_unlinked_between_open_and_verification() -> io::Result<()> {
         let dir = tempfile::tempdir()?;
@@ -616,7 +558,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(unix)]
     #[test]
     fn links_and_public_files_are_refused() -> io::Result<()> {
         use std::os::unix::fs::{PermissionsExt, symlink};

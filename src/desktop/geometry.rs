@@ -29,7 +29,7 @@ impl Rect {
 
     /// Infer a Wayland scale from integer logical dimensions. Prefer the
     /// fractional-scale protocol's 1/120 steps only when both axes round-trip.
-    #[cfg(all(target_os = "linux", feature = "wayland"))]
+    #[cfg(feature = "wayland")]
     pub(super) fn output_scale(self, (width, height): (u32, u32)) -> Option<f64> {
         if width == 0 || height == 0 || self.width == 0 || self.height == 0 {
             return None;
@@ -53,7 +53,7 @@ impl Rect {
 
     /// Map two half-open edges, not an offset and a separately rounded size.
     /// Reject regions that span outputs with different coordinate systems.
-    #[cfg(all(target_os = "linux", feature = "wayland"))]
+    #[cfg(feature = "wayland")]
     pub(super) fn project_region(self, region: Rect, dest: Rect) -> Option<Rect> {
         let axis = |start: i32, size: u32, pos: i32, len: u32, origin: i32, pixels: u32| {
             let offset = pos.abs_diff(start);

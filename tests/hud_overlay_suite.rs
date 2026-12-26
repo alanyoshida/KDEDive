@@ -1,6 +1,6 @@
 #[path = "control_support.rs"]
 pub mod support;
-#[cfg(target_os = "linux")]
+
 #[path = "fixtures/xvfb.rs"]
 mod xvfb;
 
@@ -56,7 +56,6 @@ fn annotation_sharing_is_opt_in_and_a_noop_surface_cannot_attest_a_still_notice(
     assert!(!NoopOverlay::new().is_visible_surface());
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn attached_hud_auto_reports_resident_visibility_even_with_local_headless_flag() {
     use deskdive::{
@@ -889,7 +888,6 @@ async fn stopping_clears_an_active_transcript_before_queued_partials_can_replace
     assert!(hud.io.brains.lock().unwrap().is_empty());
 }
 
-#[cfg(target_os = "linux")]
 fn isolated_x11(test: &str) -> bool {
     const CHILD: &str = "DESKDIVE_XVFB_FEEDBACK_CHILD";
     if std::env::var_os(CHILD).is_none() {
@@ -911,7 +909,7 @@ fn isolated_x11(test: &str) -> bool {
 
 // Read the mapped surface on a private X server, without a fresh present()
 // that could mask a missed Command::Panel or feedback redraw.
-#[cfg(target_os = "linux")]
+
 fn closed_pill() -> impl Fn() -> Vec<u8> {
     use x11rb::{
         connection::Connection,
@@ -946,7 +944,6 @@ fn closed_pill() -> impl Fn() -> Vec<u8> {
     }
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn native_guide_hover_clear_requires_the_actual_cursor_on_a_mark() {
     use x11rb::{connection::Connection, image::Image, protocol::xproto::ConnectionExt};
@@ -1064,7 +1061,6 @@ async fn native_guide_hover_clear_requires_the_actual_cursor_on_a_mark() {
     assert_eq!(pixel(140, 350), clean);
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn native_hud_uses_selected_monitor_and_falls_back_when_it_disappears() {
     use clap::Parser;
@@ -1166,7 +1162,6 @@ async fn native_hud_uses_selected_monitor_and_falls_back_when_it_disappears() {
     assert!(fallback.x < half as i16);
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn native_frame_tap_ack_attests_visible_badge_and_revokes_it() {
     use deskdive::{
@@ -1293,7 +1288,6 @@ async fn native_frame_tap_ack_attests_visible_badge_and_revokes_it() {
     }
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn native_panel_updates_redraw_the_closed_pill_and_restore_tray_only() {
     use deskdive::{config::HudStyle, tray::TrayAvailability};
@@ -1343,7 +1337,6 @@ async fn native_panel_updates_redraw_the_closed_pill_and_restore_tray_only() {
     assert_eq!(pixels().len(), 4);
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn native_voice_line_expands_once_and_clears_without_a_new_scene() {
     if !isolated_x11("native_voice_line_expands_once_and_clears_without_a_new_scene") {
@@ -1419,7 +1412,6 @@ async fn native_voice_line_expands_once_and_clears_without_a_new_scene() {
     assert!(quiet == pixels());
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn native_feedback_contention_does_not_starve_presentations() {
     use std::sync::{

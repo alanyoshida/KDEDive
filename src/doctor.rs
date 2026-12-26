@@ -16,7 +16,7 @@ use deskdive::{
     overlay::{self, PillState, Scene},
     recording::{self, RecordingErrorCode},
 };
-#[cfg(target_os = "linux")]
+
 use deskdive::{desktop::DesktopBackend, session::Outcome};
 use futures::{FutureExt, StreamExt};
 use serde::Serialize;
@@ -229,19 +229,7 @@ fn consent_checks(report: &mut Report, grants: Option<[Option<bool>; 5]>) {
                 detail,
                 format!("Check {setting} for the host app in System Settings > Privacy & Security"),
             );
-        } else if cfg!(windows) && category == "microphone" {
-            report.check(
-                name,
-                false,
-                "unknown (microphone access was not requested)",
-                "Check microphone access for desktop apps in Windows privacy settings",
-            );
         } else {
-            let scope = if cfg!(windows) {
-                "access depends on the desktop and target process"
-            } else {
-                scope
-            };
             report.check(
                 name,
                 true,
@@ -266,24 +254,14 @@ async fn executable(command: &mut Command) -> bool {
     matches!(timeout(Duration::from_secs(3), probe).await, Ok(Ok(status)) if status.success())
 }
 
-fn worker_python(directory: &str, windows: bool) -> PathBuf {
+fn worker_python(directory: &str) -> PathBuf {
     // Installed binaries must never probe paths on the build machine.
-    if windows {
-        // cmd treats a forward slash in the executable name as a switch.
-        let base = directory.trim_end_matches(['/', '\\']).replace('/', "\\");
-        if base.is_empty() {
-            PathBuf::from(r"Scripts\python.exe")
-        } else {
-            PathBuf::from(format!(r"{base}\Scripts\python.exe"))
-        }
-    } else {
-        Path::new(directory).join("bin/python")
-    }
+    Path::new(directory).join("bin/python")
 }
 
 async fn worker(report: &mut Report, name: &str, minor: u8, modules: &str) {
     let directory = format!("engine/{name}/.venv");
-    let python = worker_python(&directory, cfg!(windows));
+    let python = worker_python(&directory);
     // Do not import CUDA or load weights in the diagnostic process.
     let check = format!(
         "import sys, importlib.util as u; sys.exit(0 if sys.version_info[:2] == (3,{minor}) and all(u.find_spec(m) for m in '{modules}'.split()) else 1)"
@@ -295,9 +273,6 @@ async fn worker(report: &mut Report, name: &str, minor: u8, modules: &str) {
     );
     let fix = if python.exists() {
         install
-    } else if cfg!(windows) {
-        // Let cmd handle && even when pasted into Windows PowerShell 5.1.
-        format!(r#"cmd.exe /d /c "py -3.{minor} -m venv {directory} && {install}""#)
     } else {
         format!("python3.{minor} -m venv {directory} && {install}")
     };
@@ -310,20 +285,16 @@ async fn worker(report: &mut Report, name: &str, minor: u8, modules: &str) {
     );
 }
 
-#[cfg(target_os = "linux")]
 const DISPLAY_FIX: &str = "Check the X11 session and its extensions on the current DISPLAY";
-#[cfg(not(target_os = "linux"))]
-const DISPLAY_FIX: &str = "deskdive run --headless --text-only";
+
 const WAYLAND_FIX: &str =
     "deskdive doctor --session wayland (or sign in on Xorg with --session x11)";
 
-#[cfg(target_os = "linux")]
 struct X11SocketEvidence {
     read_only_mount: Option<bool>,
     local_x0: bool,
 }
 
-#[cfg(target_os = "linux")]
 impl X11SocketEvidence {
     fn probe() -> Self {
         use std::{ffi::CStr, mem::MaybeUninit, os::unix::fs::FileTypeExt};
@@ -354,7 +325,6 @@ impl X11SocketEvidence {
     }
 }
 
-#[cfg(target_os = "linux")]
 fn x11_diagnostic(
     outcome: Outcome,
     evidence: X11SocketEvidence,
@@ -393,14 +363,12 @@ fn x11_diagnostic(
     Some((detail, fix))
 }
 
-#[cfg(target_os = "linux")]
 fn report_x11_failure(report: &mut Report, name: impl Into<CheckText>, outcome: Outcome) {
     if let Some((detail, fix)) = x11_diagnostic(outcome, X11SocketEvidence::probe()) {
         report.check(name, false, detail, fix);
     }
 }
 
-#[cfg(target_os = "linux")]
 /// Returns whether the server is XWayland, which an explicit `--session x11`
 /// does not reveal.
 fn extensions(report: &mut Report, display: &str) -> bool {
@@ -507,7 +475,7 @@ fn input_checks(
     supervised_actions(report, blocked.is_none(), blocked.unwrap_or(ready), fix);
 }
 
-#[cfg(all(target_os = "linux", feature = "wayland"))]
+#[cfg(feature = "wayland")]
 fn remote_desktop(report: &mut Report, types: Option<u32>) {
     let Some(mask) = types else {
         report.check(
@@ -541,7 +509,7 @@ fn remote_desktop(report: &mut Report, types: Option<u32>) {
     );
 }
 
-#[cfg(all(target_os = "linux", feature = "wayland"))]
+#[cfg(feature = "wayland")]
 fn wayland_input_monitor(
     report: &mut Report,
     enabled: bool,
@@ -585,7 +553,6 @@ fn wayland_input_monitor(
     }
 }
 
-#[cfg(target_os = "linux")]
 fn wayland_input_checks(report: &mut Report, enabled: bool) {
     let fix = "use --session x11 to drive XWayland windows only";
     report.check(
@@ -620,7 +587,7 @@ fn wayland_input_checks(report: &mut Report, enabled: bool) {
 }
 
 /// Probe the overlay independently, even if capture needs additional tools.
-#[cfg(target_os = "linux")]
+
 async fn wayland_display(
     report: &mut Report,
     request: CaptureRequest,
@@ -743,7 +710,6 @@ async fn display(
     exclusions: &[String],
     _wayland_monitor: bool,
 ) -> Result<(), super::Error> {
-    #[cfg(target_os = "linux")]
     let (desktop, xwayland, xwayland_server) = {
         use deskdive::session::{self, Session};
         let xwayland = match session::resolve() {
@@ -828,9 +794,7 @@ async fn display(
         let xwayland_server = extensions(report, display);
         (desktop, xwayland, xwayland || xwayland_server)
     };
-    #[cfg(not(target_os = "linux"))]
-    let (desktop, xwayland, xwayland_server) =
-        (deskdive::desktop::platform_desktop()?, false, false);
+
     desktop.configure_exclusions(exclusions)?;
     let caps = desktop.capabilities();
     let monitoring = caps.physical_input_monitoring
@@ -853,12 +817,6 @@ async fn display(
         },
         DISPLAY_FIX,
     );
-    // A failed screen preflight must not fall through to a window-list or
-    // image request, even when other grants are already in place.
-    if cfg!(target_os = "macos") && !caps.capture {
-        input_checks(report, caps, monitoring, false, xwayland);
-        return Err("Screen capture unavailable".into());
-    }
     let observation = desktop.observe(request.clone()).await;
     input_checks(report, caps, monitoring, observation.is_ok(), xwayland);
     let obs = observation?;
@@ -899,7 +857,7 @@ async fn display(
     let capture = desktop.observe(request).await;
     overlay.restore_after_capture().await?;
     // The guarded read may have retired a failed MIT-SHM segment.
-    #[cfg(target_os = "linux")]
+
     report.check(
         "X11 capture",
         true,
@@ -943,13 +901,7 @@ async fn display(
 }
 
 fn key_fix(key: &str) -> String {
-    if cfg!(windows) {
-        format!(
-            "$env:{key} = [System.Net.NetworkCredential]::new('', (Read-Host '{key}' -AsSecureString)).Password"
-        )
-    } else {
-        format!("read -rs -p '{key} ' {key} && export {key}")
-    }
+    format!("read -rs -p '{key} ' {key} && export {key}")
 }
 
 pub use deskdive::diagnostics::{ProbeFailure, probe};
@@ -1062,7 +1014,7 @@ pub(crate) async fn models(
         url.set_query(None);
         endpoints.insert(url);
     }
-    #[cfg(target_os = "linux")]
+
     if audio {
         for program in ["arecord", "aplay"] {
             report.check(
@@ -1073,8 +1025,7 @@ pub(crate) async fn models(
             );
         }
     }
-    #[cfg(not(target_os = "linux"))]
-    let _ = audio;
+
     if dexter {
         worker(
             report,
@@ -1139,37 +1090,7 @@ fn desktop_error_fix(message: &str) -> &'static str {
     }
 }
 
-#[cfg(windows)]
-fn is_app_container() -> Option<bool> {
-    use windows_sys::Win32::{
-        Foundation::CloseHandle,
-        Security::{GetTokenInformation, TOKEN_QUERY, TokenIsAppContainer},
-        System::Threading::{GetCurrentProcess, OpenProcessToken},
-    };
-
-    let mut token = std::ptr::null_mut();
-    let mut flag = 0u32;
-    let mut returned = 0;
-    let size = size_of::<u32>() as u32;
-    // SAFETY: TokenIsAppContainer returns a DWORD. Both output buffers live
-    // through the call, and we close the owned token even if the query fails.
-    unsafe {
-        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
-            return None;
-        }
-        let ok = GetTokenInformation(
-            token,
-            TokenIsAppContainer,
-            (&raw mut flag).cast(),
-            size,
-            &mut returned,
-        );
-        CloseHandle(token);
-        (ok != 0 && returned == size).then_some(flag != 0)
-    }
-}
-
-#[cfg(any(windows, test))]
+#[cfg(test)]
 fn windows_sandbox(report: &mut Report, app_container: Option<bool>) {
     let detail = match app_container {
         Some(false) => return,
@@ -1194,13 +1115,10 @@ pub async fn run_with_options(
     config.validate()?;
     let locale = hud.locale;
     let mut report = Report::default();
-    #[cfg(target_os = "macos")]
-    let grants = Some(deskdive::desktop::MacDesktop::consent_status());
-    #[cfg(not(target_os = "macos"))]
+
     let grants = None;
     consent_checks(&mut report, grants);
-    #[cfg(windows)]
-    windows_sandbox(&mut report, is_app_container());
+
     let request = CaptureRequest {
         monitor_id: config.control.monitor_id.clone(),
         ..Default::default()
@@ -1350,7 +1268,7 @@ pub async fn run(
 
 #[cfg(test)]
 mod tests {
-    use super::{DISPLAY_FIX, Path, Url, desktop_error_fix, local, worker_python};
+    use super::{DISPLAY_FIX, Url, desktop_error_fix, local};
 
     #[test]
     fn all_five_consent_checks_survive_missing_grants_in_both_formats() {
@@ -1466,31 +1384,13 @@ mod tests {
         }
     }
 
-    #[test]
-    fn worker_python_uses_windows_scripts_and_unix_bin() {
-        let directory = "engine/dexter/.venv";
-        assert_eq!(
-            worker_python(directory, true),
-            Path::new(r"engine\dexter\.venv\Scripts\python.exe")
-        );
-        assert_eq!(
-            worker_python(directory, false),
-            Path::new("engine/dexter/.venv/bin/python")
-        );
-    }
-
     #[tokio::test]
     async fn missing_worker_only_installs_after_venv_creation() {
         let mut report = super::Report::default();
         super::worker(&mut report, "missing-worker", 13, "torch").await;
         let fix = report.0[0].fix.as_deref().unwrap();
-        let expected = if cfg!(windows) {
-            "cmd.exe /d /c \"py -3.13 -m venv engine/missing-worker/.venv && \
-             engine\\missing-worker\\.venv\\Scripts\\python.exe -m pip install -r engine/missing-worker/requirements.txt\""
-        } else {
-            "python3.13 -m venv engine/missing-worker/.venv && \
-             engine/missing-worker/.venv/bin/python -m pip install -r engine/missing-worker/requirements.txt"
-        };
+        let expected = "python3.13 -m venv engine/missing-worker/.venv && \
+             engine/missing-worker/.venv/bin/python -m pip install -r engine/missing-worker/requirements.txt";
         assert_eq!(fix, expected);
     }
 
@@ -1511,7 +1411,6 @@ mod tests {
         }
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn a_working_display_or_wayland_selection_takes_precedence_over_x0() {
         use super::{Outcome, X11SocketEvidence, x11_diagnostic};
@@ -1540,7 +1439,6 @@ mod tests {
         }
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn missing_and_unreachable_displays_offer_only_local_recovery() {
         use super::{Outcome, X11SocketEvidence, x11_diagnostic};
@@ -1605,7 +1503,7 @@ mod tests {
         }
     }
 
-    #[cfg(all(target_os = "linux", feature = "wayland"))]
+    #[cfg(feature = "wayland")]
     #[test]
     fn remote_desktop_distinguishes_zero_unknown_bits_and_unavailable_metadata() {
         use super::{I18nCatalog, Locale, Report, remote_desktop};
@@ -1638,7 +1536,7 @@ mod tests {
         }
     }
 
-    #[cfg(all(target_os = "linux", feature = "wayland"))]
+    #[cfg(feature = "wayland")]
     #[test]
     fn wayland_input_monitor_skips_probe_when_disabled_and_reports_readiness() {
         use super::{Report, io, wayland_input_monitor};

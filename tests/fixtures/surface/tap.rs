@@ -52,10 +52,6 @@ pub async fn connect(
     scope: ConnectionScope,
 ) -> impl AsyncRead + AsyncWrite + Unpin + Send + use<> {
     let endpoint = LocalListener::endpoint(base, scope);
-    #[cfg(unix)]
+
     return tokio::net::UnixStream::connect(endpoint).await.unwrap();
-    #[cfg(windows)]
-    return tokio::net::windows::named_pipe::ClientOptions::new()
-        .open(endpoint)
-        .unwrap();
 }

@@ -35,7 +35,7 @@ const ENCODER: &str = "FFmpeg X11 / libx264 (software)";
 #[derive(Default)]
 pub struct LinuxRecorder;
 
-#[path = "../desktop/macos/voice.rs"]
+#[path = "../desktop/voice_protocol.rs"]
 pub(crate) mod voice;
 pub use voice::SuppressVoice;
 

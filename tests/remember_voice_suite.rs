@@ -1,4 +1,3 @@
-#![cfg(unix)]
 #[path = "control_support.rs"]
 pub mod support;
 
@@ -131,7 +130,6 @@ mod playback {
         assert_eq!(speech.confirmed_prefix().text, "First. 第二句！");
     }
 
-    #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn aplay_is_interruptible_without_a_confirmed_cursor() {
         use deskdive::audio::LinuxAudio;

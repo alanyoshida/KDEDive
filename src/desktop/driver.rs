@@ -96,17 +96,9 @@ impl TargetBinding {
     }
 
     async fn drag_destination_lost(&self, desktop: &dyn DesktopBackend, arrival: Instant) {
-        #[cfg_attr(not(windows), allow(unused_mut))]
+        #[allow(unused_mut)]
         let mut times = Self::drag_checkpoints(arrival).map(|at| (at, arrival));
-        #[cfg(windows)]
-        {
-            // Default Windows timer granularity (~15.6 ms) can wake a 16 ms
-            // lead past arrival; give the final approach check enough lead
-            // without weakening the pre-arrival deadline.
-            let span = arrival.saturating_duration_since(times[0].0);
-            let lead = (span / 2).min(Duration::from_millis(40));
-            times[2].0 = arrival.checked_sub(lead).unwrap_or(times[0].0);
-        }
+
         let checks = self.check_drag_destination(desktop, times);
         if let Ok(Ok(())) = tokio::time::timeout_at(arrival, checks).await {
             std::future::pending::<()>().await;
@@ -179,7 +171,7 @@ struct Slot {
     pointer: Option<PointerState>,
 }
 
-#[cfg(any(windows, test))]
+#[cfg(test)]
 pub(super) fn blocking_preflight(
     probe: impl FnOnce() -> CheckResult + Send + 'static,
 ) -> BoxFuture<'static, CheckResult> {
@@ -216,8 +208,7 @@ pub(super) trait Driver: Clone + Send + Sync + 'static {
             image::imageops::FilterType::Triangle,
         ))
     }
-    #[cfg(target_os = "macos")]
-    fn set_stream_idle_timeout(&self, _idle: Duration) {}
+
     /// Request retirement without blocking. Report completion, including
     /// pending native callbacks, through native_captures_idle.
     fn retire_native_captures(&self) {}
@@ -415,7 +406,6 @@ impl DesktopCore {
         self.held.lock().unwrap().clone()
     }
 
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(super) fn retain_key(&self, key: &str) {
         self.held.lock().unwrap().push(Held::Key(key.into()));
     }
@@ -1111,11 +1101,6 @@ impl<D: Driver> DesktopBackend for D {
         Some(result)
     }
 
-    #[cfg(target_os = "macos")]
-    fn configure_macos_stream(&self, idle_secs: u64) {
-        self.set_stream_idle_timeout(Duration::from_secs(idle_secs));
-    }
-
     fn configure_exclusions(&self, apps: &[String]) -> Result<(), DesktopError> {
         if !apps.is_empty()
             && self.core().exclusions.get_or_init(|| {
@@ -1317,7 +1302,7 @@ mod tests {
         }
     }
 
-    #[cfg(all(target_os = "linux", feature = "wayland"))]
+    #[cfg(feature = "wayland")]
     #[test]
     fn wayland_requires_independent_native_proofs() {
         let mut proof = WaylandEvidence {

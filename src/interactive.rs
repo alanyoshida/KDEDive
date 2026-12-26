@@ -62,18 +62,13 @@ pub mod transcript {
         pub fn stderr() -> io::Result<Self> {
             // A blocked pipe must not hold the process-wide stderr lock.
             let stderr = io::stderr();
-            #[cfg(any(unix, windows))]
+
             if !stderr.is_terminal() {
-                #[cfg(unix)]
                 let pipe = {
                     use std::os::fd::AsFd;
                     stderr.as_fd().try_clone_to_owned()
                 };
-                #[cfg(windows)]
-                let pipe = {
-                    use std::os::windows::io::AsHandle;
-                    stderr.as_handle().try_clone_to_owned()
-                };
+
                 if let Ok(pipe) = pipe {
                     return Self::with_writer(std::fs::File::from(pipe)).map(|(sink, _)| sink);
                 }

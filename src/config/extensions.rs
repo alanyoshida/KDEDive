@@ -190,7 +190,6 @@ mod tests {
         assert!(load().is_err());
     }
 
-    #[cfg(unix)]
     #[test]
     fn account_default_rejects_links_including_dangling_links() {
         use std::os::unix::fs::symlink;

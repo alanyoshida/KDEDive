@@ -12,19 +12,17 @@ use super::{
     DaemonServer, DaemonStatus, GrantOwner, InstanceMetadata, RuntimeSettings, RuntimeSettingsPatch,
 };
 pub(crate) mod image;
-#[cfg(unix)]
+
 #[path = "ipc/unix.rs"]
 mod transport;
-#[cfg(windows)]
-#[path = "ipc/windows.rs"]
-mod transport;
+
 use crate::{
     config::{MemoryProfileId, MemoryRevision},
     control::{Envelope, SessionResetOutcome, Update},
     desktop::{CaptureRequest, MonitorInfo, PointerState, Rect, WindowInfo},
 };
 pub(crate) use transport::Listener;
-#[cfg(unix)]
+
 pub(crate) use transport::resolve_endpoint;
 
 pub const IPC_CLIENT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -366,16 +364,10 @@ pub trait DaemonIpc: Send + Sync {
 }
 
 pub fn default_ipc_endpoint() -> PathBuf {
-    #[cfg(unix)]
     {
         crate::runtime_scope::RuntimePaths::resolve()
             .map(|paths| paths.endpoint.clone())
             .unwrap_or_default()
-    }
-    #[cfg(windows)]
-    {
-        let user = transport::user_sid().unwrap_or_default();
-        PathBuf::from(format!(r"\\.\pipe\deskdive-ipc-{user}"))
     }
 }
 
@@ -422,7 +414,7 @@ impl LocalIpcClient {
     ) -> io::Result<T> {
         // Keep legacy v2 attach behavior. The extension also checks the
         // endpoint modes before sending the registration or daemon nonce.
-        #[cfg(unix)]
+
         if jpeg_bin_v1.is_some()
             || matches!(
                 request,
@@ -451,7 +443,7 @@ pub(crate) async fn connect_controller(
 ) -> io::Result<impl AsyncRead + AsyncWrite + Unpin + Send + use<>> {
     use crate::surface::{ConnectionScope, local::LocalListener};
     let endpoint = LocalListener::endpoint(base, ConnectionScope::Controller);
-    #[cfg(unix)]
+
     {
         transport::check_endpoint(base)?;
         transport::check_endpoint(&endpoint)?;

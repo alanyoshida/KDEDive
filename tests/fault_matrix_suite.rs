@@ -6,7 +6,6 @@ mod fault;
 #[path = "control_support.rs"]
 pub mod support;
 
-#[cfg(target_os = "linux")]
 use fault::process::linux::{Display, Resident};
 
 use fault::{
@@ -88,8 +87,6 @@ async fn drive(
 }
 
 async fn standalone(fault: Fault) {
-    #[cfg(target_os = "macos")]
-    let _capture_guard = process::macos_capture_guard().await;
     let home = Home::new();
     let peer = fault::listen().await;
     home.configure(&http::config(&peer));
@@ -106,7 +103,6 @@ async fn standalone(fault: Fault) {
     }
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn attached_failures_preserve_resident_and_report_exactly_once() {
     let display = Display::start().await;
@@ -163,7 +159,6 @@ async fn attached_failures_preserve_resident_and_report_exactly_once() {
     home.assert_rotation();
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn f16_ollama_258_recovery_requires_delivery() {
     use std::os::unix::fs::PermissionsExt;
@@ -254,8 +249,6 @@ async fn f13_f17_invalid_config_fails_before_startup() {
 
 #[tokio::test]
 async fn f14_zero_session_budget_blocks_before_upload() {
-    #[cfg(target_os = "macos")]
-    let _capture_guard = process::macos_capture_guard().await;
     let listener = fault::listen().await;
     let home = Home::new();
     home.configure(&format!(
@@ -266,7 +259,7 @@ async fn f14_zero_session_budget_blocks_before_upload() {
         .await
         .failure("Session spending limit reached");
     home.failure_records(1, "Brain", "Unavailable", None);
-    #[cfg(target_os = "linux")]
+
     {
         let display = Display::start().await;
         let mut daemon = Resident::start(&home, &display).await;
@@ -278,7 +271,6 @@ async fn f14_zero_session_budget_blocks_before_upload() {
     no_requests(listener);
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn f15_missing_monitor_prevents_dispatch() {
     let home = Home::new();
@@ -331,7 +323,7 @@ async fn f15_f17_headless_mcp_error_is_framed_and_stdout_stays_clean() {
             .collect::<Vec<_>>();
         assert_eq!(replies.len(), 3);
         assert_eq!(replies[0]["result"]["serverInfo"]["name"], "deskdive");
-        #[cfg(target_os = "linux")]
+
         {
             assert_eq!(replies[1]["error"]["code"], -32000);
             assert!(
@@ -341,18 +333,7 @@ async fn f15_f17_headless_mcp_error_is_framed_and_stdout_stays_clean() {
                     .contains("unavailable")
             );
         }
-        #[cfg(not(target_os = "linux"))]
-        {
-            assert!(replies[1]["result"].is_null());
-            let code = replies[1]["error"]["code"].as_i64();
-            let message = replies[1]["error"]["message"].as_str().unwrap();
-            assert!(
-                (code == Some(-32000) && message.contains("unavailable"))
-                    || (code == Some(-32602) && message.contains("missing")),
-                "unexpected error reply: {}",
-                replies[1]
-            );
-        }
+
         assert!(replies[2]["result"]["tools"].is_array());
         if let Some(first) = baseline {
             assert_eq!(out.stdout, first);
@@ -361,7 +342,6 @@ async fn f15_f17_headless_mcp_error_is_framed_and_stdout_stays_clean() {
     }
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn f18_refuse_symlink_log_dir_and_preserve_read_only_host_config() {
     use std::os::unix::fs::{PermissionsExt, symlink};
@@ -425,7 +405,6 @@ async fn f19_connect_preserves_bom_and_unmanaged_host_entries() {
     }
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn pty_run_reports_before_eof() {
     for fault in http::matrix() {
@@ -447,7 +426,6 @@ async fn pty_run_reports_before_eof() {
     }
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn pty_ui_restores_terminal_and_reports_invalid_config() {
     let home = Home::new();
@@ -473,8 +451,6 @@ async fn pty_ui_restores_terminal_and_reports_invalid_config() {
 #[tokio::test]
 async fn f12_realtime_timeout_and_midstream_drop() {
     for drop_stream in [false, true] {
-        #[cfg(target_os = "macos")]
-        let _capture_guard = process::macos_capture_guard().await;
         let listener = fault::listen().await;
         let home = Home::new();
         home.configure(&fault::realtime::config(
@@ -488,7 +464,7 @@ async fn f12_realtime_timeout_and_midstream_drop() {
         out.failure(reason);
         let kind = if drop_stream { "Transport" } else { "Deadline" };
         home.failure_records(1, "Brain", kind, None);
-        #[cfg(target_os = "linux")]
+
         {
             let console = process::terminal(home.logged(process::RUN), Some((reason, b"\x04")));
             let peer = fault::realtime::failure(&listener, drop_stream);

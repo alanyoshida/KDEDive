@@ -2,7 +2,7 @@
 pub mod fixture;
 #[path = "control_support.rs"]
 pub mod support;
-#[cfg(target_os = "linux")]
+
 #[path = "fixtures/xvfb.rs"]
 mod xvfb;
 
@@ -396,7 +396,6 @@ async fn dexter_click_requires_release_without_step_status() {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
 #[tokio::test]
 async fn dexter_double_click_needs_both_releases_across_bursts() {
     for released in [true, false] {
@@ -475,23 +474,6 @@ async fn click_freezes_press_and_release_and_stops_inside_burst() {
     }
 }
 
-#[cfg(target_os = "macos")]
-#[tokio::test(start_paused = true)]
-async fn macos_multi_click_resolves_once_for_native_click_count() {
-    let io = harness(vec![MotorEvent::Target {
-        observation_id: 1,
-        point: END,
-        bounds: None,
-    }]);
-    let control = io.start().await;
-    submit(&control, clicks(2)).await.unwrap();
-    assert_eq!(*io.applied.lock().unwrap(), [(1, click(END, 2))]);
-    assert_eq!(
-        *io.goals.lock().unwrap(),
-        [MotorGoal::Locate { query: query() }]
-    );
-}
-
 #[tokio::test(start_paused = true)]
 async fn incomplete_single_click_fails_and_releases_held_button() {
     for end in [
@@ -511,7 +493,6 @@ async fn incomplete_single_click_fails_and_releases_held_button() {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
 #[tokio::test(start_paused = true)]
 async fn double_click_requires_two_releases_across_bursts() {
     for complete in [true, false] {
@@ -538,7 +519,6 @@ async fn double_click_requires_two_releases_across_bursts() {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
 #[tokio::test(start_paused = true)]
 async fn incomplete_or_late_click_sequences_fail() {
     for end in [
@@ -572,7 +552,6 @@ async fn incomplete_or_late_click_sequences_fail() {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
 #[tokio::test(start_paused = true)]
 async fn triple_click_updates_interval_from_latest_press() {
     let io = harness(vec![
@@ -2242,7 +2221,6 @@ async fn continuous_release_accepts_120_ms_drift_and_rejects_121_even_in_calm() 
     }
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn native_app_exclusion_precedes_roi_and_suppresses_off_source_focus_metadata()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -2392,7 +2370,6 @@ async fn native_app_exclusion_precedes_roi_and_suppresses_off_source_focus_metad
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn native_trail_and_canvas_replay_without_raw_input() -> Result<(), Box<dyn std::error::Error>>
 {

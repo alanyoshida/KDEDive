@@ -264,31 +264,7 @@ impl SafetyAdmission {
         if self.repeated {
             return Ok(AdmissionDecision::RepeatBlocked);
         }
-        #[cfg(windows)]
-        if let Some(text) = gate::text_payload(update)
-            && let Some(attempt) = &work.attempt
-            && attempt.effect == super::Effect::DesktopInput
-        {
-            use crate::desktop::{win32, win32_plan::text::TextTarget};
-            let multiline = text.contains(['\r', '\n']);
-            let (entry, target) = work
-                .wait(win32::admit_text(
-                    attempt.step.clone(),
-                    multiline,
-                    work.desktop.text_entry_evidence(),
-                ))
-                .await?;
-            work.entry = Some(entry);
-            match target {
-                Some(Ok(TextTarget::Terminal)) if multiline => high_impact = true,
-                // Positive protection must still latch through the common path below.
-                Some(Err(code)) if code != super::RefusalCode::ProtectedEntry => {
-                    attempt.refuse(code);
-                    return Ok(AdmissionDecision::Block(code.label().into()));
-                }
-                _ => {}
-            }
-        }
+
         if work.entry.is_none() && gate::protected_entry(update) {
             work.entry = Some(work.wait(work.desktop.text_entry_evidence()).await?);
         }

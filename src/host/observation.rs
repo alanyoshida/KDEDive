@@ -19,12 +19,12 @@ use crate::{
     surface::SurfaceKind,
 };
 
-#[cfg(any(all(test, unix), target_os = "macos"))]
+#[cfg(test)]
 use crate::{
     desktop::semantic::ocr,
     host::{ExternalHost, ExternalRequest, ObserveResult},
 };
-#[cfg(any(all(test, unix), target_os = "macos"))]
+#[cfg(test)]
 use tokio::time::{Instant, timeout_at};
 
 // Owner retains just the current client observation. A crop may borrow its
@@ -34,7 +34,7 @@ struct ClientImage {
     client: ClientId,
     source: ObservationRef,
     access: ObservationAccess,
-    #[cfg(any(all(test, unix), target_os = "macos"))]
+    #[cfg(test)]
     view_id: ViewId,
     captured_at: tokio::time::Instant,
     frame: Weak<RgbaImage>,
@@ -79,14 +79,6 @@ struct SessionProvider {
     coordinator: Option<Arc<SemanticCoordinator>>,
 }
 
-/// Windows semantic snapshots run in a supervised UIA helper and walk the UIA
-/// tree. On real multi-monitor desktops that walk can exceed the 250 ms
-/// stateless probe budget (measured 250-300 ms for an 89-node tree), so the
-/// read is killed before it can answer. Keep it bounded, but give Windows
-/// enough headroom to finish; other platforms keep the 250 ms bound.
-#[cfg(windows)]
-const SEMANTIC_SNAPSHOT_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(1500);
-#[cfg(not(windows))]
 const SEMANTIC_SNAPSHOT_TIMEOUT: std::time::Duration = crate::subprocess::STATELESS_TIMEOUT;
 
 pub(crate) struct SemanticSource {
@@ -125,9 +117,9 @@ pub(super) struct Observations {
     next_view: AtomicU64,
     // Installed on an opted-in host only. The writer sets the optional OCR
     // field on this very image, never on the retained source or ObserveToken.
-    #[cfg(any(all(test, unix), target_os = "macos"))]
+    #[cfg(test)]
     pub(super) native_ocr: Option<fn(&mut HostObservation, ocr::Ocr)>,
-    #[cfg(any(all(test, unix), target_os = "macos"))]
+    #[cfg(test)]
     instance: std::sync::OnceLock<uuid::Uuid>,
 }
 
@@ -139,11 +131,11 @@ impl std::fmt::Debug for Observations {
 
 impl Observations {
     pub(super) fn new(native: Option<Arc<dyn SemanticProvider>>, native_ocr: bool) -> Self {
-        #[cfg(not(any(all(test, unix), target_os = "macos")))]
+        #[cfg(not(test))]
         let _ = native_ocr;
         Self {
             native,
-            #[cfg(any(all(test, unix), target_os = "macos"))]
+            #[cfg(test)]
             native_ocr: native_ocr.then_some(|frame, rows| frame.ocr = Some(rows)),
             ..Self::default()
         }
@@ -182,7 +174,7 @@ impl Observations {
         if caps.operations.observe
             && let Ok(access) = control.observation_access(caps.client_scope).await
         {
-            #[cfg(any(all(test, unix), target_os = "macos"))]
+            #[cfg(test)]
             let _ = self.instance.set(caps.instance_id);
             caps.operations.crop =
                 access.binding.kind != SurfaceKind::Native || access.excluded_apps.is_empty();
@@ -252,11 +244,11 @@ impl Observations {
         };
         // Forward only the client's explicit full-display maximum. Fresh ROIs,
         // OCR and adapter region seams need the original source until render.
-        #[cfg(any(all(test, unix), target_os = "macos"))]
+        #[cfg(test)]
         let ocr_enabled = self.native_ocr.is_some()
             && access.binding.kind == SurfaceKind::Native
             && access.excluded_apps.is_empty();
-        #[cfg(not(any(all(test, unix), target_os = "macos")))]
+        #[cfg(not(test))]
         let ocr_enabled = false;
         let size_at_delivery = (access.binding.kind != SurfaceKind::Native || ocr_enabled)
             && roi.is_none()
@@ -297,7 +289,7 @@ impl Observations {
             client,
             source: viewport.source,
             access: current.clone(),
-            #[cfg(any(all(test, unix), target_os = "macos"))]
+            #[cfg(test)]
             view_id: viewport.view_id,
             captured_at: obs.captured_at,
             frame: Arc::downgrade(&obs.frame),
@@ -305,9 +297,9 @@ impl Observations {
             active_window: obs.active_window,
             token,
         });
-        #[cfg(any(all(test, unix), target_os = "macos"))]
+        #[cfg(test)]
         let mut result = result;
-        #[cfg(any(all(test, unix), target_os = "macos"))]
+        #[cfg(test)]
         if ocr_enabled
             && current == access
             && let Some(attach) = self.native_ocr
@@ -339,7 +331,7 @@ impl Observations {
         Ok(ExternalReply::Image { result, viewport })
     }
 
-    #[cfg(any(all(test, unix), target_os = "macos"))]
+    #[cfg(test)]
     async fn recognize(
         &self,
         control: &ControlHandle,
@@ -368,7 +360,7 @@ impl Observations {
         Ok(rows.filter(|_| Instant::now() < deadline && self.is_current(image)))
     }
 
-    #[cfg(any(all(test, unix), target_os = "macos"))]
+    #[cfg(test)]
     fn is_current(&self, image: &ocr::Image<'_>) -> bool {
         self.latest.lock().unwrap().as_ref().is_some_and(|view| {
             view.client == image.client
@@ -378,7 +370,7 @@ impl Observations {
         })
     }
 
-    #[cfg(any(all(test, unix), target_os = "macos"))]
+    #[cfg(test)]
     async fn vision_rows(
         &self,
         control: &ControlHandle,
@@ -653,7 +645,6 @@ mod tests {
 
     struct TimeoutProvider(Mutex<Option<std::time::Duration>>);
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn opt_in_ocr_does_not_recapture_or_publish_on_retirement() {
         use crate::desktop::{EntrySource, EntryState};
@@ -788,9 +779,7 @@ mod tests {
         source.snapshot().await.unwrap();
         let timeout = provider.0.lock().unwrap().unwrap();
         assert_eq!(timeout, SEMANTIC_SNAPSHOT_TIMEOUT);
-        #[cfg(windows)]
-        assert!(timeout >= std::time::Duration::from_millis(1500));
-        #[cfg(not(windows))]
+
         assert_eq!(timeout, crate::subprocess::STATELESS_TIMEOUT);
     }
 }

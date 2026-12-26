@@ -1021,7 +1021,7 @@ impl Checks {
             }
         } else if let Ok(report) = serde_json::from_value::<HudSelfCheck>(data) {
             self.report = Some(report);
-            #[cfg(target_os = "linux")]
+
             if let crate::session::Outcome::Ready { control, .. } = crate::session::resolve()
                 && control.backend == crate::session::Session::Wayland
             {
@@ -1037,8 +1037,6 @@ struct Restore {
 }
 impl Restore {
     fn restore(&self) {
-        #[cfg(target_os = "macos")]
-        let _ = crossterm::execute!(io::stdout(), event::DisableFocusChange);
         if self.paste {
             let _ = crossterm::execute!(io::stdout(), event::DisableBracketedPaste);
         }
@@ -1359,8 +1357,7 @@ async fn run_console(
     if restore.paste {
         crossterm::execute!(io::stdout(), event::EnableBracketedPaste)?;
     }
-    #[cfg(target_os = "macos")]
-    crossterm::execute!(io::stdout(), event::EnableFocusChange)?;
+
     let mut events = input();
     let mut clipboard = PendingPaste::default();
     let cfg = if let Some(cfg) = config {
@@ -1573,7 +1570,7 @@ fn live_refresh_skips_unchanged_history_and_tracks_the_entire_utc_window() {
     );
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 #[tokio::test]
 async fn probe_subprocess_passes_only_route_selectors_and_decodes_failure_latency() {
     let mut cmd = Command::new("sh");

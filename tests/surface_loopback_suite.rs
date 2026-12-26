@@ -1364,7 +1364,7 @@ async fn stop_retires_the_supervised_adapter(path: Path) {
         assert!(rig.owner.resume().await.is_err());
         let caps = rig.register().await;
         assert!(!caps.operations.observe && !caps.action_admission);
-        #[cfg(unix)]
+
         {
             let pid = wire
                 .entries()
@@ -2952,7 +2952,7 @@ async fn gate_30_hung_evaluator_does_not_delay_stop(path: Path) {
     assert!(rig.io.trace.lock().unwrap().contains(&"release"));
     assert!(rig.io.applied.lock().unwrap().is_empty());
     timeout(WAIT, job).await.unwrap().unwrap().ok();
-    #[cfg(unix)]
+
     {
         let pid = adapter::entries(dir.path())[0].pid;
         until(|| !process_running(pid)).await;
@@ -3035,11 +3035,10 @@ async fn release_during_snapshot(
     rig.close().await;
 }
 
-#[cfg(unix)]
 fn process_running(pid: u32) -> bool {
     // Linux containers may retain an already-dead orphan as a zombie until
     // their init reaps it. It no longer holds a pipe or executes instructions.
-    #[cfg(target_os = "linux")]
+
     if let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat"))
         && stat
             .rsplit_once(')')
@@ -3051,7 +3050,6 @@ fn process_running(pid: u32) -> bool {
     (unsafe { libc::kill(pid as i32, 0) }) == 0
 }
 
-#[cfg(unix)]
 async fn gate_30_descendant_pipe_isolated(path: Path) {
     use deskdive::subprocess::{HelperConfig, HelperKind};
     let dir = tempfile::tempdir().unwrap();

@@ -153,13 +153,9 @@ impl Rig {
         if let Some(provider) = provider {
             server = server.with_semantic_provider(provider);
         }
-        #[cfg(unix)]
+
         let endpoint = dir.path().join("run/accept.sock");
-        #[cfg(windows)]
-        let endpoint = std::path::PathBuf::from(format!(
-            r"\\.\pipe\deskdive-accept-{}",
-            uuid::Uuid::new_v4()
-        ));
+
         let client = Arc::new(LocalIpcClient::new(endpoint));
         let listener = matches!(path, Path::Ipc)
             .then(|| spawn_ipc_server(client.endpoint(), server.clone()).unwrap());

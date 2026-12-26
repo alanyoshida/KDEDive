@@ -19,7 +19,7 @@ fn editor_commits_a_private_copy_and_removes_it_after_saving() {
             assert_ne!(path, store.path());
             assert_eq!(path.parent(), store.path().parent());
             assert_eq!(fs::read_to_string(path)?, "original");
-            #[cfg(unix)]
+
             {
                 use std::os::unix::fs::PermissionsExt;
                 assert_eq!(path.metadata()?.permissions().mode() & 0o777, 0o600);
@@ -100,7 +100,6 @@ fn editor_keeps_validated_draft_when_live_path_becomes_unreadable() {
     assert_eq!(fs::read_to_string(draft).unwrap(), "my edits");
 }
 
-#[cfg(unix)]
 #[test]
 fn editor_command_checks_exit_status_and_passes_the_draft_as_one_argument() {
     let root = tempfile::tempdir().unwrap();
@@ -199,7 +198,6 @@ fn editor_discards_invalid_drafts_without_overwriting_memory() {
     assert!(store.load().unwrap() == initial);
 }
 
-#[cfg(unix)]
 #[test]
 fn editor_rechecks_links_and_permissions_after_the_editor_returns() {
     use std::os::unix::fs::{PermissionsExt, symlink};
@@ -249,7 +247,7 @@ fn editor_cannot_overwrite_an_external_edit() {
             .replace(current.revision, "token=sk-test-secret")
             .is_err()
     );
-    #[cfg(unix)]
+
     {
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(
@@ -259,7 +257,6 @@ fn editor_cannot_overwrite_an_external_edit() {
     }
 }
 
-#[cfg(unix)]
 #[test]
 fn memory_reuses_legacy_locks_but_rejects_symlinked_locks() {
     use std::os::unix::fs::{PermissionsExt, symlink};
@@ -281,7 +278,6 @@ fn memory_reuses_legacy_locks_but_rejects_symlinked_locks() {
     assert_eq!(fs::read_to_string(store.path()).unwrap(), "original");
 }
 
-#[cfg(unix)]
 #[test]
 fn refuses_links_at_each_memory_boundary() {
     use std::os::unix::fs::symlink;
@@ -328,7 +324,6 @@ fn only_one_editor_can_commit_the_same_revision() {
     });
 }
 
-#[cfg(unix)]
 #[test]
 fn external_memory_must_still_be_private_and_safe_to_load() {
     use std::os::unix::fs::PermissionsExt;
@@ -692,7 +687,7 @@ async fn still_receipts_are_metadata_only_and_never_fold_into_memory_or_replay()
         assert_eq!(fs::read_dir(&dir).unwrap().count(), files);
         assert!(recorder.status().is_active());
     }
-    #[cfg(unix)]
+
     for file in fs::read_dir(&dir).unwrap() {
         use std::os::unix::fs::MetadataExt;
         let file = file.unwrap();

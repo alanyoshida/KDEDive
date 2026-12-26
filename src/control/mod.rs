@@ -1343,8 +1343,7 @@ impl ControlHandle {
             return Err(ControlError::InvalidRequest("adapter_unavailable".into()));
         }
         desktop.configure_exclusions(&config.privacy.excluded_apps)?;
-        #[cfg(target_os = "macos")]
-        desktop.configure_macos_stream(config.screenshots.macos_stream_idle_secs);
+
         let (controls, control_rx) = mpsc::channel(32);
         let (requests, request_rx) = mpsc::channel(32);
         // Subscribe synchronously so a broadcast backend cannot lose a stop

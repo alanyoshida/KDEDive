@@ -1,5 +1,3 @@
-#![cfg(target_os = "linux")]
-
 use std::process::Command;
 
 const BIN: &str = env!("CARGO_BIN_EXE_deskdive");

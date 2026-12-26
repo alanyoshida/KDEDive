@@ -46,10 +46,7 @@ impl RuntimeScope {
     }
 
     pub fn current() -> Self {
-        #[cfg(target_os = "linux")]
         return crate::session::runtime_scope();
-        #[cfg(not(target_os = "linux"))]
-        Self::Global
     }
 }
 
@@ -84,10 +81,9 @@ impl RuntimePaths {
             RuntimeScope::Global => root.clone(),
             RuntimeScope::X11 { display, .. } => root.join(format!("x11-{display}")),
         };
-        #[cfg(unix)]
+
         let endpoint = crate::daemon::ipc::resolve_endpoint(scoped.join("deskdive.sock"));
-        #[cfg(windows)]
-        let endpoint = crate::daemon::default_ipc_endpoint();
+
         Self {
             root,
             scoped,

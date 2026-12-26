@@ -13,14 +13,11 @@ use tokio::sync::watch;
 use crate::{audio::AudioTap, config::RecordingSettings};
 
 pub mod audio;
-#[cfg(target_os = "linux")]
+
 pub mod linux;
-#[cfg(target_os = "macos")]
-pub mod macos;
+
 pub mod storage;
 pub mod video;
-#[cfg(target_os = "windows")]
-pub mod windows;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -144,15 +141,6 @@ pub trait RecordingBackend: Send + Sync {
 }
 
 pub fn platform_backend() -> Arc<dyn RecordingBackend> {
-    #[cfg(target_os = "macos")]
-    {
-        return Arc::new(macos::MacRecorder);
-    }
-    #[cfg(target_os = "windows")]
-    {
-        return Arc::new(windows::WinRecorder);
-    }
-    #[cfg(target_os = "linux")]
     {
         return Arc::new(linux::LinuxRecorder);
     }

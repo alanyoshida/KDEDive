@@ -2729,7 +2729,6 @@ mod bounded_hold {
         assert_eq!(owner.status().await.unwrap().grant_owner, None);
     }
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn physical_takeover_relinquishes_within_bound_during_a_stalled_policy_evaluator() {
         use deskdive::config::ExternalPolicy;

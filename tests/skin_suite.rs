@@ -123,7 +123,6 @@ fn overlay_skin_rejects_apng_chunks_anywhere_and_truncated_pngs() {
     }
 }
 
-#[cfg(unix)]
 #[test]
 fn overlay_skin_rejects_links_at_pack_manifest_and_asset_and_disallows_traversal() {
     use std::os::unix::fs::symlink;

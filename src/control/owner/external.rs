@@ -72,14 +72,14 @@ fn workflow_capable(caps: &crate::desktop::Capabilities) -> bool {
 }
 
 fn capture_exclusion(desktop: &dyn DesktopBackend) -> bool {
-    #[cfg(all(target_os = "linux", feature = "wayland"))]
+    #[cfg(feature = "wayland")]
     if let Some(proof) = desktop.wayland_evidence() {
         return proof.supports_capture_exclusion();
     }
     desktop.capabilities().capture_exclusion
 }
 
-#[cfg(all(target_os = "linux", feature = "wayland"))]
+#[cfg(feature = "wayland")]
 fn wayland_permits(proof: crate::desktop::WaylandEvidence, action: &ExternalAction) -> bool {
     let pointer = proof.supports_pointer(true);
     let keyboard = proof.supports_keyboard(true);
@@ -158,9 +158,9 @@ impl Remote {
         let eligible = live && caps.input_injection && intervention;
         let hold = eligible && desktop.supports_hold();
         let confirmation = visible && intervention && live && overlay.supports_confirmation();
-        #[cfg(not(all(target_os = "linux", feature = "wayland")))]
+        #[cfg(not(feature = "wayland"))]
         let (pointer, keyboard, preflight) = (eligible, eligible, eligible);
-        #[cfg(all(target_os = "linux", feature = "wayland"))]
+        #[cfg(feature = "wayland")]
         let (pointer, keyboard, hold, confirmation, preflight) = match desktop.wayland_evidence() {
             Some(proof) => (
                 proof.supports_pointer(eligible),
@@ -1070,7 +1070,7 @@ impl Owner {
                     _ => unreachable!(),
                 };
                 let admitted = action.and_then(|action| {
-                    #[cfg(all(target_os = "linux", feature = "wayland"))]
+                    #[cfg(feature = "wayland")]
                     if self.config.execution_mode != ExecutionMode::Guide
                         && let Some(proof) = self.desktop.wayland_evidence()
                         && !wayland_permits(proof, &action)
@@ -1379,7 +1379,7 @@ impl Owner {
     }
 }
 
-#[cfg(all(test, target_os = "linux", feature = "wayland"))]
+#[cfg(all(test, feature = "wayland"))]
 #[test]
 fn wayland_host_negotiates_pointer_keyboard_and_exclusion_independently() {
     use crate::desktop::{

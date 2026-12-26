@@ -4,7 +4,6 @@ use std::{env, fs, io};
 
 #[test]
 fn json_edits_replace_atomically_and_preserve_bom_mode_and_other_settings() {
-    #[cfg(unix)]
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
     let dir = tempfile::tempdir().unwrap();
@@ -30,7 +29,7 @@ fn json_edits_replace_atomically_and_preserve_bom_mode_and_other_settings() {
 
         for prefix in ["\u{feff}", ""] {
             fs::write(&path, format!("{prefix}{original}")).unwrap();
-            #[cfg(unix)]
+
             fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
             for (expected, config) in [
                 (Added, &registered),
@@ -38,7 +37,6 @@ fn json_edits_replace_atomically_and_preserve_bom_mode_and_other_settings() {
                 (Removed, &original),
                 (AlreadyDisconnected, &original),
             ] {
-                #[cfg(unix)]
                 let before = fs::metadata(&path).unwrap();
                 let outcome = match expected {
                     Added | AlreadyConnected => connect(host, &exe, Some(&path)),
@@ -50,7 +48,7 @@ fn json_edits_replace_atomically_and_preserve_bom_mode_and_other_settings() {
                 let parsed: Value =
                     serde_json::from_str(raw.strip_prefix(prefix).unwrap()).unwrap();
                 assert_eq!(&parsed, config);
-                #[cfg(unix)]
+
                 {
                     let after = fs::metadata(&path).unwrap();
                     assert_eq!(after.mode() & 0o777, 0o640);
@@ -308,7 +306,6 @@ fn copilot_host_clap_names() {
     assert!(v.matches("copilot", false));
 }
 
-#[cfg(unix)]
 #[test]
 fn copilot_non_utf8_home_is_not_unset() {
     use super::copilot_config_path;

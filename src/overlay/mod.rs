@@ -13,31 +13,27 @@ pub(crate) mod foreground;
 pub use foreground::{AssistantReply, Foreground};
 pub mod hud_snapshot;
 mod layout;
-#[cfg(target_os = "macos")]
-mod macos;
+
 mod native;
 pub mod panel;
 mod render;
 mod voice;
 pub(crate) use voice::plain_text;
 pub use voice::{ReplyStage, VoiceLine, VoicePhase};
-#[cfg(all(target_os = "linux", feature = "wayland"))]
+#[cfg(feature = "wayland")]
 pub(crate) mod wayland;
-#[cfg(target_os = "windows")]
-mod win32;
-#[cfg(target_os = "linux")]
+
 mod x11;
 
 pub use crate::control::{AnnotationLayer, AnnotationLifecycle, AnnotationOwner};
 pub use crate::surface::tap::FrameTapState;
 pub use fake::{FakeOverlay, NoopOverlay};
 pub use layout::{DEFAULT_TOP_OFFSET, PillLayout};
-#[cfg(target_os = "macos")]
-pub use macos::run_with_appkit;
+
 pub use native::NativeOverlay;
-#[cfg(target_os = "linux")]
+
 pub use native::NativeOverlay as X11Overlay;
-#[cfg(not(target_os = "macos"))]
+
 pub(crate) use native::voice_display::VoiceGuard;
 pub use panel::PanelAction;
 pub use render::RenderedScene;
@@ -62,14 +58,14 @@ pub fn platform_overlay_with_top_offset(
 pub fn platform_overlay_with_options(
     options: HudOptions,
 ) -> Result<std::sync::Arc<dyn Overlay>, OverlayError> {
-    if options.share_annotations && !cfg!(target_os = "windows") {
+    if options.share_annotations {
         return Err(OverlayError::Unavailable(
             crate::i18n::I18nCatalog::new(options.locale)
                 .text(crate::i18n::MsgKey::ShareAnnotationsUnavailable)
                 .into(),
         ));
     }
-    #[cfg(target_os = "linux")]
+
     if uses_native_wayland(&crate::session::resolve()) {
         #[cfg(feature = "wayland")]
         match NativeOverlay::with_wayland_options(options) {
@@ -94,13 +90,13 @@ pub fn platform_overlay_with_options(
 
 /// True when DeskDive will drive native Wayland. A Wayland desktop driven
 /// through XWayland uses the X11 HUD like any X11 session.
-#[cfg(target_os = "linux")]
+
 fn uses_native_wayland(outcome: &crate::session::Outcome) -> bool {
     use crate::session::{Outcome, Session};
     matches!(outcome, Outcome::Ready { control, .. } if control.backend == Session::Wayland)
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::session::{Control, How, Outcome, Session};
@@ -408,10 +404,7 @@ impl std::fmt::Debug for TileSnapshot {
 
 struct DrawUpdate<'a> {
     pub canvas: Option<&'a Pixmap>,
-    #[cfg(windows)]
-    pub recording_canvas: Option<&'a Pixmap>,
-    #[cfg(windows)]
-    pub recording_tiles: Option<TileSnapshot>,
+
     pub pill: &'a Pixmap,
     pub panel: Option<(&'a Pixmap, Rect)>,
     pub panel_dirty: bool,
@@ -452,7 +445,7 @@ trait Surfaces {
     fn supports_text_entry(&self) -> bool {
         self.supports_confirmation()
     }
-    #[cfg(target_os = "linux")]
+
     fn set_visibility_hook(&mut self, _hook: crate::desktop::x11::HideHook) -> ResultOf<()> {
         Ok(())
     }

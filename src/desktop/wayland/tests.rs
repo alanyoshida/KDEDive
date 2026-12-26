@@ -102,7 +102,7 @@ fn a_spectacle_scratch_directory_is_private_and_removed_on_drop() {
     let path = shot.path().to_owned();
     assert!(dir.is_dir());
     assert!(config.is_dir());
-    #[cfg(unix)]
+
     {
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(

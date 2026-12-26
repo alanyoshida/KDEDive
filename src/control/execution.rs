@@ -202,8 +202,7 @@ pub(super) struct Attempt {
     drag_drop: OnceLock<BoundDecision>,
     wheel: Mutex<Option<Result<BoundDecision, RefusalCode>>>,
     pub resolved: OnceLock<ResolvedAction>,
-    #[cfg(any(windows, target_os = "macos"))]
-    pub launch: OnceLock<native::ResolvedLaunch>,
+
     pub semantic: Option<Arc<work::SemanticBinding>>,
     pub hold: Option<HoldSpec>,
     pub dispatch: OnceLock<crate::surface::external::Dispatch>,
@@ -234,8 +233,7 @@ impl Attempt {
             drag_drop: OnceLock::new(),
             wheel: Mutex::default(),
             resolved: OnceLock::new(),
-            #[cfg(any(windows, target_os = "macos"))]
-            launch: OnceLock::new(),
+
             semantic: None,
             elevated: Arc::default(),
             progress: Mutex::new(Progress {

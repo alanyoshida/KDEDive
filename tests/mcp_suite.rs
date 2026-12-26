@@ -56,11 +56,9 @@ fn ipc_peer(control: &ControlHandle, dir: &std::path::Path) -> (DaemonServer, Ar
         JsonlLedger::new(dir.join("logs")).unwrap(),
     )
     .unwrap();
-    #[cfg(unix)]
+
     let endpoint = dir.join("run/mcp.sock");
-    #[cfg(windows)]
-    let endpoint =
-        std::path::PathBuf::from(format!(r"\\.\pipe\deskdive-test-{}", uuid::Uuid::new_v4()));
+
     (server, Arc::new(LocalIpcClient::new(endpoint)))
 }
 
@@ -388,7 +386,6 @@ async fn stalled_stdout_image(attached: bool) {
     .unwrap();
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn negotiated_controller_requires_retirement_ack_before_manual_entry() {
     use deskdive::{
@@ -4012,7 +4009,6 @@ async fn invalid_roi_on_another_monitor_keeps_the_last_visible_action_frame() {
     assert_eq!(desktop.recorded(), vec![Primitive::Text("seen".into())]);
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn ipc_observation_preserves_monitor_window_and_pointer_geometry() {
     use deskdive::{
@@ -4104,7 +4100,6 @@ async fn ipc_observation_preserves_monitor_window_and_pointer_geometry() {
     );
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn guide_can_draw_but_review_rejects_canvas_changes_on_both_transports() {
     use deskdive::{
@@ -4206,11 +4201,9 @@ async fn headless_overlay_refuses_confirmation_gated_actions_without_entering_re
             JsonlLedger::new(dir.path().join("logs")).unwrap(),
         )
         .unwrap();
-        #[cfg(unix)]
+
         let endpoint = dir.path().join("run/mcp.sock");
-        #[cfg(windows)]
-        let endpoint =
-            std::path::PathBuf::from(format!(r"\\.\pipe\deskdive-test-{}", uuid::Uuid::new_v4()));
+
         let task = remote.then(|| spawn_ipc_server(&endpoint, server.clone()).unwrap());
         let request = |rpc: Value| {
             let control = control.clone();

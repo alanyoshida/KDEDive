@@ -634,7 +634,7 @@ fn full_observation(reply: IpcResponse) -> Result<HostObservation, HostError> {
             pointer,
         } if !image.is_empty() => Ok(HostObservation {
             observation_id,
-            #[cfg(any(all(test, unix), target_os = "macos"))]
+            #[cfg(test)]
             ocr: None,
             bounds,
             image,

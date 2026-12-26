@@ -293,7 +293,6 @@ fn precedence_is_per_setting() {
     );
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn ui_leaves_configured_log_available_for_daemon() {
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
@@ -351,7 +350,6 @@ async fn ui_leaves_configured_log_available_for_daemon() {
     ui.kill().await.unwrap();
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn daemon_stop_reaches_ipc_even_if_the_log_cannot_open() {
     use deskdive::{
@@ -682,7 +680,6 @@ fn path_canaries() {
     let dir = tempdir().unwrap();
     let homes = [
         dir.path().to_owned(),
-        #[cfg(unix)]
         PathBuf::from(r"C:\Users\PRIVATE_CANARY"),
     ];
     for home in homes {
@@ -783,26 +780,6 @@ fn legitimate_diagnostics_survive() {
 }
 
 async fn provider(dev: bool, success: bool) -> (Output, String) {
-    #[cfg(target_os = "macos")]
-    let _capture_guard = {
-        use deskdive::desktop::{DesktopBackend, MacDesktop};
-        static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-        static WARM: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
-        let guard = LOCK.lock().await;
-        WARM.get_or_init(|| async {
-            if let Ok(desktop) = MacDesktop::new()
-                && desktop.capabilities().capture
-            {
-                for _ in 0..2 {
-                    if desktop.observe(Default::default()).await.is_ok() {
-                        break;
-                    }
-                }
-            }
-        })
-        .await;
-        guard
-    };
     use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
     let home = tempdir().unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1076,7 +1053,7 @@ fn rotation_is_bounded() {
         let size = path.metadata().unwrap().len();
         assert!((1..=4096).contains(&size));
         assert!(!records(&fs::read_to_string(&path).unwrap()).is_empty());
-        #[cfg(unix)]
+
         {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
@@ -1218,7 +1195,7 @@ fn shutdown_is_bounded() {
     );
     assert!(String::from_utf8_lossy(&normal.stderr).contains("logging_started"));
     checked(probe("shutdown_is_bounded", home.path()).output().unwrap());
-    #[cfg(target_os = "linux")]
+
     {
         use std::io::{BufRead, BufReader};
         let log = home.path().join("interrupt.log");

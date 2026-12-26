@@ -50,7 +50,6 @@ async fn mock_retains_capture_during_barge_in_and_allows_replay() {
     assert!(audio.push_capture(vec![1]).is_err());
 }
 
-#[cfg(target_os = "linux")]
 mod linux {
     use std::{fs, os::unix::fs::symlink, path::PathBuf, time::Duration};
 

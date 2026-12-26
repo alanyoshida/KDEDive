@@ -39,7 +39,7 @@ use deskdive::{
 };
 
 mod doctor;
-#[cfg(target_os = "linux")]
+
 mod headless;
 mod interactive;
 use interactive::Stderr;
@@ -52,7 +52,7 @@ fn default_toml_path() -> Result<PathBuf, Error> {
         .join("deskdive.toml"))
 }
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(test)]
 fn needs_appkit(cli: &Cli) -> bool {
     match &cli.command {
         Some(Command::Mcp {
@@ -297,7 +297,7 @@ async fn launch(
     } else {
         ExecutionMode::Standard
     };
-    #[cfg(target_os = "linux")]
+
     if let Some(gap_ms) = app.control.x11_repeat_key_gap_ms {
         deskdive::desktop::X11Desktop::set_repeat_key_gap_ms(gap_ms);
     }
@@ -319,14 +319,12 @@ async fn launch(
         )
         .await?
     } else {
-        #[cfg(target_os = "linux")]
         let native = if resident {
             desktop::platform_desktop_with_settings(&app.control)?
         } else {
             linux_desktop(command, &app.control, stderr)?
         };
-        #[cfg(not(target_os = "linux"))]
-        let native = desktop::platform_desktop()?;
+
         native
     };
     desktop.configure_exclusions(&app.privacy.excluded_apps)?;
@@ -516,7 +514,6 @@ struct Bootstrap(Option<std::fs::File>);
 
 impl Bootstrap {
     fn detach() -> io::Result<Self> {
-        #[cfg(unix)]
         {
             use std::os::fd::{AsFd, AsRawFd};
             let writer = io::stderr().as_fd().try_clone_to_owned()?;
@@ -524,28 +521,6 @@ impl Bootstrap {
             // SAFETY: null stays open for dup2, which atomically replaces fd 2.
             if unsafe { libc::dup2(null.as_raw_fd(), libc::STDERR_FILENO) } < 0 {
                 return Err(io::Error::last_os_error());
-            }
-            Ok(Self(Some(writer.into())))
-        }
-        #[cfg(windows)]
-        {
-            use std::os::windows::io::{AsHandle, AsRawHandle, IntoRawHandle};
-            use windows_sys::Win32::{
-                Foundation::CloseHandle,
-                System::Console::{STD_ERROR_HANDLE, SetStdHandle},
-            };
-            let stderr = io::stderr();
-            let writer = stderr.as_handle().try_clone_to_owned()?;
-            let null = std::fs::File::create("NUL")?;
-            // SAFETY: single-threaded child. Transfer NUL to the process and
-            // close only the original pipe handle, never the owned duplicate.
-            let old = stderr.as_raw_handle();
-            if unsafe { SetStdHandle(STD_ERROR_HANDLE, null.as_raw_handle()) } == 0 {
-                return Err(io::Error::last_os_error());
-            }
-            let _ = null.into_raw_handle();
-            unsafe {
-                CloseHandle(old);
             }
             Ok(Self(Some(writer.into())))
         }
@@ -629,7 +604,7 @@ struct LocalDaemonProcess {
     review_argument: Option<&'static str>,
     hud_args: Vec<String>,
     log_args: Vec<std::ffi::OsString>,
-    #[cfg(target_os = "linux")]
+
     session: Option<deskdive::session::Session>,
     hud: overlay::HudOptions,
     app: AppConfig,
@@ -643,7 +618,7 @@ impl LocalDaemonProcess {
             review_argument: cli.review_argument(),
             hud_args: hud_override_args(cli),
             log_args: log_override_args(cli),
-            #[cfg(target_os = "linux")]
+
             session: cli.session,
             hud: cli.hud_options(&app),
             app,
@@ -681,7 +656,6 @@ impl LocalDaemonProcess {
         drop(bootstrap.0.take());
         tracing::info!(target: "deskdive::daemon", "daemon_ready");
         let shutdown = async {
-            #[cfg(unix)]
             {
                 let mut sigterm =
                     tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
@@ -689,12 +663,6 @@ impl LocalDaemonProcess {
                     r = tokio::signal::ctrl_c() => r.map(|()| ExitStatusCode::SigInt),
                     _ = sigterm.recv() => Ok(ExitStatusCode::SigTerm),
                 }
-            }
-            #[cfg(not(unix))]
-            {
-                tokio::signal::ctrl_c()
-                    .await
-                    .map(|()| ExitStatusCode::SigInt)
             }
         };
         tokio::select! {
@@ -733,7 +701,7 @@ impl DaemonProcess for LocalDaemonProcess {
             cmd.args(["--review-policy", tier]);
         }
         cmd.args(&self.hud_args).args(&self.log_args);
-        #[cfg(target_os = "linux")]
+
         if let Some(session) = self.session {
             cmd.args(["--session", session.id()]);
         }
@@ -742,30 +710,7 @@ impl DaemonProcess for LocalDaemonProcess {
             .env(BOOTSTRAP, "1")
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            use windows_sys::Win32::Foundation::{
-                HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, SetHandleInformation,
-            };
 
-            #[link(name = "kernel32")]
-            unsafe extern "system" {
-                fn GetStdHandle(n_std_handle: u32) -> *mut core::ffi::c_void;
-            }
-
-            // Inheriting the launcher's pipe writers keeps the UI waiting for EOF.
-            for stream in [-10i32, -11, -12] {
-                let handle = unsafe { GetStdHandle(stream as u32) };
-                if !handle.is_null()
-                    && handle != INVALID_HANDLE_VALUE
-                    && unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) } == 0
-                {
-                    return Err(io::Error::last_os_error());
-                }
-            }
-            cmd.creation_flags(0x0800_0000 | 0x0000_0200); // CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
-        }
         let mut child = cmd.spawn()?;
         let pipe = child.stderr.take().expect("piped bootstrap");
         let (send, report) = std::sync::mpsc::sync_channel(1);
@@ -836,7 +781,6 @@ impl DaemonProcess for LocalDaemonProcess {
 }
 
 fn fs_ensure_private_dir(dir: &std::path::Path) -> io::Result<()> {
-    #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;
         std::fs::DirBuilder::new()
@@ -844,21 +788,17 @@ fn fs_ensure_private_dir(dir: &std::path::Path) -> io::Result<()> {
             .mode(0o700)
             .create(dir)
     }
-    #[cfg(not(unix))]
-    {
-        std::fs::create_dir_all(dir)
-    }
 }
 
 /// Whether a question may be put to the user. `deskdive mcp` never asks, even
 /// on a terminal: stdin carries the protocol, so a prompt would corrupt it.
-#[cfg(target_os = "linux")]
+
 fn may_ask(command: &Command, stdin_is_terminal: bool, stderr_is_terminal: bool) -> bool {
     !matches!(command, Command::Mcp { .. }) && stdin_is_terminal && stderr_is_terminal
 }
 
 /// What to do about the session decision. Free of I/O so the policy can be tested.
-#[cfg(target_os = "linux")]
+
 #[derive(Debug, PartialEq, Eq)]
 enum Plan {
     /// Connect to the desktop the decision describes.
@@ -872,7 +812,6 @@ enum Plan {
     Fail(String),
 }
 
-#[cfg(target_os = "linux")]
 const HOW_TO_CHOOSE: &str =
     "Choose with --session wayland or --session x11, or set DESKDIVE_SESSION.";
 
@@ -880,7 +819,7 @@ const HOW_TO_CHOOSE: &str =
 /// `run --headless`). `explicit`: the user named the session with `--session`
 /// or `DESKDIVE_SESSION`, so a problem with it is theirs to hear about rather
 /// than something to work around. `may_ask`: a question can safely be put.
-#[cfg(target_os = "linux")]
+
 fn plan(
     outcome: &deskdive::session::Outcome,
     optional_display: bool,
@@ -928,7 +867,7 @@ fn plan(
 
 /// Whether native Wayland is what the decision needs, so that failing to start
 /// it is the new code's doing and not the user's X11 setup.
-#[cfg(target_os = "linux")]
+
 fn needs_wayland(outcome: &deskdive::session::Outcome) -> bool {
     use deskdive::session::{Outcome, Session};
     match outcome {
@@ -944,7 +883,7 @@ fn needs_wayland(outcome: &deskdive::session::Outcome) -> bool {
 /// Only the policy lives here: when a missing display is acceptable and when
 /// asking is safe. The decision itself comes from `session::resolve`, which
 /// `platform_desktop`, `doctor` and the overlay share, so it is made once.
-#[cfg(target_os = "linux")]
+
 fn linux_desktop(
     command: &Command,
     settings: &deskdive::config::ControlSettings,
@@ -1097,21 +1036,18 @@ fn record_error(cli: &Cli, code: &str, message: &str) -> Result<(), Error> {
 }
 
 async fn execute(mut cli: Cli, bootstrap: &mut Bootstrap, stderr: &Stderr) -> Result<(), Error> {
-    #[cfg(target_os = "linux")]
     let requested_session = cli.session.map(|s| match s {
         deskdive::session::Session::X11 => "x11".to_owned(),
         deskdive::session::Session::Wayland => "wayland".to_owned(),
     });
-    #[cfg(not(target_os = "linux"))]
-    let requested_session: Option<String> = None;
-    #[cfg(target_os = "linux")]
+
     if cli.forget_session {
         match deskdive::session::forget()? {
             true => stderr.line("Forgot the saved display server choice."),
             false => stderr.line("No saved display server choice to forget."),
         }
     }
-    #[cfg(all(target_os = "linux", feature = "wayland"))]
+    #[cfg(feature = "wayland")]
     if let Some(Command::Register { overwrite }) = &cli.command {
         let path = deskdive::desktop::kwin::register_current(*overwrite)?;
         print_result_localized(
@@ -1570,7 +1506,7 @@ fn start(cli: Cli, mut bootstrap: Bootstrap, stderr: Stderr) -> Result<(), Error
 
 fn dispatch(cli: Cli, stderr: Stderr) -> Result<(), Error> {
     // Logging, IPC, capture and input must all see the same process selection.
-    #[cfg(target_os = "linux")]
+
     if let Some(session) = cli.session {
         deskdive::session::set_requested(session);
     }
@@ -1597,7 +1533,6 @@ fn dispatch(cli: Cli, stderr: Stderr) -> Result<(), Error> {
         ..
     }) = cli.command
     {
-        #[cfg(target_os = "linux")]
         if cli.forget_session {
             // Printing changes nothing, so forgetting would silently not happen.
             return Err(
@@ -1617,7 +1552,7 @@ fn dispatch(cli: Cli, stderr: Stderr) -> Result<(), Error> {
         // session chosen here must travel with the command, or a mixed desktop
         // would quietly fall back to XWayland. An explicit flag wins over the
         // environment, matching session detection precedence.
-        #[cfg(target_os = "linux")]
+
         if let Some(session) = cli
             .session
             .or_else(|| std::env::var("DESKDIVE_SESSION").ok()?.parse().ok())
@@ -1666,13 +1601,7 @@ fn dispatch(cli: Cli, stderr: Stderr) -> Result<(), Error> {
         stderr.line(warning);
     }
     tracing::debug!(target: "deskdive::cli", "logging_started");
-    #[cfg(target_os = "macos")]
-    let result = if needs_appkit(&cli) {
-        deskdive::overlay::run_with_appkit(move || start(cli, bootstrap, stderr))?
-    } else {
-        start(cli, bootstrap, stderr)
-    };
-    #[cfg(not(target_os = "macos"))]
+
     let result = start(cli, bootstrap, stderr);
     guard.shutdown();
     result
@@ -1723,18 +1652,11 @@ fn install_logging(
 }
 
 fn main() -> ExitCode {
-    #[cfg(all(target_os = "linux", feature = "wayland"))]
+    #[cfg(feature = "wayland")]
     if let Some(code) = desktop::wayland::portal::raw::try_run_helper() {
         return code;
     }
-    #[cfg(target_os = "macos")]
-    if let Some(code) = desktop::semantic::ocr::try_run_helper() {
-        return code;
-    }
-    #[cfg(windows)]
-    if let Some(code) = desktop::semantic::uia::try_run_helper() {
-        return code;
-    }
+
     let usage_error = || {
         let _ = deskdive::cli::write_json(
             io::stdout().lock(),
@@ -1903,7 +1825,7 @@ fn appkit_only_starts_for_commands_that_use_the_hud() {
     assert!(check(&["deskdive", "daemon", "run"]));
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(test)]
 mod tests {
     use deskdive::session::{Control, How, Outcome, Session};
 

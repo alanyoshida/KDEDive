@@ -10,14 +10,11 @@ use tokio::{
 
 use crate::models::{PlaybackKey, PlaybackPrecision};
 
-#[cfg(target_os = "linux")]
 mod linux;
-#[cfg(target_os = "linux")]
+
 pub use linux::LinuxAudio;
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-mod native;
-#[cfg(any(test, target_os = "macos", target_os = "windows"))]
+#[cfg(test)]
 mod rate;
 pub mod tap;
 
@@ -85,12 +82,8 @@ pub struct MicrophoneTest {
 
 /// Enumerate local inputs without starting capture.
 pub async fn list_microphones() -> Result<Vec<Microphone>, AudioError> {
-    #[cfg(target_os = "linux")]
     let devices = linux::list_microphones();
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    let devices = native::list_microphones();
-    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-    let devices = async { Err(AudioError::Unavailable(std::env::consts::OS.into())) };
+
     timeout(PACKET_TIMEOUT, devices)
         .await
         .map_err(|_| AudioError::Unavailable("Microphone enumeration timed out".into()))?
@@ -128,18 +121,14 @@ pub async fn test_microphone(
 ) -> Result<MicrophoneTest, AudioError> {
     let input = match device {
         Some(id) => resolve_microphone(id).await?,
-        #[cfg(target_os = "linux")]
+
         None => Microphone {
             id: "default".into(),
             name: "System default".into(),
         },
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
-        None => native::default_microphone().await?,
-        #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-        None => return Err(AudioError::Unavailable(std::env::consts::OS.into())),
     };
     let (tx, rx) = mpsc::channel(QUEUE_DEPTH);
-    #[cfg(target_os = "linux")]
+
     let capture = linux::capture(
         "arecord".into(),
         device.map(str::to_owned),
@@ -149,10 +138,6 @@ pub async fn test_microphone(
     );
     // Pin even the default endpoint for the duration of the test so the
     // reported ID always refers to the device that supplied the samples.
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    let capture = native::capture(tx, Some(input.id.clone()), None, Arc::default());
-    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-    let capture = async move { drop(tx) };
 
     // Closing the receiver cancels capture. Wait for the stream or recorder
     // to finish shutting down before returning the diagnostic.
@@ -219,20 +204,10 @@ fn platform_audio_for(
     microphone: Option<String>,
     tap: Option<Arc<AudioTap>>,
 ) -> Result<Arc<dyn AudioBackend>, AudioError> {
-    #[cfg(target_os = "linux")]
     {
         let mut audio = LinuxAudio::with_tap(tap);
         audio.microphone = microphone;
         Ok(Arc::new(audio))
-    }
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    {
-        Ok(Arc::new(native::CpalAudio::new(microphone, tap)))
-    }
-    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-    {
-        let _ = (microphone, tap);
-        Err(AudioError::Unavailable(std::env::consts::OS.into()))
     }
 }
 

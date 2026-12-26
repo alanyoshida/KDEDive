@@ -111,7 +111,6 @@ impl Drop for PrivateConfig {
 }
 
 fn environment(descriptor: &ShellDescriptor) -> Vec<(OsString, OsString)> {
-    #[cfg(unix)]
     const SYSTEM: &[&str] = &[
         "HOME",
         "USER",
@@ -129,21 +128,9 @@ fn environment(descriptor: &ShellDescriptor) -> Vec<(OsString, OsString)> {
         "DISPLAY",
         "WAYLAND_DISPLAY",
         "XAUTHORITY",
-        #[cfg(target_os = "linux")]
         "XDG_SESSION_TYPE",
     ];
-    #[cfg(windows)]
-    const SYSTEM: &[&str] = &[
-        "SystemRoot",
-        "WINDIR",
-        "USERPROFILE",
-        "APPDATA",
-        "LOCALAPPDATA",
-        "ProgramData",
-        "TEMP",
-        "TMP",
-        "PATHEXT",
-    ];
+
     const COMMON: &[&str] = &[
         "PATH",
         "HTTP_PROXY",
@@ -183,7 +170,7 @@ fn executable(path: &Path) -> Option<PathBuf> {
     if !path.is_file() {
         return None;
     }
-    #[cfg(unix)]
+
     {
         use std::os::unix::fs::PermissionsExt;
         if path.metadata().ok()?.permissions().mode() & 0o111 == 0 {
@@ -196,56 +183,14 @@ fn executable(path: &Path) -> Option<PathBuf> {
 fn resolve(name: &str, args: &mut Vec<OsString>) -> Result<PathBuf, ShellError> {
     let path = env::var_os("PATH").ok_or(ShellNotFound)?;
     for dir in env::split_paths(&path).filter(|p| p.is_absolute()) {
-        #[cfg(unix)]
         {
             let _ = &args;
             if let Some(program) = executable(&dir.join(name)) {
                 return Ok(program);
             }
         }
-        #[cfg(windows)]
-        {
-            if let Some(program) = executable(&dir.join(format!("{name}.exe"))) {
-                return Ok(program);
-            }
-            if let Some(entry) = node_entry(&dir, name) {
-                let node = env::split_paths(&path)
-                    .filter(|p| p.is_absolute())
-                    .find_map(|p| executable(&p.join("node.exe")))
-                    .ok_or(ShellNotFound)?;
-                args.insert(0, entry.into());
-                return Ok(node);
-            }
-        }
     }
     Err(ShellNotFound.into())
-}
-
-#[cfg(windows)]
-fn node_entry(dir: &Path, name: &str) -> Option<PathBuf> {
-    // Use only a package's own declared JavaScript entry. Never execute a shim.
-    let package = match name {
-        "codex" => "@openai/codex",
-        "claude" => "@anthropic-ai/claude-code",
-        "gemini" => "@google/gemini-cli",
-        "dsh" => "@deepseek-ai/dsh",
-        "copilot" => "@github/copilot",
-        "qwen" => "@qwen-code/qwen-code",
-        _ => return None,
-    };
-    let root = dir.join("node_modules").join(package).canonicalize().ok()?;
-    let manifest: Value =
-        serde_json::from_str(&read_config(&root.join("package.json")).ok()??).ok()?;
-    if manifest["name"] != package {
-        return None;
-    }
-    let bin = &manifest["bin"];
-    let relative = bin[name].as_str().or_else(|| bin.as_str())?;
-    let entry = root.join(relative).canonicalize().ok()?;
-    (entry.starts_with(root)
-        && entry.is_file()
-        && matches!(entry.extension()?.to_str()?, "js" | "mjs" | "cjs"))
-    .then_some(entry)
 }
 
 // Refuse a configuration we cannot inspect instead of starting an unbound
@@ -482,7 +427,7 @@ pub(super) fn check_handle(id: &str) -> Result<(), ShellError> {
     Ok(())
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 #[test]
 fn custom_codex_off_checks_the_child_home() {
     use crate::control::{ExecutionEpoch, ProposalOrigin, SurfaceBindingRef};

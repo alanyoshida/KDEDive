@@ -346,7 +346,7 @@ fn daily_utc_files_are_private_append_only_and_skip_corrupt_lines() {
         .map(|l| serde_json::from_str(l).unwrap())
         .collect();
     assert_eq!(rows, [sample(1_709_251_200_000), sample(1_709_251_200_001)]);
-    #[cfg(unix)]
+
     {
         use std::os::unix::fs::PermissionsExt;
         for (p, mode) in [(&base, 0o700), (&path, 0o600)] {

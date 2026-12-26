@@ -1187,7 +1187,6 @@ mod tests {
         assert!(paths.contains(&PathBuf::from("/usr/share/applications/deskdive.desktop")));
     }
 
-    #[cfg(unix)]
     #[test]
     fn writing_through_a_symlink_keeps_the_link_and_target_permissions() {
         use std::os::unix::fs::{PermissionsExt, symlink};
