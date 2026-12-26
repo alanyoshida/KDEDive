@@ -996,6 +996,20 @@ pub(crate) async fn models(
         ) {
             continue;
         }
+        // A gguf: speech model runs in this process; it has no server to reach.
+        if let Some(path) = profile
+            .model
+            .as_deref()
+            .and_then(|m| m.strip_prefix(kdedive::models::speech::local::PREFIX))
+        {
+            report.check(
+                "speech model",
+                std::path::Path::new(path).is_file(),
+                "local speech model file",
+                "Choose or download a model in the panel",
+            );
+            continue;
+        }
         let Ok(url) = profile.probe_url() else {
             report.check(
                 DoctorCheckEndpoint,
