@@ -316,6 +316,26 @@ pub(super) fn line_height(scale: f32) -> u32 {
     ((20. * scale).round() as u32).max(1)
 }
 
+/// A voiced block, on the meter's 0 to 1 scale.
+const HEARD: f32 = 0.2;
+
+/// Scrolling microphone wave after the status word, newest on the right.
+fn wave(p: &mut Pixmap, area: Rect, after: f32, s: f32) {
+    let pitch = 4. * s;
+    let room = area.width as f32 - after - 4. * s;
+    let count = ((room / pitch).max(0.) as usize).min(crate::audio::meter::BARS);
+    let levels = crate::audio::meter::levels();
+    let middle = area.y as f32 + area.height as f32 / 2.;
+    for (i, &level) in levels[levels.len() - count..].iter().enumerate() {
+        let x = area.x as f32 + after + i as f32 * pitch;
+        let h = (1. + level * 9.) * s;
+        let color = if level > HEARD { ACCENT } else { MUTED };
+        if let Some(path) = line_path((x, middle - h), (x, middle + h)) {
+            stroke(p, &path, color, 2. * s);
+        }
+    }
+}
+
 fn wrap_text(
     fonts: &mut FontSystem,
     text: &str,
@@ -1147,9 +1167,14 @@ impl Renderer {
                     StatusMicMuted
                 }
                 PillState::Listening => {
-                    for dx in [-5., 0., 5.] {
-                        let h = if dx == 0. { 6. } else { 3. };
-                        let color = if dx == 0. && voice.is_some() {
+                    // The icon follows the microphone, so it moves even while
+                    // the text beside it shows the command.
+                    let levels = crate::audio::meter::levels();
+                    let recent = &levels[levels.len() - 3..];
+                    for (i, dx) in [-5., 0., 5.].into_iter().enumerate() {
+                        let rest = if dx == 0. { 6. } else { 3. };
+                        let h: f32 = rest + recent[i] * (9. - rest);
+                        let color = if dx == 0. && (voice.is_some() || recent[i] > HEARD) {
                             ACCENT
                         } else {
                             INK
@@ -1292,6 +1317,13 @@ impl Renderer {
                     false,
                 );
             } else if *state != PillState::Editing {
+                if *state == PillState::Listening && !layout.muted && layout.notice.is_none() {
+                    let label = wrap_text(&mut self.fonts, c.text(key), None, s, Weight::SEMIBOLD);
+                    let width = label
+                        .layout_runs()
+                        .fold(0., |w: f32, run| w.max(run.line_w));
+                    wave(&mut p, status, width + 10. * s, s);
+                }
                 self.wrapped(
                     &mut p,
                     status,

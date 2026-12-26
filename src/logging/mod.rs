@@ -2,6 +2,7 @@
 mod filter;
 mod record;
 mod redact;
+pub mod voice;
 mod writer;
 
 use std::{

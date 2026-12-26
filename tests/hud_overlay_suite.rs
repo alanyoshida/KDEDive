@@ -842,6 +842,22 @@ async fn uncertain_speech_never_enters_a_retained_hud_command() {
 }
 
 #[tokio::test]
+async fn an_understood_command_opens_the_box_with_its_words() {
+    let hud = Recorder::listening(false);
+    let control = hud.start_with_voice_transcript().await;
+    hud.recognition
+        .push(Ok(SpeechEvent::Final("check the inbox".into())));
+    until(|| {
+        hud.cues.lock().unwrap().iter().any(|cue| {
+            matches!(&cue.kind, HudCueKind::Voice(Some(line))
+                if line.body() == Some("check the inbox"))
+        })
+    })
+    .await;
+    control.stop().await.unwrap();
+}
+
+#[tokio::test]
 async fn duplex_onset_has_no_transcript_and_the_final_owns_the_next_generation() {
     let hud = Recorder::listening(true);
     let control = hud.start().await;

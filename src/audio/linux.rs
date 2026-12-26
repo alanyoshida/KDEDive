@@ -6,6 +6,7 @@ use std::{
     time::Duration,
 };
 
+use futures::StreamExt as _;
 use futures::{FutureExt, future::Shared};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -115,7 +116,14 @@ impl AudioBackend for LinuxAudio {
             self.tap.clone(),
             self.voice_state.clone(),
         ));
-        self.echo.capture(capture_stream(rx))
+        self.echo
+            .capture(capture_stream(rx))
+            .inspect(|chunk| {
+                if let Ok(pcm) = chunk {
+                    super::meter::record(pcm);
+                }
+            })
+            .boxed()
     }
 
     fn voice_device_state(&self) -> VoiceDeviceState {

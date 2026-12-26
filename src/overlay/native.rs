@@ -712,6 +712,8 @@ struct Hud<S> {
     replay_visible: bool,
     pill: Option<Pixmap>,
     next_frame: Instant,
+    /// Microphone levels last painted into the wave.
+    meter_seen: [f32; crate::audio::meter::BARS],
     transient: bool,
     live: bool,
     retired: bool,
@@ -794,6 +796,7 @@ impl<S: Surfaces> Hud<S> {
             replay_visible: false,
             pill: None,
             next_frame: Instant::now(),
+            meter_seen: [0.; crate::audio::meter::BARS],
             transient: false,
             live: false,
             retired: false,
@@ -2568,7 +2571,14 @@ impl<S: Surfaces> Hud<S> {
             );
         }
         if self.hidden == 0 {
-            if self.hover_enabled() {
+            if self.hover_enabled()
+                || (!self.chrome.model.settings.muted
+                    && crate::audio::meter::live()
+                    && self
+                        .scene
+                        .as_ref()
+                        .is_some_and(|scene| scene.pill == PillState::Listening))
+            {
                 until(now + FRAME);
             }
             if self.pending_remap || self.deferred {
@@ -2615,6 +2625,11 @@ impl<S: Surfaces> Hud<S> {
                 .animation
                 .deadline(self.next_frame, partial)
                 .is_some_and(|at| at <= now);
+        if state == PillState::Listening && !self.chrome.model.settings.muted {
+            let heard = crate::audio::meter::levels();
+            repaint |= heard != self.meter_seen;
+            self.meter_seen = heard;
+        }
         if tick || pending {
             if tick {
                 self.next_frame = now + FRAME;

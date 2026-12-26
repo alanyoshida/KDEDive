@@ -1244,7 +1244,12 @@ pub type ReviewOutcome = (u64, Result<ResultMsg, Arc<ControlError>>);
 pub enum TranscriptEntry<'a> {
     Partial(&'a str),
     Final(&'a str),
-    Ignored { reason: &'static str, text: &'a str },
+    Ignored {
+        reason: &'static str,
+        text: &'a str,
+    },
+    /// Accepted as an instruction, without the wake word.
+    Command(&'a str),
 }
 
 pub type TranscriptSink = Arc<dyn Fn(TranscriptEntry<'_>) + Send + Sync>;

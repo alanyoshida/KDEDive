@@ -68,6 +68,29 @@ sample_rate = 24000
 Depois confira com `kdedive doctor` e inicie com `kdedive run` (sem `--text-only`).
 Diga, por exemplo, “Computador, quanto é seis vezes sete?”.
 
+## Ver o que foi entendido
+
+Enquanto o painel mostra **Ouvindo**, a onda ao lado acompanha o volume do microfone.
+Se você fala e ela não se mexe, o problema está na captação.
+
+Para abrir um balão com o comando entendido (só o que passou pela palavra de
+ativação), ligue:
+
+```toml
+[ui]
+voice_transcript = true
+```
+
+Tudo o que foi transcrito, inclusive o que foi ignorado, fica em
+`~/.config/kdedive/voice.log`, legível só pela sua conta:
+
+```bash
+tail -f ~/.config/kdedive/voice.log
+```
+
+Esse arquivo guarda o que foi falado perto do microfone. Apague quando quiser; ao
+chegar a 1 MB ele vira `voice.log.1`.
+
 ## 3. Ligar e desligar pelo menu
 
 Abra o menu do painel flutuante do KDEDive:

@@ -1381,6 +1381,26 @@ impl Owner {
         }
     }
 
+    /// Log the accepted command and show it in the box under the panel. Only
+    /// speech that passed the wake word reaches here.
+    fn understood(&mut self, command: &str) {
+        if let Some(emit) = &self.runtime.transcript {
+            emit(TranscriptEntry::Command(command));
+        }
+        if !self.config.voice_transcript || self.muted || self.protected_input {
+            return;
+        }
+        self.voice_revision += 1;
+        let line = crate::overlay::VoiceLine::reply(
+            self.status.generation_id,
+            self.voice_revision,
+            crate::overlay::ReplyStage::Heard,
+            command,
+            Duration::from_secs(20),
+        );
+        self.feedback().send(HudCueKind::Voice(Some(line)));
+    }
+
     fn ignored_voice(&mut self, reason: &str) {
         use crate::i18n::MsgKey;
         let key = match reason {
@@ -1485,6 +1505,7 @@ impl Owner {
                     && !browser_candidate(&text)
                     && !matches!(instant::parse(&text), Some(Update::SemanticAction { .. }));
                 let spoken = show.then(|| text.clone());
+                let heard = text.clone();
                 if alias
                     || self.shell_selected()
                     || brain::is_disabled(&self.models.brain)
@@ -1508,6 +1529,8 @@ impl Owner {
                 if let Some(spoken) = spoken {
                     self.voice(|g, r| crate::overlay::VoiceLine::final_command(g, r, &spoken));
                 }
+                // Last, so it carries the generation the command started.
+                self.understood(&heard);
                 return;
             }
         };
@@ -1591,8 +1614,10 @@ impl Owner {
                     .to_owned();
                 if RememberIntent::parse(&command).is_some() || dictation(&command).is_some() {
                     self.record_heard_prefix();
+                    let heard = command.clone();
                     self.command(CommandOrigin::CommittedSpeech, command, None)
                         .await;
+                    self.understood(&heard);
                 } else {
                     self.check_address(text, command);
                 }

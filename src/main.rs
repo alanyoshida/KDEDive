@@ -341,14 +341,29 @@ async fn launch(
     }
     let ledger = Arc::new(JsonlLedger::new(root.join("telemetry"))?);
     let (mut models, mut runtime, decision) = bind_runtime(&app, &store, ledger.clone())?;
-    if let Some(sink) = stderr.transcript.clone() {
+    {
         use control::TranscriptEntry;
         use interactive::transcript::Entry;
+        let sink = stderr.transcript.clone();
+        let history = root.join("voice.log");
         runtime.transcript = Some(Arc::new(move |entry| {
+            let logged = match &entry {
+                TranscriptEntry::Partial(_) => Ok(()),
+                TranscriptEntry::Final(text) => logging::voice::append(&history, "ouvido", text),
+                TranscriptEntry::Command(text) => logging::voice::append(&history, "comando", text),
+                TranscriptEntry::Ignored { reason, text } => {
+                    logging::voice::append(&history, &format!("ignorado ({reason})"), text)
+                }
+            };
+            if logged.is_err() {
+                tracing::warn!("voice_log_not_written");
+            }
+            let Some(sink) = &sink else { return };
             sink.emit(match entry {
                 TranscriptEntry::Partial(text) => Entry::Partial(text),
                 TranscriptEntry::Final(text) => Entry::Final(text),
                 TranscriptEntry::Ignored { reason, text } => Entry::Ignored { reason, text },
+                TranscriptEntry::Command(_) => return,
             });
         }));
     }

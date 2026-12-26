@@ -17,6 +17,8 @@ pub enum ReplyStage {
     Preparing,
     Speaking,
     Text,
+    /// The command that was understood, before any reply.
+    Heard,
 }
 
 /// Longest reply kept for the panel, in graphemes.
@@ -113,9 +115,11 @@ impl VoiceLine {
                 (Locale::PtBr, ReplyStage::Preparing) => "⏳ Gerando áudio…",
                 (Locale::PtBr, ReplyStage::Speaking) => "🔊 Falando…",
                 (Locale::PtBr, ReplyStage::Text) => "Resposta",
+                (Locale::PtBr, ReplyStage::Heard) => "🎤 Você disse",
                 (_, ReplyStage::Preparing) => "⏳ Preparing audio…",
                 (_, ReplyStage::Speaking) => "🔊 Speaking…",
                 (_, ReplyStage::Text) => "Reply",
+                (_, ReplyStage::Heard) => "🎤 You said",
             }),
             VoiceText::Reason(key) => {
                 let reason = I18nCatalog::new(locale).text(*key);
@@ -194,7 +198,7 @@ fn panel_text(reply: &str) -> String {
 }
 
 impl VoiceLine {
-    pub(crate) fn body(&self) -> Option<&str> {
+    pub fn body(&self) -> Option<&str> {
         match &self.text {
             VoiceText::Reply { body, .. } => Some(body).filter(|b| !b.is_empty()).map(|b| &**b),
             _ => None,
