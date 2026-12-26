@@ -612,7 +612,8 @@ impl Overlay for NativeOverlay {
         self.wake();
     }
     fn feedback(&self, cue: HudCue) {
-        if cue.generation_id < self.shared.minimum_generation.load(Ordering::Acquire) {
+        let reply = matches!(&cue.kind, HudCueKind::Voice(Some(line)) if line.is_reply());
+        if !reply && cue.generation_id < self.shared.minimum_generation.load(Ordering::Acquire) {
             return;
         }
         if matches!(cue.kind, HudCueKind::Partial(_)) {
@@ -705,6 +706,8 @@ struct Hud<S> {
     animation: Animation,
     voice_revision: Option<u64>,
     expanding_since: Option<Instant>,
+    /// Stays on screen until it expires or the user dismisses it.
+    reply: Option<crate::overlay::VoiceLine>,
     replay: Option<VisualReplay>,
     fading: bool,
     canvas: Option<Canvas>,
@@ -792,6 +795,7 @@ impl<S: Surfaces> Hud<S> {
             animation: Animation::default(),
             voice_revision: None,
             expanding_since: None,
+            reply: None,
             replay: None,
             fading: false,
             canvas: None,
@@ -1427,7 +1431,43 @@ impl<S: Surfaces> Hud<S> {
             )
     }
 
+    /// Keep the reply on screen whatever the turn or microphone is doing.
+    fn hold_reply(&mut self, now: Instant) -> bool {
+        if let Some(line) = self.shared.feedback.lock().unwrap().take_reply() {
+            self.reply = Some(line);
+        }
+        let Some(line) = self.reply.clone() else {
+            return false;
+        };
+        if !self.live {
+            return false;
+        }
+        if line.expires_at <= now || self.voice_blocked(true) {
+            self.reply = None;
+            return false;
+        }
+        let shown = self
+            .context
+            .voice_line
+            .as_ref()
+            .is_some_and(|l| l.is_reply() && l.revision == line.revision);
+        if shown {
+            return false;
+        }
+        if self.context.voice_line.is_none() && !self.chrome.compact {
+            self.expanding_since = Some(now);
+            self.next_frame = now + FRAME;
+        }
+        self.context.voice_line = Some(line);
+        true
+    }
+
     fn retire_voice(&mut self, now: Instant) -> bool {
+        let held = self.hold_reply(now);
+        held | self.retire_stale_voice(now)
+    }
+
+    fn retire_stale_voice(&mut self, now: Instant) -> bool {
         let Some(line) = &self.context.voice_line else {
             return false;
         };
@@ -1720,6 +1760,7 @@ impl<S: Surfaces> Hud<S> {
         self.context.command = None;
         self.chrome.set_foreground(None);
         self.context.voice_line = None;
+        self.reply = None;
         self.context.presentation = HudPresentation::None;
         true
     }
@@ -2065,6 +2106,7 @@ impl<S: Surfaces> Hud<S> {
         }
         match event {
             OverlayEvent::StopClicked => {
+                self.reply = None;
                 if self.context.voice_line.take().is_some() {
                     self.deferred = true;
                 }
@@ -2390,6 +2432,9 @@ impl<S: Surfaces> Hud<S> {
                                 | PanelAction::ResetSession
                                 | PanelAction::ToggleMute
                         ) {
+                            if !matches!(action, PanelAction::ToggleMute) {
+                                self.reply = None;
+                            }
                             repaint |= self.context.voice_line.take().is_some();
                         }
                         self.shared.actions.send(action);

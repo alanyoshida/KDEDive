@@ -1853,6 +1853,12 @@ impl Owner {
                     self.finish_step(reply, approval, Ok(failure));
                     return;
                 }
+                // The console and journal need the reason an input was not made.
+                if let Some((code, detail)) = &refusal {
+                    tracing::warn!(?code, detail = %detail, "action_refused");
+                } else if let Err(error) = &result {
+                    tracing::warn!(error = %error, "action_failed");
+                }
                 let result = match (result, refusal) {
                     (Err(_), Some((_, detail))) => Ok(ResultMsg::Failed(detail.into())),
                     (Err(ControlError::Desktop(DesktopError::StaleObservation(_))), _) => {

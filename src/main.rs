@@ -356,6 +356,7 @@ async fn launch(
         use interactive::transcript::Entry;
         let sink = stderr.transcript.clone();
         let history = root.join("voice.log");
+        let console = stderr.clone();
         runtime.transcript = Some(Arc::new(move |entry| {
             let logged = match &entry {
                 TranscriptEntry::Partial(_) => Ok(()),
@@ -368,6 +369,10 @@ async fn launch(
             };
             if logged.is_err() {
                 tracing::warn!("voice_log_not_written");
+            }
+            if let TranscriptEntry::Command(text) = entry {
+                console.line(format!("🎤 Você disse: {text}"));
+                return;
             }
             let Some(sink) = &sink else { return };
             sink.emit(match entry {

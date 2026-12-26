@@ -168,13 +168,26 @@ pub(super) struct FeedbackInbox {
     // numbers also include unrelated action and pointer feedback.
     pub(super) voice_revision: Option<u64>,
     pending: Vec<HudCue>,
+    /// The newest reply or heard command. It is read across turns, so it is
+    /// not subject to the generation of the presented context.
+    reply: Option<crate::overlay::VoiceLine>,
 }
 
 impl FeedbackInbox {
     pub(super) fn has_pending(&self) -> bool {
         !self.pending.is_empty()
     }
+    pub(super) fn take_reply(&mut self) -> Option<crate::overlay::VoiceLine> {
+        self.reply.take()
+    }
+
     pub(super) fn push(&mut self, cue: HudCue) {
+        if let HudCueKind::Voice(Some(line)) = &cue.kind
+            && line.is_reply()
+        {
+            self.reply = Some(line.clone());
+            return;
+        }
         if cue.generation_id != self.generation || self.seq.is_some_and(|seq| seq >= cue.seq) {
             return;
         }

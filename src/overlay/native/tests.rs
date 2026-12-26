@@ -4156,3 +4156,50 @@ async fn a_long_review_scrolls_without_moving_actions_or_the_title() {
     let bottom = before.height() as usize;
     assert!(rows(&before, bottom - 50, bottom) == rows(after, bottom - 50, bottom));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_spoken_reply_stays_open_across_turns_until_it_expires() {
+    let mut hud = live_on(1280, 800);
+    show(&mut hud, PillState::Ready);
+    hud.poll().unwrap();
+    // The answer is announced for turn 8 before turn 8 is presented.
+    let reply = VoiceLine::reply(
+        8,
+        3,
+        crate::overlay::ReplyStage::Speaking,
+        "a long answer",
+        Duration::from_secs(30),
+    );
+    feedback(&hud, 8, 1, HudCueKind::Voice(Some(reply)));
+    hud.poll().unwrap();
+    let shown = |hud: &Hud<TestSurfaces>| {
+        hud.context
+            .voice_line
+            .as_ref()
+            .is_some_and(|line| line.is_reply())
+    };
+    assert!(shown(&hud), "the reply must open while the audio starts");
+
+    // The microphone opens another turn while the answer is still playing.
+    hud.request(Command::Present(
+        scene(PillState::Listening),
+        Some(HudContext {
+            generation_id: 9,
+            ..Default::default()
+        }),
+    ))
+    .unwrap();
+    feedback(
+        &hud,
+        9,
+        2,
+        HudCueKind::Voice(Some(VoiceLine::draft(9, 4, None))),
+    );
+    feedback(&hud, 9, 3, HudCueKind::Voice(None));
+    hud.poll().unwrap();
+    assert!(shown(&hud), "a new turn must not close the reply");
+
+    tokio::time::advance(Duration::from_secs(31)).await;
+    hud.poll().unwrap();
+    assert!(!shown(&hud), "it closes when its time is over");
+}
