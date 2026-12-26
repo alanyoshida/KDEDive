@@ -86,9 +86,9 @@ def replay(setup):
 
 
 def codex():
-    keys = ["DESKDIVE_IPC_ENDPOINT", "DESKDIVE_IPC_INSTANCE",
-            "DESKDIVE_SHELL_RUN_ID", "DESKDIVE_SHELL_SESSION_ID"]
-    assert sorted(k for k in os.environ if k.startswith("DESKDIVE_")) == keys
+    keys = ["KDEDIVE_IPC_ENDPOINT", "KDEDIVE_IPC_INSTANCE",
+            "KDEDIVE_SHELL_RUN_ID", "KDEDIVE_SHELL_SESSION_ID"]
+    assert sorted(k for k in os.environ if k.startswith("KDEDIVE_")) == keys
     assert all(os.environ[k] and os.environ[k] != "stale" for k in keys)
     assert sys.argv[1:3] == ["exec", "-c"] and sys.argv[4:] == ["--json", "-"]
     log("overrides", sys.argv[3])
@@ -99,7 +99,7 @@ def codex():
     # Simulate an agent dropping one forwarded variable. A successful
     # NDJSON result cannot compensate for an unacknowledged callback.
     env = os.environ.copy()
-    del env["DESKDIVE_SHELL_RUN_ID"]
+    del env["KDEDIVE_SHELL_RUN_ID"]
     env["HOME"] = case["home"]
     init = dict(jsonrpc="2.0", method="initialize", id=0, params={
         "protocolVersion": "2025-06-18", "capabilities": {},
@@ -120,8 +120,8 @@ def run():
     if agent == "cline":
         assert sys.argv[1:] == ["--acp"]
         assert os.environ["CLINE_SESSION_BACKEND_MODE"] == "local"
-    for key in ("DESKDIVE_SHELL_FIXTURE_ROOT", "OPENAI_API_KEY", "CODEX_THREAD_ID",
-                "OPENCODE_AUTH_CONTENT", "DSH_PERMISSION_MODE", "DESKDIVE_SHELL_RUN_ID"):
+    for key in ("KDEDIVE_SHELL_FIXTURE_ROOT", "OPENAI_API_KEY", "CODEX_THREAD_ID",
+                "OPENCODE_AUTH_CONTENT", "DSH_PERMISSION_MODE", "KDEDIVE_SHELL_RUN_ID"):
         assert key not in os.environ, key
     init = receive("initialize")
     assert init["params"] == {"protocolVersion": 1, "clientCapabilities": {}}

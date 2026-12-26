@@ -1,6 +1,6 @@
 //! Exercise process-global filters and the real worker in fresh processes.
 //! No test changes HOME, subscriber state or panic hooks in the parent runner.
-use deskdive::{
+use kdedive::{
     config::AppConfig,
     control::{self, Action, Update},
     daemon::{IpcRequest, IpcResponse},
@@ -23,9 +23,9 @@ use tempfile::tempdir;
 #[path = "control_support.rs"]
 pub mod support;
 
-const BIN: &str = env!("CARGO_BIN_EXE_deskdive");
+const BIN: &str = env!("CARGO_BIN_EXE_kdedive");
 const PRIVATE: &str = "PRIVATE_CANARY";
-const CHILD: &str = "DESKDIVE_LOG_CASE";
+const CHILD: &str = "KDEDIVE_LOG_CASE";
 
 fn isolated(exe: impl AsRef<std::ffi::OsStr>, home: &Path) -> Command {
     let mut cmd = Command::new(exe);
@@ -33,8 +33,8 @@ fn isolated(exe: impl AsRef<std::ffi::OsStr>, home: &Path) -> Command {
         .env("USERPROFILE", home)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
-        .env_remove("DESKDIVE_SESSION")
-        .env_remove("DESKDIVE_DAEMON_BOOTSTRAP")
+        .env_remove("KDEDIVE_SESSION")
+        .env_remove("KDEDIVE_DAEMON_BOOTSTRAP")
         .env_remove("RUST_LOG")
         .stdin(Stdio::null());
     cmd
@@ -127,9 +127,9 @@ fn default_is_warn() {
         &LoggingSettings::default().level,
         None,
         || {
-            tracing::info!(target:"deskdive::cli","quiet");
-            tracing::warn!(target:"deskdive::desktop","visible");
-            tracing::error!(target:"deskdive::daemon","failure");
+            tracing::info!(target:"kdedive::cli","quiet");
+            tracing::warn!(target:"kdedive::desktop","visible");
+            tracing::error!(target:"kdedive::daemon","failure");
         },
     ) else {
         return;
@@ -144,17 +144,17 @@ fn domain_aliases_expand() {
     let Some(log) = capture("domain_aliases_expand", spec, None, || {
         macro_rules! send { ($($target:literal),+) => {$(tracing::debug!(target:$target,"alias");)+}; }
         send!(
-            "deskdive::cli",
-            "deskdive::mcp",
-            "deskdive::fluidity",
-            "deskdive::control::owner",
-            "deskdive::surface",
-            "deskdive::models::brain",
-            "deskdive::audio",
-            "deskdive::overlay",
-            "deskdive::telemetry"
+            "kdedive::cli",
+            "kdedive::mcp",
+            "kdedive::fluidity",
+            "kdedive::control::owner",
+            "kdedive::surface",
+            "kdedive::models::brain",
+            "kdedive::audio",
+            "kdedive::overlay",
+            "kdedive::telemetry"
         );
-        tracing::trace!(target:"deskdive::cli","disabled");
+        tracing::trace!(target:"kdedive::cli","disabled");
     }) else {
         return;
     };
@@ -167,10 +167,10 @@ fn rust_log_raw_targets() {
     let Some(log) = capture(
         "rust_log_raw_targets",
         "off",
-        Some("deskdive::daemon::server=debug"),
+        Some("kdedive::daemon::server=debug"),
         || {
-            tracing::debug!(target:"deskdive::daemon::server","visible");
-            tracing::debug!(target:"deskdive::daemon::ipc","different");
+            tracing::debug!(target:"kdedive::daemon::server","visible");
+            tracing::debug!(target:"kdedive::daemon::ipc","different");
         },
     ) else {
         return;
@@ -186,8 +186,8 @@ fn third_party_trace_is_suppressed() {
         Some("trace"),
         || {
             tracing::trace!(target:"reqwest::connect",body=PRIVATE,"wire");
-            tracing::error!(target:"deskdive_external",body=PRIVATE,"foreign");
-            tracing::trace!(target:"deskdive::models","owned");
+            tracing::error!(target:"kdedive_external",body=PRIVATE,"foreign");
+            tracing::trace!(target:"kdedive::models","owned");
         },
     ) else {
         return;
@@ -275,7 +275,7 @@ fn precedence_is_per_setting() {
         binary(home)
             .arg("--config")
             .arg(&cfg)
-            .env("RUST_LOG", "deskdive::cli=debug")
+            .env("RUST_LOG", "kdedive::cli=debug")
             .args(["usage", "--log", "error", "--log-file", "override.log"])
             .output()
             .unwrap(),
@@ -283,9 +283,9 @@ fn precedence_is_per_setting() {
     assert!(
         fs::read_to_string(RuntimePaths::resolve().unwrap().root.join("override.log"))
             .unwrap()
-            .contains("DEBUG deskdive::cli")
+            .contains("DEBUG kdedive::cli")
     );
-    deskdive::config::persist::save_runtime_settings(&cfg, &Default::default()).unwrap();
+    kdedive::config::persist::save_runtime_settings(&cfg, &Default::default()).unwrap();
     assert!(
         fs::read_to_string(cfg)
             .unwrap()
@@ -304,7 +304,7 @@ async fn ui_leaves_configured_log_available_for_daemon() {
             ..Default::default()
         };
         let overrides = LogOverrides {
-            run_dir: Some(deskdive::config::default_config_dir().unwrap().join("run")),
+            run_dir: Some(kdedive::config::default_config_dir().unwrap().join("run")),
             ..Default::default()
         };
         logging::install(&settings, &overrides, ProcessRole::Daemon)
@@ -343,7 +343,7 @@ async fn ui_leaves_configured_log_available_for_daemon() {
     };
     // SAFETY: poll receives a single live descriptor and a writable entry.
     assert_eq!(unsafe { libc::poll(&mut poll, 1, 5000) }, 1);
-    let log = home.join(".config/deskdive/run/daemon.log");
+    let log = home.join(".config/kdedive/run/daemon.log");
     assert!(!log.with_extension("log.lock").exists());
     checked(probe(NAME, home).output().unwrap());
     assert!(log.exists() && ui.try_wait().unwrap().is_none());
@@ -352,7 +352,7 @@ async fn ui_leaves_configured_log_available_for_daemon() {
 
 #[tokio::test]
 async fn daemon_stop_reaches_ipc_even_if_the_log_cannot_open() {
-    use deskdive::{
+    use kdedive::{
         daemon::{DaemonServer, spawn_ipc_server},
         overlay::FakeOverlay,
         telemetry::JsonlLedger,
@@ -372,7 +372,7 @@ async fn daemon_stop_reaches_ipc_even_if_the_log_cannot_open() {
         )
         .unwrap();
         let task = spawn_ipc_server(
-            RuntimePaths::resolve().unwrap().root.join("deskdive.sock"),
+            RuntimePaths::resolve().unwrap().root.join("kdedive.sock"),
             server.clone(),
         )
         .unwrap();
@@ -450,10 +450,10 @@ fn safe(value: &dyn std::fmt::Debug) {
 }
 
 fn media() -> (
-    deskdive::surface::frame::LocalFrame,
-    deskdive::audio::AudioTapFrame,
+    kdedive::surface::frame::LocalFrame,
+    kdedive::audio::AudioTapFrame,
 ) {
-    use deskdive::{
+    use kdedive::{
         audio::AudioTap,
         surface::{SurfaceBindingRef, frame::*},
     };
@@ -490,7 +490,7 @@ fn media() -> (
 
 #[test]
 fn debug_sensitive_types() {
-    use deskdive::{
+    use kdedive::{
         config::*, control::*, desktop::semantic::SemanticNode, desktop::*, subprocess::*,
     };
     let (frame, audio) = media();
@@ -586,7 +586,7 @@ fn debug_sensitive_types() {
         &held,
         &app,
         &provider,
-        &deskdive::daemon::ShellRequest::Start {
+        &kdedive::daemon::ShellRequest::Start {
             request_id: uuid::Uuid::nil(),
             prompt: PRIVATE.into(),
         },
@@ -642,7 +642,7 @@ fn credential_canaries() {
             "sig=",
         ] {
             let value = format!("{prefix}{PRIVATE}");
-            tracing::warn!(target:"deskdive::cli",value,"credential");
+            tracing::warn!(target:"kdedive::cli",value,"credential");
         }
     }) else {
         return;
@@ -654,7 +654,7 @@ fn credential_canaries() {
 #[test]
 fn header_and_url_canaries() {
     let Some(log) = capture("header_and_url_canaries", "trace", None, || {
-        tracing::warn!(target:"deskdive::models",authorization=PRIVATE,cookie=PRIVATE,
+        tracing::warn!(target:"kdedive::models",authorization=PRIVATE,cookie=PRIVATE,
             endpoint="https://user:PRIVATE_CANARY@localhost/v1?api_key=PRIVATE_CANARY#PRIVATE_CANARY",
             header="X-API-Key: PRIVATE_CANARY\r\nProxy-Authorization: Basic PRIVATE_CANARY","request");
     }) else {
@@ -671,7 +671,7 @@ fn path_canaries() {
         let guard = install("warn", LogFormat::Text, None, 0);
         let home = std::env::home_dir().unwrap();
         let path = home.join("safe");
-        tracing::warn!(target:"deskdive::cli",path=%path.display(),
+        tracing::warn!(target:"kdedive::cli",path=%path.display(),
             unix=?BrainInput::Text("/home/PRIVATE_CANARY/config".into()),
             windows=?BrainInput::Text(r"C:\Users\PRIVATE_CANARY\config".into()),"paths");
         guard.shutdown();
@@ -717,7 +717,7 @@ fn empty_legacy_config_warns_without_echoing_the_source() {
 fn media_canaries() {
     let Some(log) = capture("media_canaries", "trace", None, || {
         let (frame, audio) = media();
-        tracing::debug!(target:"deskdive::audio",?frame,?audio,video=?BrainInput::Audio(vec![31415;12]),
+        tracing::debug!(target:"kdedive::audio",?frame,?audio,video=?BrainInput::Audio(vec![31415;12]),
             speech=?SpeechEvent::Audio(vec![31415;12]),"media");
     }) else {
         return;
@@ -731,8 +731,8 @@ fn line_integrity() {
     if std::env::var_os(CHILD).is_some() {
         let format = std::env::var("FORMAT").unwrap().parse().unwrap();
         let guard = install("trace", format, None, 0);
-        tracing::info!(target:"deskdive::logging",value="abc\r\nFAKE\0\x1b[31m\x1b]0;evil\x07\u{0085}\u{2028}\u{2029}","one");
-        tracing::info!(target:"deskdive::logging",value="💡".repeat(512),"two");
+        tracing::info!(target:"kdedive::logging",value="abc\r\nFAKE\0\x1b[31m\x1b]0;evil\x07\u{0085}\u{2028}\u{2029}","one");
+        tracing::info!(target:"kdedive::logging",value="💡".repeat(512),"two");
         guard.shutdown();
         return;
     }
@@ -763,7 +763,7 @@ fn line_integrity() {
 #[test]
 fn legitimate_diagnostics_survive() {
     let Some(log) = capture("legitimate_diagnostics_survive", "info", None, || {
-        tracing::info!(target:"deskdive::control",keyboard=true,token_count=5415,authorization_required=false,
+        tracing::info!(target:"kdedive::control",keyboard=true,token_count=5415,authorization_required=false,
             os_error=5,http_status=400,rpc_code=-32602,elapsed_us=123456_u128,session_tag="a73fb77d", "admission");
     }) else {
         return;
@@ -855,7 +855,7 @@ async fn provider_error_canaries() {
         .find(|r| r["fields"]["message"] == "command_failed")
         .expect("terminal failure");
     assert_eq!(failed["fields"]["http_status"], 400);
-    assert_eq!(failed["target"], "deskdive::control");
+    assert_eq!(failed["target"], "kdedive::control");
     assert!(failed["fields"]["session_tag"].is_string());
 }
 
@@ -951,9 +951,9 @@ fn events_are_independent() {
             cfg.session_events.enabled = true;
             let control = io.start_with_config(cfg).await;
             let reader = control.session_events().await.unwrap();
-            use deskdive::session_events::SessionEventStream;
+            use kdedive::session_events::SessionEventStream;
             let before = reader.read_after(0);
-            tracing::debug!(target:"deskdive::control","only_operational");
+            tracing::debug!(target:"kdedive::control","only_operational");
             assert_eq!(before, reader.read_after(0));
             control.pause().await.unwrap();
             let events = reader.read_after(0);
@@ -1025,7 +1025,7 @@ fn rotate(name: &str, root: &Path) -> bool {
         let lock = path.with_extension("lock");
         let guard = install("info", LogFormat::Jsonl, Some(path), 4096);
         for index in 0..115 {
-            tracing::info!(target:"deskdive::daemon",index,padding="ABCDEFGHIJKLMNOPQRSTUVWXYZ","rotation");
+            tracing::info!(target:"kdedive::daemon",index,padding="ABCDEFGHIJKLMNOPQRSTUVWXYZ","rotation");
         }
         guard.shutdown();
         // Wait for the detached writer thread to finish rotating before the child exits.
@@ -1149,7 +1149,7 @@ fn diskless_creates_no_logs() {
             .unwrap(),
     );
     assert_eq!(json(&out)["logs"], serde_json::json!([]));
-    for path in [&log, &home.join(".config/deskdive/run/daemon.log")] {
+    for path in [&log, &home.join(".config/kdedive/run/daemon.log")] {
         assert!(!path.exists() && !path.with_extension("log.lock").exists());
     }
 }
@@ -1160,7 +1160,7 @@ fn full_queue_drops() {
         // Hold the worker's actual sink while filling the bounded queue.
         let _stall = io::stderr().lock();
         for i in 0..1024 {
-            tracing::trace!(target:"deskdive::logging",i,"queued");
+            tracing::trace!(target:"kdedive::logging",i,"queued");
         }
     }) else {
         return;
@@ -1178,7 +1178,7 @@ fn shutdown_is_bounded() {
     if std::env::var_os(CHILD).is_some() {
         let guard = install("info", LogFormat::Text, None, 0);
         let stall = io::stderr().lock();
-        tracing::info!(target:"deskdive::cli","stalled");
+        tracing::info!(target:"kdedive::cli","stalled");
         let started = Instant::now();
         guard.shutdown();
         let elapsed = started.elapsed();
@@ -1271,7 +1271,7 @@ fn takeover_is_independent() {
                     .iter()
                     .filter(|r| r["fields"]["message"] == "observation_rejected");
                 let rejection = rejected.next().expect("debug rejection");
-                assert_eq!(rejection["target"], "deskdive::control");
+                assert_eq!(rejection["target"], "kdedive::control");
                 assert_eq!(rejection["fields"]["stage"], "owner_reject");
                 assert_eq!(rejection["fields"]["kind"], "stale_observation");
                 assert_eq!(rejection["fields"]["from_brain"], false);
@@ -1380,7 +1380,7 @@ fn takeover_is_independent() {
 
 #[test]
 fn protected_recording_stop_keeps_paths_out_of_trace_logs() {
-    use deskdive::{
+    use kdedive::{
         config::RecordingSettings,
         recording::{FakeRecordingBackend, RecordingController, RecordingErrorCode},
     };
@@ -1405,7 +1405,7 @@ fn protected_recording_stop_keeps_paths_out_of_trace_logs() {
             recording.start().await.unwrap();
             let failure = IpcResponse::from(recording.stop().await.unwrap_err());
             let status = IpcResponse::Recording(recording.status());
-            tracing::debug!(target: "deskdive::daemon", ?failure, ?status, "recording_stopped");
+            tracing::debug!(target: "kdedive::daemon", ?failure, ?status, "recording_stopped");
         });
     }) else {
         return;

@@ -1,6 +1,6 @@
 # Host Protocol, ExternalSurface, and Companion Reference
 
-DeskDive's IPC v2 protocol connects persistent external clients (such as MCP hosts or local orchestrators), headless runners, companion UIs, and exclusive `ExternalSurface` adapters to the single-writer `Owner`.
+KDEDive's IPC v2 protocol connects persistent external clients (such as MCP hosts or local orchestrators), headless runners, companion UIs, and exclusive `ExternalSurface` adapters to the single-writer `Owner`.
 
 ## 1. Persistent client lifecycle and `ExternalRequest`
 
@@ -112,8 +112,8 @@ With `shell_v1` in `StatusCurrent`, select a configured profile or pass an empty
 
 #### Host and preset compatibility notes
 
-- `deskdive connect <host>` configures the 6 supported MCP hosts (`claude-code`, `codex`, `opencode`, `cursor`, `antigravity`, `github-copilot`).
-- `dsh` has no `deskdive connect dsh` command; use it via the `agent_shell` preset or manual stdio MCP configuration.
+- `kdedive connect <host>` configures the 6 supported MCP hosts (`claude-code`, `codex`, `opencode`, `cursor`, `antigravity`, `github-copilot`).
+- `dsh` has no `kdedive connect dsh` command; use it via the `agent_shell` preset or manual stdio MCP configuration.
 - `cline` does not accept MCP desktop delivery in `agent_shell` and requires `desktop = "off"`.
 
 ## 4. `RefusalCode` and `PolicyDecision`

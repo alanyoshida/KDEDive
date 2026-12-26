@@ -1,6 +1,6 @@
 use std::process::Command;
 
-const BIN: &str = env!("CARGO_BIN_EXE_deskdive");
+const BIN: &str = env!("CARGO_BIN_EXE_kdedive");
 
 #[test]
 fn help_describes_all_four_commands_and_their_options() {
@@ -58,11 +58,11 @@ fn help_describes_all_four_commands_and_their_options() {
             (2..=3).contains(
                 &examples
                     .lines()
-                    .filter(|s| s.trim().starts_with("deskdive "))
+                    .filter(|s| s.trim().starts_with("kdedive "))
                     .count()
             )
         );
-        assert!(help.contains("https://deskdive.dev/"));
+        assert!(help.contains("https://github.com/alanyoshida/KDEDive"));
         assert!(!help.contains("--demo"));
         for option in options {
             assert!(usage.contains(option), "Missing {option} in {args:?}");
@@ -103,7 +103,7 @@ fn explicit_json_usage_errors_are_single_redacted_objects() {
     for flag in ["--help", "--version"] {
         let output = Command::new(BIN).args(["--json", flag]).output().unwrap();
         assert!(output.status.success());
-        assert!(String::from_utf8_lossy(&output.stdout).contains("deskdive"));
+        assert!(String::from_utf8_lossy(&output.stdout).contains("kdedive"));
     }
 }
 
@@ -131,13 +131,13 @@ fn invalid_mcp_arguments_keep_stdout_empty_and_redact_diagnostics() {
 fn dev_trace_is_not_a_global_daemon_or_mcp_option() {
     use clap::{Parser, error::ErrorKind};
     for args in [
-        &["deskdive", "--dev", "mcp"][..],
-        &["deskdive", "mcp", "--dev"],
-        &["deskdive", "daemon", "run", "--dev"],
-        &["deskdive", "doctor", "--json", "--dev"],
+        &["kdedive", "--dev", "mcp"][..],
+        &["kdedive", "mcp", "--dev"],
+        &["kdedive", "daemon", "run", "--dev"],
+        &["kdedive", "doctor", "--json", "--dev"],
     ] {
         assert!(
-            matches!(deskdive::cli::Cli::try_parse_from(args),
+            matches!(kdedive::cli::Cli::try_parse_from(args),
             Err(err) if err.kind() == ErrorKind::UnknownArgument),
             "{args:?}"
         );
@@ -150,8 +150,8 @@ fn printed_mcp_config_preserves_headless_without_starting_a_session() {
         .args(["mcp", "--headless", "--print-config"])
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
-        .env("DESKDIVE_SESSION", "invalid")
-        .env("DESKDIVE_REVIEW_POLICY", "unattended")
+        .env("KDEDIVE_SESSION", "invalid")
+        .env("KDEDIVE_REVIEW_POLICY", "unattended")
         .output()
         .unwrap();
     assert!(
@@ -162,7 +162,7 @@ fn printed_mcp_config_preserves_headless_without_starting_a_session() {
     assert!(output.stderr.is_empty());
     let config: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(
-        config["mcp"]["servers"]["deskdive"]["command"],
+        config["mcp"]["servers"]["kdedive"]["command"],
         serde_json::json!([std::fs::canonicalize(BIN).unwrap(), "mcp", "--headless"])
     );
 }
@@ -182,7 +182,7 @@ fn mcp_config_preserves_arguments_and_never_opens_the_host() {
         .env("USERPROFILE", dir.path())
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
-        .env_remove("DESKDIVE_SESSION")
+        .env_remove("KDEDIVE_SESSION")
         .env("ANTHROPIC_BASE_URL", "https://private.invalid")
         .output()
         .unwrap();
@@ -191,7 +191,7 @@ fn mcp_config_preserves_arguments_and_never_opens_the_host() {
     let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(
         result,
-        serde_json::json!({"mcp":{"servers":{"deskdive":{
+        serde_json::json!({"mcp":{"servers":{"kdedive":{
             "type":"local","command":[exe.canonicalize().unwrap(), "mcp", "--config", config]
         }}}})
     );
@@ -201,7 +201,7 @@ fn mcp_config_preserves_arguments_and_never_opens_the_host() {
 #[test]
 fn printed_mcp_config_preserves_explicit_hud_overrides() {
     use clap::Parser;
-    use deskdive::{
+    use kdedive::{
         cli::Cli,
         config::{HudAnchor, HudStyle},
         i18n::Locale,
@@ -212,7 +212,7 @@ fn printed_mcp_config_preserves_explicit_hud_overrides() {
         .args(["--hud-style", "tray-only", "--skin=-my-skin"])
         .args(["--hud", "auto", "--hud-monitor", "hud-override"])
         .args(["--hud-scale", "1.25", "--print-config"])
-        .env_remove("DESKDIVE_SESSION")
+        .env_remove("KDEDIVE_SESSION")
         .output()
         .unwrap();
     assert!(
@@ -222,7 +222,7 @@ fn printed_mcp_config_preserves_explicit_hud_overrides() {
     );
     let config: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     let command: Vec<String> =
-        serde_json::from_value(config["mcp"]["servers"]["deskdive"]["command"].clone()).unwrap();
+        serde_json::from_value(config["mcp"]["servers"]["kdedive"]["command"].clone()).unwrap();
 
     // Parse the generated argv just as the host will, including a dash-prefixed skin ID.
     let cli = Cli::try_parse_from(command).unwrap();
@@ -238,27 +238,27 @@ fn printed_mcp_config_preserves_explicit_hud_overrides() {
 #[test]
 fn hud_monitor_selection_is_independent_of_capture_and_cli_overrides_config() {
     use clap::Parser;
-    use deskdive::{cli::Cli, config::AppConfig};
+    use kdedive::{cli::Cli, config::AppConfig};
 
     let mut app = AppConfig::from_toml_str(
         "[control]\nmonitor_id = 'capture'\n[ui]\nhud_monitor = 'hud-config'\n",
     )
     .unwrap();
-    let cli = Cli::try_parse_from(["deskdive", "--hud", "auto", "mcp"]).unwrap();
+    let cli = Cli::try_parse_from(["kdedive", "--hud", "auto", "mcp"]).unwrap();
     assert_eq!(
         cli.hud_options(&app).monitor_id.as_deref(),
         Some("hud-config")
     );
     let cli =
-        Cli::try_parse_from(["deskdive", "mcp", "--hud", "auto", "--hud-monitor=other"]).unwrap();
+        Cli::try_parse_from(["kdedive", "mcp", "--hud", "auto", "--hud-monitor=other"]).unwrap();
     assert_eq!(cli.hud_options(&app).monitor_id.as_deref(), Some("other"));
     assert_eq!(app.control.monitor_id.as_deref(), Some("capture"));
     app.ui.hud_monitor = None;
-    let cli = Cli::try_parse_from(["deskdive", "mcp"]).unwrap();
+    let cli = Cli::try_parse_from(["kdedive", "mcp"]).unwrap();
     assert_eq!(cli.hud_options(&app).monitor_id.as_deref(), Some("capture"));
     for args in [
-        &["deskdive", "--hud", "unknown", "mcp"][..],
-        &["deskdive", "mcp", "--hud-monitor="],
+        &["kdedive", "--hud", "unknown", "mcp"][..],
+        &["kdedive", "mcp", "--hud-monitor="],
     ] {
         assert!(Cli::try_parse_from(args).is_err(), "{args:?}");
     }
@@ -272,13 +272,13 @@ fn printed_mcp_config_keeps_the_hud_top_offset() {
         .env("HOME", dir.path())
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
-        .env_remove("DESKDIVE_SESSION")
+        .env_remove("KDEDIVE_SESSION")
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(0));
     let config: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     let command: Vec<String> =
-        serde_json::from_value(config["mcp"]["servers"]["deskdive"]["command"].clone()).unwrap();
+        serde_json::from_value(config["mcp"]["servers"]["kdedive"]["command"].clone()).unwrap();
     assert_eq!(command[1..], ["mcp", "--hud-top-offset", "72"]);
 }
 
@@ -296,13 +296,13 @@ fn printed_mcp_config_keeps_the_chosen_session_and_refuses_to_forget() {
             .env("HOME", dir.path())
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
-            .env_remove("DESKDIVE_SESSION")
+            .env_remove("KDEDIVE_SESSION")
             .output()
             .unwrap()
     };
     let command = |output: &std::process::Output| -> Vec<String> {
         let config: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-        serde_json::from_value(config["mcp"]["servers"]["deskdive"]["command"].clone()).unwrap()
+        serde_json::from_value(config["mcp"]["servers"]["kdedive"]["command"].clone()).unwrap()
     };
     // Spelled loosely, stored plainly, and before `--config`.
     for (given, stored) in [("WL", "wayland"), ("x11", "x11")] {
@@ -325,7 +325,7 @@ fn printed_mcp_config_keeps_the_chosen_session_and_refuses_to_forget() {
     assert_eq!(command(&print(&[]))[1..], ["mcp"]);
 
     // Forgetting is an action, and printing does not perform it.
-    let saved = dir.path().join(".config/deskdive/session");
+    let saved = dir.path().join(".config/kdedive/session");
     std::fs::create_dir_all(saved.parent().unwrap()).unwrap();
     std::fs::write(&saved, "wayland\n").unwrap();
     let output = print(&["--forget-session"]);
@@ -430,7 +430,7 @@ fi
 #[test]
 fn doctor_probes_endpoint_and_credentials_even_without_a_display() {
     let home = tempfile::tempdir().unwrap();
-    let dir = home.path().join(".config/deskdive");
+    let dir = home.path().join(".config/kdedive");
     std::fs::create_dir_all(&dir).unwrap();
     let env_file = dir.join("env");
     std::fs::write(&env_file, "export CUSTOM_TEST_KEY='file-sentinel'\n").unwrap();
@@ -476,8 +476,8 @@ endpoint = "http://{}/v1/private-path"
         .env("USERPROFILE", home.path())
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
-        .env_remove("DESKDIVE_SESSION")
-        .env_remove("DESKDIVE_DOCTOR_ALL_ROUTES")
+        .env_remove("KDEDIVE_SESSION")
+        .env_remove("KDEDIVE_DOCTOR_ALL_ROUTES")
         .env_remove("CUSTOM_TEST_KEY")
         .env("DEEPSEEK_API_KEY", "shell-sentinel")
         .env_remove("GEMINI_API_KEY")
@@ -525,7 +525,7 @@ endpoint = "http://{}/v1/private-path"
         .env("USERPROFILE", home.path())
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
-        .env_remove("DESKDIVE_SESSION")
+        .env_remove("KDEDIVE_SESSION")
         .env_remove("CUSTOM_TEST_KEY")
         .env("DEEPSEEK_API_KEY", "shell-sentinel")
         .env_remove("GEMINI_API_KEY")
@@ -574,8 +574,8 @@ fn doctor_checks_only_selected_local_workers_and_their_gpu() {
                     .arg(&file)
                     .env_remove("DISPLAY")
                     .env_remove("WAYLAND_DISPLAY")
-                    .env_remove("DESKDIVE_SESSION")
-                    .env_remove("DESKDIVE_DOCTOR_ALL_ROUTES");
+                    .env_remove("KDEDIVE_SESSION")
+                    .env_remove("KDEDIVE_DOCTOR_ALL_ROUTES");
                 if all {
                     cmd.arg("--all-routes");
                 }
@@ -605,7 +605,7 @@ fn doctor_checks_only_selected_local_workers_and_their_gpu() {
 
 #[test]
 fn localized_doctor_uses_the_hud_locale_and_preserves_english_json() {
-    use deskdive::i18n::{I18nCatalog, Locale, MsgKey::*};
+    use kdedive::i18n::{I18nCatalog, Locale, MsgKey::*};
     let home = tempfile::tempdir().unwrap();
     let file = home.path().join("offline.toml");
     let run = |args: &[&str]| {
@@ -618,8 +618,8 @@ fn localized_doctor_uses_the_hud_locale_and_preserves_english_json() {
             .env("PATH", home.path())
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
-            .env_remove("DESKDIVE_SESSION")
-            .env_remove("DESKDIVE_DOCTOR_ALL_ROUTES")
+            .env_remove("KDEDIVE_SESSION")
+            .env_remove("KDEDIVE_DOCTOR_ALL_ROUTES")
             .output()
             .unwrap();
         assert!(output.status.success(), "{output:?}");
@@ -653,9 +653,9 @@ fn localized_doctor_uses_the_hud_locale_and_preserves_english_json() {
         let fix = display["fix"].as_str().unwrap();
         assert!(matches!(
             fix,
-            "DISPLAY=:0 deskdive doctor --session x11"
-                | "deskdive run --headless --text-only"
-                | "xvfb-run -a deskdive doctor"
+            "DISPLAY=:0 kdedive doctor --session x11"
+                | "kdedive run --headless --text-only"
+                | "xvfb-run -a kdedive doctor"
         ));
         assert!(human.contains(&catalog.text(DoctorFixPrefix).replace("{fix}", fix)));
         let recording = check(&report, "Screen recording");
@@ -716,7 +716,7 @@ fn json_doctor_keeps_machine_output_clean_and_suggests_single_line_fixes() {
         .env("HOME", home.path())
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
-        .env_remove("DESKDIVE_SESSION")
+        .env_remove("KDEDIVE_SESSION")
         .env("DEEPSEEK_API_KEY", "private-sentinel")
         .env_remove("GEMINI_API_KEY")
         .env("RUST_LOG", "trace")
@@ -760,7 +760,7 @@ fn json_self_check_failure_emits_structured_error_json_and_unavailable_status() 
     let cfg = home.path().join("missing-monitor.toml");
     std::fs::write(
         &cfg,
-        "version = 1\n[routing]\n[control]\nmonitor_id = \"deskdive-missing-monitor\"\n",
+        "version = 1\n[routing]\n[control]\nmonitor_id = \"kdedive-missing-monitor\"\n",
     )
     .unwrap();
     let output = Command::new(BIN)
@@ -770,7 +770,7 @@ fn json_self_check_failure_emits_structured_error_json_and_unavailable_status() 
         .env("HOME", home.path())
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
-        .env_remove("DESKDIVE_SESSION")
+        .env_remove("KDEDIVE_SESSION")
         .env("NO_COLOR", "1")
         .output()
         .unwrap();
@@ -805,7 +805,7 @@ fn doctor_with(home: &std::path::Path, env: &[(&str, &str)], extra: &[&str]) -> 
         .env("HOME", home)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
-        .env_remove("DESKDIVE_SESSION")
+        .env_remove("KDEDIVE_SESSION")
         .env_remove("XDG_SESSION_TYPE")
         .env_remove("XDG_CURRENT_DESKTOP")
         .env_remove("XDG_DATA_HOME")
@@ -886,7 +886,7 @@ fn doctor_explains_a_display_that_is_set_but_dead() {
 #[test]
 fn a_mistyped_session_override_is_reported_not_ignored_and_never_hangs() {
     let home = tempfile::tempdir().unwrap();
-    let report = doctor_with(home.path(), &[("DESKDIVE_SESSION", "mir")], &[]);
+    let report = doctor_with(home.path(), &[("KDEDIVE_SESSION", "mir")], &[]);
     let session = check(&report, "Display session");
     assert_eq!(session["ok"], false);
     assert!(session["detail"].as_str().unwrap().contains("'mir'"));
@@ -896,7 +896,7 @@ fn a_mistyped_session_override_is_reported_not_ignored_and_never_hangs() {
     let output = Command::new(BIN)
         .args(["run", "--text-only"])
         .env("HOME", home.path())
-        .env("DESKDIVE_SESSION", "mir")
+        .env("KDEDIVE_SESSION", "mir")
         .stdin(std::process::Stdio::null())
         .output()
         .unwrap();
@@ -911,7 +911,7 @@ fn a_mistyped_session_override_is_reported_not_ignored_and_never_hangs() {
 #[test]
 fn the_session_flag_overrides_detection_and_forgetting_removes_the_saved_choice() {
     let home = tempfile::tempdir().unwrap();
-    let saved = home.path().join(".config/deskdive/session");
+    let saved = home.path().join(".config/kdedive/session");
     std::fs::create_dir_all(saved.parent().unwrap()).unwrap();
     std::fs::write(&saved, "wayland\n").unwrap();
 
@@ -1184,12 +1184,12 @@ fn kde_wayland_doctor_asks_for_spectacle_instead_of_grim() {
     );
     let entry = check(&report, "KWin desktop entry");
     assert_eq!(entry["ok"], false);
-    assert_eq!(entry["fix"], "deskdive register");
+    assert_eq!(entry["fix"], "kdedive register");
     // Diagnostics are read-only and never create or update the desktop entry.
     assert!(
         !home
             .path()
-            .join(".local/share/applications/deskdive.desktop")
+            .join(".local/share/applications/kdedive.desktop")
             .exists()
     );
 }
@@ -1213,11 +1213,11 @@ fn register_command_writes_merges_and_requires_overwrite() {
             .env("PATH", bin.path())
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
-            .env_remove("DESKDIVE_SESSION")
+            .env_remove("KDEDIVE_SESSION")
             .output()
             .unwrap()
     };
-    let entry = data.join("applications/deskdive.desktop");
+    let entry = data.join("applications/kdedive.desktop");
     let exe = std::fs::canonicalize(BIN).unwrap();
     let quoted = format!("\"{}\"", exe.display());
 
@@ -1225,7 +1225,7 @@ fn register_command_writes_merges_and_requires_overwrite() {
     assert!(first.status.success(), "{first:?}");
     let content = std::fs::read_to_string(&entry).unwrap();
     assert!(content.contains("Type=Application\n"), "{content}");
-    assert!(content.contains("Name=DeskDive\n"), "{content}");
+    assert!(content.contains("Name=KDEDive\n"), "{content}");
     assert!(content.contains("NoDisplay=true\n"), "{content}");
     assert!(content.contains(&format!("Exec={quoted}\n")), "{content}");
     assert!(
@@ -1242,13 +1242,13 @@ fn register_command_writes_merges_and_requires_overwrite() {
 
     // Updating preserves user keys, a matching Exec and other KDE interfaces.
     let existing = format!(
-        "[Desktop Entry]\nType=Application\nName=Custom DeskDive\nIcon=custom\nExec={quoted} --profile work\nX-KDE-DBUS-Restricted-Interfaces=org.kde.kwin.Screenshot\nX-KDE-Wayland-Interfaces=org_kde_kwin_fake_input\n"
+        "[Desktop Entry]\nType=Application\nName=Custom KDEDive\nIcon=custom\nExec={quoted} --profile work\nX-KDE-DBUS-Restricted-Interfaces=org.kde.kwin.Screenshot\nX-KDE-Wayland-Interfaces=org_kde_kwin_fake_input\n"
     );
     std::fs::write(&entry, &existing).unwrap();
     let updated = run(&["register", "--overwrite"]);
     assert!(updated.status.success(), "{updated:?}");
     let content = std::fs::read_to_string(&entry).unwrap();
-    assert!(content.contains("Name=Custom DeskDive\n"), "{content}");
+    assert!(content.contains("Name=Custom KDEDive\n"), "{content}");
     assert!(content.contains("Icon=custom\n"), "{content}");
     assert!(
         content.contains(&format!("Exec={quoted} --profile work\n")),
@@ -1266,7 +1266,7 @@ fn register_command_writes_merges_and_requires_overwrite() {
     );
 }
 
-/// Runs `deskdive <args>` on a real pseudo-terminal, so stdin and stderr are
+/// Runs `kdedive <args>` on a real pseudo-terminal, so stdin and stderr are
 /// terminals. None when `script` (util-linux) is not installed.
 
 fn on_a_terminal(args: &str, env: &[(&str, &str)]) -> Option<String> {
@@ -1279,7 +1279,7 @@ fn on_a_terminal(args: &str, env: &[(&str, &str)]) -> Option<String> {
         .stderr(Stdio::piped())
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
-        .env_remove("DESKDIVE_SESSION")
+        .env_remove("KDEDIVE_SESSION")
         .env_remove("XDG_SESSION_TYPE");
     for (key, value) in env {
         command.env(key, value);
@@ -1313,7 +1313,7 @@ fn mcp_still_starts_on_a_wayland_only_desktop_in_a_build_without_wayland() {
         .env("WAYLAND_DISPLAY", "wayland-test")
         .env("XDG_SESSION_TYPE", "wayland")
         .env_remove("DISPLAY")
-        .env_remove("DESKDIVE_SESSION")
+        .env_remove("KDEDIVE_SESSION")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -1396,7 +1396,7 @@ fn verbose_logging_cannot_enable_dev_trace_or_change_mcp_stdout() {
             .env("RUST_LOG", level)
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
-            .env_remove("DESKDIVE_SESSION");
+            .env_remove("KDEDIVE_SESSION");
         let output = mcp_output(command, LIST_TOOLS);
         let stderr = String::from_utf8(output.stderr).unwrap();
         assert!(
@@ -1411,7 +1411,7 @@ fn verbose_logging_cannot_enable_dev_trace_or_change_mcp_stdout() {
         .map(Result::unwrap)
         .collect();
     assert_eq!(frames.len(), 2);
-    assert_eq!(frames[0]["result"]["serverInfo"]["name"], "deskdive");
+    assert_eq!(frames[0]["result"]["serverInfo"]["name"], "kdedive");
     assert!(frames[1]["result"]["tools"].is_array());
     assert_eq!(normal, run("trace"));
 }
@@ -1430,7 +1430,7 @@ fn mcp_still_starts_when_the_only_display_is_dead() {
         .env("XDG_RUNTIME_DIR", runtime.path())
         .env("WAYLAND_DISPLAY", "wayland-gone")
         .env_remove("DISPLAY")
-        .env_remove("DESKDIVE_SESSION");
+        .env_remove("KDEDIVE_SESSION");
     let (status, stderr, frames) = serve_mcp(command, LIST_TOOLS);
     assert!(status.success(), "{stderr}");
     assert!(stderr.contains("wayland-gone"), "{stderr}");
@@ -1457,7 +1457,7 @@ fn a_wayland_backend_that_cannot_start_only_stops_mcp_when_it_was_asked_for() {
             .env("WAYLAND_DISPLAY", "wayland-test")
             .env("XDG_SESSION_TYPE", "wayland")
             .env_remove("DISPLAY")
-            .env_remove("DESKDIVE_SESSION")
+            .env_remove("KDEDIVE_SESSION")
             .env_remove("XDG_CURRENT_DESKTOP")
             .env_remove("XDG_DATA_HOME")
             .env_remove("DBUS_SESSION_BUS_ADDRESS")
@@ -1489,7 +1489,7 @@ fn a_wayland_backend_that_cannot_start_only_stops_mcp_when_it_was_asked_for() {
     assert!(stderr.contains(reason), "{stderr}");
 }
 
-/// A nested compositor beside the real X server used to work, because DeskDive
+/// A nested compositor beside the real X server used to work, because KDEDive
 /// simply used `DISPLAY`. With nobody to ask it must still do so.
 
 #[test]
@@ -1507,7 +1507,7 @@ fn an_ambiguous_session_without_anyone_to_ask_still_drives_x11() {
         .env("WAYLAND_DISPLAY", "wayland-test")
         .env("XDG_SESSION_TYPE", "x11")
         .env("DISPLAY", format!(":{}", display.number))
-        .env_remove("DESKDIVE_SESSION")
+        .env_remove("KDEDIVE_SESSION")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -1558,7 +1558,7 @@ fn on_a_terminal_answering(
         .stderr(Stdio::piped())
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
-        .env_remove("DESKDIVE_SESSION")
+        .env_remove("KDEDIVE_SESSION")
         .env_remove("XDG_SESSION_TYPE");
     for (key, value) in env {
         command.env(key, value);
@@ -1599,7 +1599,7 @@ fn a_mistyped_session_is_an_error_on_a_terminal_too() {
     let home = tempfile::tempdir().unwrap();
     let env = [
         ("HOME", home.path().to_str().unwrap()),
-        ("DESKDIVE_SESSION", "mir"),
+        ("KDEDIVE_SESSION", "mir"),
     ];
     let Some((code, output)) = on_a_terminal_answering("run --text-only", &env, "1\n\n") else {
         eprintln!("Skipping the terminal check because `script` is unavailable.");
@@ -1642,11 +1642,11 @@ fn picking_wayland_at_the_prompt_in_a_build_without_it_leaves_run_headless_worki
     assert!(output.contains("Which one are you using?"), "{output}");
     assert_eq!(code, Some(0), "{output}");
     assert!(output.contains("--features wayland"), "{output}");
-    let saved = home.path().join(".config/deskdive/session");
+    let saved = home.path().join(".config/kdedive/session");
     assert_eq!(std::fs::read_to_string(saved).unwrap(), "wayland\n");
-    // The hint must be something that runs: a bare `deskdive --forget-session`
+    // The hint must be something that runs: a bare `kdedive --forget-session`
     // is a usage error because a subcommand is required.
-    assert!(output.contains("deskdive run --forget-session"), "{output}");
+    assert!(output.contains("kdedive run --forget-session"), "{output}");
     let bare = Command::new(BIN).arg("--forget-session").output().unwrap();
     assert_eq!(bare.status.code(), Some(2));
     let hinted = Command::new(BIN)
@@ -1799,7 +1799,7 @@ fn isolated_display() -> Option<(Display, Command)> {
                 // The outer desktop may be Wayland, and it would win detection over
                 // this X server. These tests are about X11, so say so.
                 command
-                    .env("DESKDIVE_SESSION", "x11")
+                    .env("KDEDIVE_SESSION", "x11")
                     .env("DISPLAY", format!(":{number}"));
                 return Some((display, command));
             }
@@ -1895,7 +1895,7 @@ fn headless_mcp_can_observe_without_creating_hud_windows() {
     assert_eq!(obs["width"], 80);
     let (conn, _) = x11rb::connect(Some(&format!(":{}", display.number))).unwrap();
     let canvas = conn
-        .intern_atom(true, b"_DESKDIVE_CANVAS")
+        .intern_atom(true, b"_KDEDIVE_CANVAS")
         .unwrap()
         .reply()
         .unwrap();
@@ -1936,7 +1936,7 @@ fn mcp_binary_reserves_every_stdout_line_for_json_rpc() {
         assert_eq!(response["jsonrpc"], "2.0");
         assert_eq!(response["id"], index + 1);
     }
-    assert_eq!(frames[0]["result"]["serverInfo"]["name"], "deskdive");
+    assert_eq!(frames[0]["result"]["serverInfo"]["name"], "kdedive");
     assert!(
         frames[1]["result"]["tools"]
             .as_array()
@@ -1965,7 +1965,7 @@ fn bench_writes_real_capture_reports_and_only_runs_gui_when_requested() {
         // A provisioned Xvfb can include a real window manager. Never opt in
         // to actuating on the caller's display based on DISPLAY alone.
         let (_display, mut command, width, display_name) =
-            if let Ok(pid) = std::env::var("DESKDIVE_XVFB_PID") {
+            if let Ok(pid) = std::env::var("KDEDIVE_XVFB_PID") {
                 let pid = pid.parse::<u32>().unwrap();
                 let display = std::env::var("DISPLAY").unwrap();
                 let number = display.strip_prefix(':').unwrap().parse::<u16>().unwrap();
@@ -1979,7 +1979,7 @@ fn bench_writes_real_capture_reports_and_only_runs_gui_when_requested() {
                     "Xvfb"
                 );
                 let mut command = Command::new(BIN);
-                command.env("DESKDIVE_SESSION", "x11");
+                command.env("KDEDIVE_SESSION", "x11");
                 (None, command, 1280, display)
             } else {
                 let Some((display, command)) = isolated_display() else {
@@ -2018,7 +2018,7 @@ fn bench_writes_real_capture_reports_and_only_runs_gui_when_requested() {
                 window,
                 AtomEnum::WM_NAME,
                 AtomEnum::STRING,
-                b"DeskDive benchmark fixture",
+                b"KDEDive benchmark fixture",
             )
             .unwrap()
             .check()
@@ -2056,17 +2056,17 @@ speech = "voice"
 [providers.voice]
 kind = "openai-transcribe"
 model = "whisper-1"
-api_key_env = "DESKDIVE_MISSING_BENCH_KEY"
+api_key_env = "KDEDIVE_MISSING_BENCH_KEY"
 "#,
         )
         .unwrap();
         let _competing_owner = (!gui).then(|| {
-            deskdive::control::DesktopClaim::try_acquire(&dir.path().join(".config/deskdive/run"))
+            kdedive::control::DesktopClaim::try_acquire(&dir.path().join(".config/kdedive/run"))
                 .unwrap()
         });
         command
             .env("HOME", dir.path())
-            .env_remove("DESKDIVE_MISSING_BENCH_KEY")
+            .env_remove("KDEDIVE_MISSING_BENCH_KEY")
             .arg("--config")
             .arg(config)
             .args(["bench", "--json", "--output"])
@@ -2137,7 +2137,7 @@ async fn standalone_remember_persists_and_exits_at_eof() {
             .env("HOME", home.path())
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
-            .env_remove("DESKDIVE_SESSION")
+            .env_remove("KDEDIVE_SESSION")
             .kill_on_drop(true)
             .stdin(Stdio::piped())
             .stderr(Stdio::piped());
@@ -2164,8 +2164,8 @@ async fn standalone_remember_persists_and_exits_at_eof() {
             "{}",
             String::from_utf8_lossy(&output.stderr)
         );
-        let saved = std::fs::read_to_string(home.path().join(".config/deskdive/memory/default.md"))
-            .unwrap();
+        let saved =
+            std::fs::read_to_string(home.path().join(".config/kdedive/memory/default.md")).unwrap();
         assert_eq!(saved.trim(), "use dark mode");
     }
 }
@@ -2414,7 +2414,7 @@ async fn standalone_run_survives_a_closed_stderr() {
         .arg(file)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
-        .env_remove("DESKDIVE_SESSION")
+        .env_remove("KDEDIVE_SESSION")
         .env_remove("MISSING_MIC_KEY")
         .env("HOME", home.path())
         .stdin(Stdio::piped())
@@ -2468,7 +2468,7 @@ async fn run_text_prompt(dev: bool, blocked_transcript: bool) {
         .args(dev.then_some("--dev"))
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
-        .env_remove("DESKDIVE_SESSION")
+        .env_remove("KDEDIVE_SESSION")
         .env_remove("MISSING_MIC_KEY")
         .env("RUST_LOG", "trace")
         .env("HOME", home.path())
@@ -2542,7 +2542,7 @@ fn mcp_without_a_display_allows_discovery_and_refuses_desktop_actions() {
         .arg("mcp")
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
-        .env_remove("DESKDIVE_SESSION")
+        .env_remove("KDEDIVE_SESSION")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -2560,7 +2560,7 @@ fn mcp_without_a_display_allows_discovery_and_refuses_desktop_actions() {
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
     assert_eq!(frames.len(), 3);
-    assert_eq!(frames[0]["result"]["serverInfo"]["name"], "deskdive");
+    assert_eq!(frames[0]["result"]["serverInfo"]["name"], "kdedive");
     for frame in &frames[1..] {
         assert_eq!(frame["error"]["code"], -32000);
     }
@@ -2592,7 +2592,7 @@ fn interactive_quit_is_clean_after_a_reported_command_failure() {
     let number = format!(":{}", display.number);
     let env = [
         ("DISPLAY", number.as_str()),
-        ("DESKDIVE_SESSION", "x11"),
+        ("KDEDIVE_SESSION", "x11"),
         ("HOME", home.path().to_str().unwrap()),
     ];
     let Some((status, output)) =
@@ -2654,7 +2654,7 @@ async fn quit_exits_while_the_input_pipe_is_still_open() {
         .kill_on_drop(true)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
-        .env_remove("DESKDIVE_SESSION")
+        .env_remove("KDEDIVE_SESSION")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -2674,7 +2674,7 @@ fn hud_scale_is_finite_bounded_and_explicit_even_at_one() {
     for value in ["0.5", "1", "3.0", "0", "-1", "NaN", "inf", "3.5"] {
         let output = Command::new(BIN)
             .env_remove("DISPLAY")
-            .env_remove("DESKDIVE_SESSION")
+            .env_remove("KDEDIVE_SESSION")
             .args(["mcp", "--print-config", "--hud-scale", value])
             .output()
             .unwrap();
@@ -2685,7 +2685,7 @@ fn hud_scale_is_finite_bounded_and_explicit_even_at_one() {
         );
         if output.status.success() {
             let config: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-            let cmd = &config["mcp"]["servers"]["deskdive"]["command"];
+            let cmd = &config["mcp"]["servers"]["kdedive"]["command"];
             assert_eq!(cmd[2], "--hud-scale");
             assert_eq!(cmd[3], value.parse::<f32>().unwrap().to_string());
         }
@@ -2714,7 +2714,7 @@ fn printed_hud_options_preserve_session_and_config_without_a_display() {
     assert!(output.status.success());
     let config: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(
-        config["mcp"]["servers"]["deskdive"]["command"],
+        config["mcp"]["servers"]["kdedive"]["command"],
         serde_json::json!([
             std::fs::canonicalize(BIN).unwrap(),
             "mcp",
@@ -2734,8 +2734,8 @@ fn printed_hud_options_preserve_session_and_config_without_a_display() {
 async fn ipc_command(
     noun: &str,
     args: &[&str],
-    expected: deskdive::daemon::IpcRequest,
-    reply: deskdive::daemon::IpcResponse,
+    expected: kdedive::daemon::IpcRequest,
+    reply: kdedive::daemon::IpcResponse,
 ) -> std::process::Output {
     ipc_session(noun, args, [(expected, reply)], b"", 0o600).await
 }
@@ -2743,7 +2743,7 @@ async fn ipc_command(
 async fn ipc_session(
     noun: &str,
     args: &[&str],
-    exchanges: impl IntoIterator<Item = (deskdive::daemon::IpcRequest, deskdive::daemon::IpcResponse)>,
+    exchanges: impl IntoIterator<Item = (kdedive::daemon::IpcRequest, kdedive::daemon::IpcResponse)>,
     stdin: &[u8],
     socket_mode: u32,
 ) -> std::process::Output {
@@ -2760,8 +2760,8 @@ async fn ipc_session(
 
 #[tokio::test]
 async fn attached_run_survives_a_closed_stderr() {
-    use deskdive::daemon::{IpcRequest, IpcResponse};
-    let status: deskdive::daemon::DaemonStatus = serde_json::from_value(serde_json::json!({
+    use kdedive::daemon::{IpcRequest, IpcResponse};
+    let status: kdedive::daemon::DaemonStatus = serde_json::from_value(serde_json::json!({
         "session": {"state":"ready","session_id":"active","generation_id":1,"scene_revision":0,"next_seq":1},
         "instance": {"pid":1,"nonce":uuid::Uuid::new_v4(),"protocol_version":2}
     })).unwrap();
@@ -2788,12 +2788,12 @@ async fn attached_run_survives_a_closed_stderr() {
 async fn ipc_session_with_stderr(
     noun: &str,
     args: &[&str],
-    exchanges: impl IntoIterator<Item = (deskdive::daemon::IpcRequest, deskdive::daemon::IpcResponse)>,
+    exchanges: impl IntoIterator<Item = (kdedive::daemon::IpcRequest, kdedive::daemon::IpcResponse)>,
     stdin: &[u8],
     socket_mode: u32,
     stderr: std::process::Stdio,
 ) -> std::process::Output {
-    use deskdive::daemon::{IPC_PROTOCOL_VERSION, ipc::IpcWireRequest};
+    use kdedive::daemon::{IPC_PROTOCOL_VERSION, ipc::IpcWireRequest};
     use std::{os::unix::fs::PermissionsExt, process::Stdio};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -2802,12 +2802,12 @@ async fn ipc_session_with_stderr(
         .rand_bytes(5)
         .tempdir()
         .unwrap();
-    let run = &deskdive::runtime_scope::RuntimePaths::resolve()
+    let run = &kdedive::runtime_scope::RuntimePaths::resolve()
         .unwrap()
         .scoped;
     std::fs::create_dir_all(run).unwrap();
     std::fs::set_permissions(run, std::fs::Permissions::from_mode(0o700)).unwrap();
-    let endpoint = run.join("deskdive.sock");
+    let endpoint = run.join("kdedive.sock");
     let listener = tokio::net::UnixListener::bind(&endpoint).unwrap();
     std::fs::set_permissions(&endpoint, std::fs::Permissions::from_mode(socket_mode)).unwrap();
     let mut command = tokio::process::Command::new(BIN);
@@ -2850,10 +2850,10 @@ async fn ipc_session_with_stderr(
 #[test]
 fn events_requires_jsonl_and_accepts_a_full_width_cursor() {
     use clap::Parser;
-    use deskdive::cli::{Cli, Command};
+    use kdedive::cli::{Cli, Command};
 
     let cli = Cli::try_parse_from([
-        "deskdive",
+        "kdedive",
         "events",
         "--jsonl",
         "--after",
@@ -2867,14 +2867,14 @@ fn events_requires_jsonl_and_accepts_a_full_width_cursor() {
             after: u64::MAX
         })
     ));
-    assert!(Cli::try_parse_from(["deskdive", "events"]).is_err());
-    assert!(Cli::try_parse_from(["deskdive", "events", "--json"]).is_err());
-    assert!(Cli::try_parse_from(["deskdive", "events", "--jsonl", "--after=-1"]).is_err());
+    assert!(Cli::try_parse_from(["kdedive", "events"]).is_err());
+    assert!(Cli::try_parse_from(["kdedive", "events", "--json"]).is_err());
+    assert!(Cli::try_parse_from(["kdedive", "events", "--jsonl", "--after=-1"]).is_err());
 }
 
 #[tokio::test]
 async fn events_jsonl_reads_ipc_with_cursor_and_emits_one_fact_per_line() {
-    use deskdive::{
+    use kdedive::{
         daemon::{IpcRequest, IpcResponse},
         session_events::{EventStamp, GapFact, SessionEvent, SessionFact},
     };
@@ -2904,7 +2904,7 @@ async fn events_jsonl_reads_ipc_with_cursor_and_emits_one_fact_per_line() {
             },
             session_id: "session".into(),
             fact: SessionFact::AuthorityRevoked {
-                epoch: deskdive::control::ExecutionEpoch(7),
+                epoch: kdedive::control::ExecutionEpoch(7),
             },
         },
     ];
@@ -2965,7 +2965,7 @@ fn assert_six_mcp_tools(reply: &serde_json::Value) {
 
 #[tokio::test]
 async fn attached_mcp_hud_auto_reports_resident_visibility_without_changing_tools() {
-    use deskdive::{
+    use kdedive::{
         daemon::{IpcRequest, IpcResponse},
         i18n::{I18nCatalog, Locale, MsgKey},
     };
@@ -3005,7 +3005,7 @@ async fn attached_mcp_hud_auto_reports_resident_visibility_without_changing_tool
 
 #[tokio::test]
 async fn attached_prompt_permission_denied_preserves_the_ipc_error() {
-    use deskdive::daemon::{IpcRequest, IpcResponse};
+    use kdedive::daemon::{IpcRequest, IpcResponse};
 
     let reply = IpcResponse::Status(serde_json::from_value(serde_json::json!({
         "session":{"state":"ready","session_id":"active","generation_id":1,"scene_revision":0,"next_seq":1},
@@ -3037,7 +3037,7 @@ async fn attached_prompt_permission_denied_preserves_the_ipc_error() {
 
 #[tokio::test]
 async fn attached_run_rejects_standalone_diagnostics_after_read_only_status() {
-    use deskdive::daemon::{IpcRequest, IpcResponse};
+    use kdedive::daemon::{IpcRequest, IpcResponse};
     for flag in ["--dev", "--transcript"] {
         let status = serde_json::from_value(serde_json::json!({
         "session": {"state":"ready","session_id":"active","generation_id":1,"scene_revision":0,"next_seq":1},
@@ -3063,7 +3063,7 @@ async fn attached_run_rejects_standalone_diagnostics_after_read_only_status() {
 
 #[tokio::test]
 async fn record_commands_share_the_ipc_contract_and_localize_only_human_output() {
-    use deskdive::{
+    use kdedive::{
         daemon::{IpcRequest, IpcResponse},
         i18n::{I18nCatalog, Locale, MsgKey::*},
         recording::{RecordingState, RecordingStatus},
@@ -3156,7 +3156,7 @@ async fn record_commands_share_the_ipc_contract_and_localize_only_human_output()
 
 mod terminal_contracts {
     use clap::{CommandFactory, Parser};
-    use deskdive::{
+    use kdedive::{
         cli::*,
         config::{AppConfig, MemoryStore},
         connect::{ConnectOutcome::*, HostKind},
@@ -3201,7 +3201,7 @@ mod terminal_contracts {
             "bench --output local",
         ] {
             let cli = Cli::try_parse_from(
-                ["deskdive"]
+                ["kdedive"]
                     .into_iter()
                     .chain(args.split_whitespace())
                     .chain(["--json", "--locale", "ja"]),
@@ -3217,12 +3217,11 @@ mod terminal_contracts {
             "doctor --all-routes",
         ] {
             assert!(
-                Cli::try_parse_from(["deskdive"].into_iter().chain(args.split_whitespace()))
-                    .is_ok()
+                Cli::try_parse_from(["kdedive"].into_iter().chain(args.split_whitespace())).is_ok()
             );
         }
         let cli = Cli::try_parse_from([
-            "deskdive",
+            "kdedive",
             "--hud-anchor",
             "top-left",
             "--hud-style",
@@ -3239,7 +3238,7 @@ mod terminal_contracts {
         let hud = cli.hud_options(&AppConfig::default());
         assert_eq!(hud.scale, Some(1.5));
         assert_eq!(hud.top_offset, 21);
-        assert!(Cli::try_parse_from(["deskdive", "--hud-scale", "NaN"]).is_err());
+        assert!(Cli::try_parse_from(["kdedive", "--hud-scale", "NaN"]).is_err());
         for (i, o) in [(true, false), (false, true), (false, false)] {
             assert_eq!(decide_bare_launch(i, o), BareLaunchAction::Usage);
         }
@@ -3300,7 +3299,7 @@ mod terminal_contracts {
             let registered = fs::read_to_string(&path).unwrap();
             if host == HostKind::Codex {
                 let cfg = toml::from_str::<toml::Value>(&registered).unwrap();
-                let d = &cfg["mcp_servers"]["deskdive"];
+                let d = &cfg["mcp_servers"]["kdedive"];
                 assert_eq!(d["args"][0].as_str(), Some("mcp"));
                 assert_eq!(d["command"].as_str(), Some(program));
             } else if host == HostKind::OpenCode {
@@ -3314,13 +3313,13 @@ mod terminal_contracts {
                 {
                     expected["cwd"] = serde_json::json!(parent);
                 }
-                assert_eq!(cfg["mcp"]["servers"]["deskdive"], expected);
+                assert_eq!(cfg["mcp"]["servers"]["kdedive"], expected);
                 assert_eq!(cfg["env"]["ANTHROPIC_BASE_URL"], "private");
             } else if host == HostKind::GithubCopilot {
                 let cfg: serde_json::Value = serde_json::from_str(&registered).unwrap();
                 assert!(exe.is_absolute());
                 assert_eq!(
-                    cfg["mcpServers"]["deskdive"],
+                    cfg["mcpServers"]["kdedive"],
                     serde_json::json!({"type":"local","command":program,"args":["mcp"],"tools":["*"]})
                 );
                 assert_eq!(
@@ -3331,7 +3330,7 @@ mod terminal_contracts {
             } else {
                 let cfg: serde_json::Value = serde_json::from_str(&registered).unwrap();
                 assert_eq!(
-                    cfg[section]["deskdive"],
+                    cfg[section]["kdedive"],
                     serde_json::json!({"command":program,"args":["mcp"]})
                 );
                 assert_eq!(cfg["env"]["ANTHROPIC_BASE_URL"], "private");
@@ -3352,11 +3351,11 @@ mod terminal_contracts {
             assert_eq!(fs::read_to_string(&path).unwrap(), "[");
 
             let custom = if host == HostKind::Codex {
-                "[mcp_servers.deskdive]\ncommand = \"custom\"\nargs = [\"mcp\"]\n".to_owned()
+                "[mcp_servers.kdedive]\ncommand = \"custom\"\nargs = [\"mcp\"]\n".to_owned()
             } else if host == HostKind::OpenCode {
-                serde_json::json!({"mcp":{"servers":{"deskdive":{"type":"local","command":["custom","mcp"]}}}}).to_string()
+                serde_json::json!({"mcp":{"servers":{"kdedive":{"type":"local","command":["custom","mcp"]}}}}).to_string()
             } else {
-                serde_json::json!({section:{"deskdive":{"command":"custom","args":["mcp"]}}})
+                serde_json::json!({section:{"kdedive":{"command":"custom","args":["mcp"]}}})
                     .to_string()
             };
             fs::write(&path, &custom).unwrap();
@@ -3382,7 +3381,7 @@ mod terminal_contracts {
     fn copilot_host_names_parse_to_the_same_host_for_connect_and_disconnect() {
         for name in ["github-copilot", "copilot"] {
             for verb in ["connect", "disconnect"] {
-                let cli = Cli::try_parse_from(["deskdive", verb, name]).unwrap();
+                let cli = Cli::try_parse_from(["kdedive", verb, name]).unwrap();
                 match cli.command {
                     Some(Command::Connect { host, .. } | Command::Disconnect { host, .. }) => {
                         assert_eq!(host, HostKind::GithubCopilot, "{verb} {name}");
@@ -3424,7 +3423,7 @@ mod terminal_contracts {
             ),
             (
                 "command",
-                serde_json::json!({"type":"local","command":"/elsewhere/deskdive","args":["mcp"],"tools":["*"]}),
+                serde_json::json!({"type":"local","command":"/elsewhere/kdedive","args":["mcp"],"tools":["*"]}),
             ),
             (
                 "standard shape",
@@ -3437,7 +3436,7 @@ mod terminal_contracts {
         ];
         for (label, entry) in variants {
             let raw = format!(
-                "{{ \"mcpServers\" :  {{\"other\":{{\"command\":\"keep\"}},\"deskdive\": {entry} }} }}\n"
+                "{{ \"mcpServers\" :  {{\"other\":{{\"command\":\"keep\"}},\"kdedive\": {entry} }} }}\n"
             );
             fs::write(&path, &raw).unwrap();
             assert_eq!(
@@ -3454,7 +3453,7 @@ mod terminal_contracts {
             assert_eq!(fs::read_to_string(&path).unwrap(), raw, "{label}");
         }
         let raw = serde_json::json!({"mcpServers":{
-            "a":{"command":"keep"},"deskdive":managed,"b":{"type":"local","command":"x","args":[],"tools":["read"]}}});
+            "a":{"command":"keep"},"kdedive":managed,"b":{"type":"local","command":"x","args":[],"tools":["read"]}}});
         fs::write(&path, raw.to_string()).unwrap();
         assert_eq!(disconnect(HostKind::GithubCopilot), Removed);
         let after: serde_json::Value =
@@ -3466,11 +3465,11 @@ mod terminal_contracts {
     }
 
     #[test]
-    fn standard_hosts_keep_a_deskdive_entry_with_extra_fields() {
+    fn standard_hosts_keep_a_kdedive_entry_with_extra_fields() {
         let exe = std::env::current_exe().unwrap();
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("config.json");
-        let raw = serde_json::json!({"mcpServers":{"deskdive":{
+        let raw = serde_json::json!({"mcpServers":{"kdedive":{
             "command":exe.to_str().unwrap(),"args":["mcp"],"env":{"K":"v"}}}})
         .to_string();
         fs::write(&path, &raw).unwrap();
@@ -3511,7 +3510,7 @@ mod terminal_contracts {
                 json!({"OPENAI_BASE_URL":"https://example.test/v1","GEMINI_API_KEY":"fixture"});
             original["label"] = json!("保留\u{feff}文本");
             let mut registered = original.clone();
-            registered.pointer_mut(servers).unwrap()["deskdive"] = managed;
+            registered.pointer_mut(servers).unwrap()["kdedive"] = managed;
             let change =
                 |add: bool| dispatch_connect(host, add.then_some(exe.as_path()), Some(&path));
 
@@ -3548,7 +3547,7 @@ mod terminal_contracts {
                 }
 
                 let mut custom = original.clone();
-                custom.pointer_mut(servers).unwrap()["deskdive"] = unmanaged.clone();
+                custom.pointer_mut(servers).unwrap()["kdedive"] = unmanaged.clone();
                 let raw = format!("{prefix}{custom}");
                 fs::write(&path, &raw).unwrap();
                 assert_eq!(change(true).unwrap(), AlreadyConnected);
@@ -3601,7 +3600,7 @@ mod terminal_contracts {
     #[tokio::test]
     async fn recording_dispatch_and_exit_codes() {
         use ExitStatusCode::{Blocked, Runtime, Unavailable};
-        use deskdive::recording::{RecordingError, RecordingErrorCode::*};
+        use kdedive::recording::{RecordingError, RecordingErrorCode::*};
         let ipc = Recorder::default();
         for action in [
             RecordCommand::Start,
@@ -3622,7 +3621,7 @@ mod terminal_contracts {
             (NoFfmpeg, "no_ffmpeg", Unavailable),
             (CleanUnsupported, "clean_unsupported", Unavailable),
             (
-                deskdive::recording::RecordingErrorCode::Unavailable,
+                kdedive::recording::RecordingErrorCode::Unavailable,
                 "unavailable",
                 Unavailable,
             ),
@@ -3705,7 +3704,7 @@ mod terminal_contracts {
             "daemon logs",
         ] {
             let mut cli = Cli::try_parse_from(
-                ["deskdive", "--locale", "zh-CN"]
+                ["kdedive", "--locale", "zh-CN"]
                     .into_iter()
                     .chain(args.split_whitespace())
                     .chain(["--json"]),
@@ -3831,7 +3830,7 @@ mod terminal_contracts {
             "memory",
         ] {
             let mut cli =
-                Cli::try_parse_from(["deskdive"].into_iter().chain(args.split_whitespace()))
+                Cli::try_parse_from(["kdedive"].into_iter().chain(args.split_whitespace()))
                     .unwrap();
             let err =
                 dispatch_management(&mut cli, &AppConfig::default(), &ipc, &ipc, &ledger, &store)
@@ -3842,13 +3841,13 @@ mod terminal_contracts {
         }
 
         // IpcHost::attach must propagate PermissionDenied instead of treating it as daemon-not-running.
-        let attached = deskdive::host::IpcHost::attach(std::sync::Arc::new(DeniedIpc {
+        let attached = kdedive::host::IpcHost::attach(std::sync::Arc::new(DeniedIpc {
             os_error: denied_os_error,
         }))
         .await;
         assert!(matches!(
             attached,
-            Err(deskdive::host::HostError::Io(e)) if e.kind() == io::ErrorKind::PermissionDenied
+            Err(kdedive::host::HostError::Io(e)) if e.kind() == io::ErrorKind::PermissionDenied
         ));
     }
 }
@@ -3873,7 +3872,7 @@ fn memory_file_and_editor_permission_denied_are_local_failures() {
     command.arg("--editor").arg(editor);
     let editor_error = json_result(command, 1);
 
-    let file = home.path().join(".config/deskdive/memory/default.md");
+    let file = home.path().join(".config/kdedive/memory/default.md");
     std::fs::write(&file, "").unwrap();
     std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
     let file_error = json_result(management(home.path(), &["memory"]), 1);
@@ -3896,15 +3895,15 @@ fn json_result(mut cmd: Command, code: i32) -> serde_json::Value {
 
 #[test]
 fn review_policy_ignores_environment_and_uses_only_the_selected_config() {
-    use deskdive::{config::ControlSettings, control::ReviewPolicy};
+    use kdedive::{config::ControlSettings, control::ReviewPolicy};
 
     let home = tempfile::tempdir().unwrap();
     let project = tempfile::tempdir().unwrap();
-    let dir = home.path().join(".config/deskdive");
+    let dir = home.path().join(".config/kdedive");
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("deskdive.toml"), "version = 1\n").unwrap();
+    std::fs::write(dir.join("kdedive.toml"), "version = 1\n").unwrap();
     std::fs::write(
-        project.path().join("deskdive.toml"),
+        project.path().join("kdedive.toml"),
         "version = 1\n[control]\nreview_policy = 'reduced'\n",
     )
     .unwrap();
@@ -3912,8 +3911,8 @@ fn review_policy_ignores_environment_and_uses_only_the_selected_config() {
     let show = || {
         let mut cmd = management(home.path(), &["config", "show"]);
         cmd.current_dir(project.path())
-            .env_remove("DESKDIVE_REVIEW_POLICY")
-            .env_remove("DESKDIVE_UNATTENDED");
+            .env_remove("KDEDIVE_REVIEW_POLICY")
+            .env_remove("KDEDIVE_UNATTENDED");
         cmd
     };
     let default = json_result(show(), 0);
@@ -3921,14 +3920,14 @@ fn review_policy_ignores_environment_and_uses_only_the_selected_config() {
     assert_eq!(control.review_policy, ReviewPolicy::Standard);
     for policy in ["unattended", "reduced"] {
         let mut cmd = show();
-        cmd.env("DESKDIVE_REVIEW_POLICY", policy)
-            .env("DESKDIVE_UNATTENDED", "1");
+        cmd.env("KDEDIVE_REVIEW_POLICY", policy)
+            .env("KDEDIVE_UNATTENDED", "1");
         assert_eq!(json_result(cmd, 0), default);
     }
     let mut explicit = show();
     explicit
-        .args(["--config", "./deskdive.toml"])
-        .env("DESKDIVE_REVIEW_POLICY", "unattended");
+        .args(["--config", "./kdedive.toml"])
+        .env("KDEDIVE_REVIEW_POLICY", "unattended");
     assert_eq!(
         json_result(explicit, 0)["control"]["review_policy"],
         "reduced"
@@ -3950,7 +3949,7 @@ fn invalid_review_policy_exits_with_usage_even_if_stderr_is_broken() {
 
 #[test]
 fn unattended_startup_keeps_english_json_and_localizes_stderr() {
-    use deskdive::i18n::{I18nCatalog, Locale, MsgKey};
+    use kdedive::i18n::{I18nCatalog, Locale, MsgKey};
     let home = tempfile::tempdir().unwrap();
     let path = home.path().join("settings.toml");
     std::fs::write(&path, "version=1\n[control]\nreview_policy='unattended'\n").unwrap();
@@ -4031,7 +4030,7 @@ fn owner_requires_explicit_unattended_and_never_generates_it() {
 
 #[tokio::test]
 async fn session_status_localizes_review_scope_strict_entry_and_mode() {
-    use deskdive::{
+    use kdedive::{
         daemon::{IpcRequest, IpcResponse},
         i18n::{I18nCatalog, Locale, MsgKey},
     };
@@ -4079,7 +4078,7 @@ async fn session_status_localizes_review_scope_strict_entry_and_mode() {
 
 #[tokio::test]
 async fn attached_console_discloses_scope_strict_entry_and_local_handoff() {
-    use deskdive::{
+    use kdedive::{
         daemon::{IpcRequest, IpcResponse},
         i18n::{I18nCatalog, Locale, MsgKey},
     };
@@ -4130,7 +4129,7 @@ async fn attached_console_discloses_scope_strict_entry_and_local_handoff() {
 
 #[tokio::test]
 async fn attached_clients_cannot_select_the_owner_review_policy() {
-    use deskdive::daemon::{IpcRequest, IpcResponse};
+    use kdedive::daemon::{IpcRequest, IpcResponse};
     for (client, extra) in [("run", &[][..]), ("mcp", &[]), ("mcp", &["--json"])] {
         let status = serde_json::from_value(serde_json::json!({
             "session":{"state":"ready","session_id":"active","generation_id":1,"scene_revision":0,"next_seq":1},
@@ -4164,11 +4163,11 @@ async fn attached_clients_cannot_select_the_owner_review_policy() {
 
 #[test]
 fn standalone_mcp_reports_effective_review_and_preserves_json_rpc() {
-    use deskdive::i18n::{I18nCatalog, Locale, MsgKey};
+    use kdedive::i18n::{I18nCatalog, Locale, MsgKey};
     let home = tempfile::tempdir().unwrap();
-    let dir = home.path().join(".config/deskdive");
+    let dir = home.path().join(".config/kdedive");
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("deskdive.toml");
+    let path = dir.join("kdedive.toml");
     for (configured, explicit_path, flag, expected) in [
         ("standard", false, None, "standard"),
         ("reduced", false, None, "standard"),
@@ -4191,7 +4190,7 @@ fn standalone_mcp_reports_effective_review_and_preserves_json_rpc() {
         cmd.env("HOME", home.path())
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
-            .env_remove("DESKDIVE_SESSION")
+            .env_remove("KDEDIVE_SESSION")
             .args(["mcp", "--headless", "--locale", ui.locale.tag()]);
         if explicit_path {
             cmd.arg("--config").arg(&path);
@@ -4269,26 +4268,26 @@ fn owner_rejects_linked_config_before_opening_a_provider() {
 fn headless_mcp_starts_with_redirected_home_and_no_project_config_discovery() {
     let home = tempfile::tempdir().unwrap();
     let project = tempfile::tempdir().unwrap();
-    std::fs::write(project.path().join("deskdive.toml"), "version = 99\n").unwrap();
+    std::fs::write(project.path().join("kdedive.toml"), "version = 99\n").unwrap();
     let start = || {
         let mut command = Command::new(BIN);
         command
             .args(["mcp", "--headless"])
             .current_dir(project.path())
             .env("HOME", home.path())
-            .env("DESKDIVE_REVIEW_POLICY", "unattended")
+            .env("KDEDIVE_REVIEW_POLICY", "unattended")
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
-            .env_remove("DESKDIVE_SESSION");
+            .env_remove("KDEDIVE_SESSION");
         let (status, stderr, frames) = serve_mcp(command, LIST_TOOLS);
         assert!(status.success(), "{stderr}");
         assert_six_mcp_tools(&frames[1]);
     };
     start();
-    let dir = home.path().join(".config/deskdive");
+    let dir = home.path().join(".config/kdedive");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
-        dir.join("deskdive.toml"),
+        dir.join("kdedive.toml"),
         "version = 1\n[control]\nreview_policy = 'standard'\n",
     )
     .unwrap();
@@ -4296,7 +4295,7 @@ fn headless_mcp_starts_with_redirected_home_and_no_project_config_discovery() {
 
     let mut explicit = management(
         home.path(),
-        &["mcp", "--headless", "--config", "./deskdive.toml"],
+        &["mcp", "--headless", "--config", "./kdedive.toml"],
     );
     explicit.current_dir(project.path());
     let result = explicit.output().unwrap();
@@ -4344,15 +4343,15 @@ fn explicit_config_rejects_linked_or_non_private_credentials_before_network() {
         &config,
         format!(
             "version=1\n[routing]\nbrain='lab'\n[providers.lab]\nkind='openai'\nmodel='test'\n\
-             endpoint='http://{}/v1'\napi_key_env='DESKDIVE_CLI_TEST_KEY'\ntimeout_secs=1\n",
+             endpoint='http://{}/v1'\napi_key_env='KDEDIVE_CLI_TEST_KEY'\ntimeout_secs=1\n",
             listener.local_addr().unwrap()
         ),
     )
     .unwrap();
-    let env = home.path().join(".config/deskdive/env");
+    let env = home.path().join(".config/kdedive/env");
     std::fs::create_dir_all(env.parent().unwrap()).unwrap();
     let target = home.path().join("credentials");
-    std::fs::write(&target, "DESKDIVE_CLI_TEST_KEY='private-sentinel'\n").unwrap();
+    std::fs::write(&target, "KDEDIVE_CLI_TEST_KEY='private-sentinel'\n").unwrap();
     std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600)).unwrap();
     symlink(&target, &env).unwrap();
     let run = || {
@@ -4363,10 +4362,10 @@ fn explicit_config_rejects_linked_or_non_private_credentials_before_network() {
         command
             .arg("--config")
             .arg(&config)
-            .env_remove("DESKDIVE_CLI_TEST_KEY")
+            .env_remove("KDEDIVE_CLI_TEST_KEY")
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
-            .env_remove("DESKDIVE_SESSION");
+            .env_remove("KDEDIVE_SESSION");
         let result = json_result(command, 4);
         assert_eq!(result["error"], "unavailable");
         assert!(
@@ -4483,7 +4482,7 @@ fn credentials_are_read_from_stdin_and_never_echoed_in_management_output() {
         run(&["credential", "list"])["credentials"],
         serde_json::json!([])
     );
-    assert!(!dir.path().join(".config/deskdive/deskdive.toml").exists());
+    assert!(!dir.path().join(".config/kdedive/kdedive.toml").exists());
 }
 
 #[test]
@@ -4588,12 +4587,12 @@ fn detached_logging_uses_only_the_child_writer_and_sigterm_drains_it() {
     };
     let home = tempfile::tempdir().unwrap();
     let display = format!(":{}", _display.number);
-    let paths = deskdive::runtime_scope::RuntimePaths::for_root(
-        deskdive::runtime_scope::RuntimePaths::resolve()
+    let paths = kdedive::runtime_scope::RuntimePaths::for_root(
+        kdedive::runtime_scope::RuntimePaths::resolve()
             .unwrap()
             .root
             .clone(),
-        deskdive::runtime_scope::RuntimeScope::from_display(&display),
+        kdedive::runtime_scope::RuntimeScope::from_display(&display),
     );
     let run = &paths.scoped;
     cmd.env_remove("WAYLAND_DISPLAY")
@@ -4657,8 +4656,8 @@ fn detached_logging_uses_only_the_child_writer_and_sigterm_drains_it() {
     // Unbinding the socket precedes dropping the resident's desktop claim.
     while paths.endpoint.exists()
         || matches!(
-            deskdive::control::DesktopClaim::try_acquire_paths(&paths),
-            Err(deskdive::control::ClaimError::Busy(_))
+            kdedive::control::DesktopClaim::try_acquire_paths(&paths),
+            Err(kdedive::control::ClaimError::Busy(_))
         )
     {
         assert!(Instant::now() < until);
@@ -4708,7 +4707,7 @@ fn detached_logging_uses_only_the_child_writer_and_sigterm_drains_it() {
     let result = child.wait_with_output().unwrap();
     assert_eq!(result.status.code(), Some(143), "{result:?}");
     assert!(result.stdout.is_empty());
-    assert!(!run.join("deskdive.sock").exists());
+    assert!(!run.join("kdedive.sock").exists());
     let lock = fs::File::open(foreground.with_extension("jsonl.lock")).unwrap();
     lock.try_lock().unwrap();
 }
@@ -4719,7 +4718,7 @@ async fn tui_interrupt_restores_both_the_wizard_and_live_console() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     for configured in [false, true] {
         let home = tempfile::tempdir().unwrap();
-        let cfg = home.path().join(".config/deskdive/deskdive.toml");
+        let cfg = home.path().join(".config/kdedive/kdedive.toml");
         if configured {
             std::fs::create_dir_all(cfg.parent().unwrap()).unwrap();
             std::fs::write(cfg, "version=1\n").unwrap();
@@ -4763,7 +4762,7 @@ async fn tui_interrupt_restores_both_the_wizard_and_live_console() {
             assert!(output.windows(8).any(|w| w == b"\x1b[?1049l"));
             assert!(
                 std::fs::read_to_string(
-                    deskdive::runtime_scope::RuntimePaths::resolve()
+                    kdedive::runtime_scope::RuntimePaths::resolve()
                         .unwrap()
                         .scoped
                         .join("tui.log")
@@ -4794,7 +4793,7 @@ fn copilot(
 fn copilot_entry_of(path: &std::path::Path) -> serde_json::Value {
     let config: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    config["mcpServers"]["deskdive"].clone()
+    config["mcpServers"]["kdedive"].clone()
 }
 
 fn is_empty_dir(path: &std::path::Path) -> bool {
@@ -4927,14 +4926,14 @@ fn relative_copilot_home_is_rejected_and_nothing_is_written() {
 
 #[test]
 fn standalone_mcp_exits_cleanly_and_releases_runtime_lock_on_session_stop() {
-    use deskdive::control::{ClaimError, DesktopClaim};
+    use kdedive::control::{ClaimError, DesktopClaim};
     use std::{
         io::{BufRead, BufReader, Write},
         process::Stdio,
         time::{Duration, Instant},
     };
     let dir = tempfile::tempdir().unwrap();
-    let run_dir = deskdive::runtime_scope::RuntimePaths::resolve()
+    let run_dir = kdedive::runtime_scope::RuntimePaths::resolve()
         .unwrap()
         .root
         .clone();
@@ -4944,7 +4943,7 @@ fn standalone_mcp_exits_cleanly_and_releases_runtime_lock_on_session_stop() {
         .env_remove("XDG_RUNTIME_DIR")
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
-        .env_remove("DESKDIVE_SESSION")
+        .env_remove("KDEDIVE_SESSION")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -4985,20 +4984,20 @@ fn standalone_mcp_exits_cleanly_and_releases_runtime_lock_on_session_stop() {
         }
         assert!(
             Instant::now() < deadline,
-            "standalone `deskdive mcp` hung after session_stop without stdin EOF"
+            "standalone `kdedive mcp` hung after session_stop without stdin EOF"
         );
         std::thread::sleep(Duration::from_millis(20));
     };
     assert_eq!(status.code(), Some(0));
     DesktopClaim::try_acquire(&run_dir)
-        .expect("runtime.lock must be released after standalone `deskdive mcp` exits");
+        .expect("runtime.lock must be released after standalone `kdedive mcp` exits");
     drop(stdin);
 }
 
 #[test]
 fn retired_uplink_command_is_absent_from_the_cli() {
     use clap::CommandFactory;
-    let mut cli = deskdive::cli::Cli::command();
+    let mut cli = kdedive::cli::Cli::command();
     assert!(cli.find_subcommand("uplink").is_none());
     assert!(!cli.render_long_help().to_string().contains("uplink"));
 }

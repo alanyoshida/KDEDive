@@ -1,14 +1,14 @@
 #[path = "control_support.rs"]
 pub mod support;
 
-use deskdive::{
+use futures::{FutureExt, StreamExt, future::BoxFuture, stream::BoxStream};
+use kdedive::{
     control::*,
     desktop::*,
     models::{BrainEvent, BrainInput, ModelBundle, NoopDecider, Target, brain::MotorMode},
     overlay::HudPresentation,
     session_events::{SessionEvent, SessionEventStream, SessionFact},
 };
-use futures::{FutureExt, StreamExt, future::BoxFuture, stream::BoxStream};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use support::{Harness, config, envelope};
@@ -70,7 +70,7 @@ async fn bounded_opt_in_only() {
 async fn dry_run_previews_without_actuation() {
     let (io, h) = start(ExecutionMode::DryRun, true).await;
     let click = |x| ActionBlockStep::Click {
-        target: deskdive::models::Target::Point(NormPoint { x, y: 0.5 }),
+        target: kdedive::models::Target::Point(NormPoint { x, y: 0.5 }),
         button: MouseButton::Left,
         count: 1,
     };
@@ -93,7 +93,7 @@ async fn dry_run_previews_without_actuation() {
     );
     assert!(matches!(
         previews[1].geometry,
-        deskdive::overlay::PreviewGeometry::Drag {
+        kdedive::overlay::PreviewGeometry::Drag {
             from: (-20, _),
             to: (619, _)
         }
@@ -479,7 +479,7 @@ async fn reviewed_prefix_wins_over_stale_target_and_short_writes_remain_uncertai
 
 #[tokio::test]
 async fn correlated_partial_text_returns_the_same_non_retryable_receipt_on_lookup() {
-    use deskdive::host::{
+    use kdedive::host::{
         ActRequest, Assessment, ExternalAction, ExternalHost, ExternalReply,
         ExternalRequest as Request, RequestId, RequestState, SubmissionOutcome,
     };
@@ -607,8 +607,8 @@ impl DesktopBackend for Editor {
     }
     fn preflight<'a>(
         &'a self,
-        target: &'a deskdive::desktop::TargetBinding,
-    ) -> BoxFuture<'a, deskdive::desktop::CheckResult> {
+        target: &'a kdedive::desktop::TargetBinding,
+    ) -> BoxFuture<'a, kdedive::desktop::CheckResult> {
         self.0.preflight(target)
     }
     fn observe(&self, request: CaptureRequest) -> BoxFuture<'_, Result<Observation, DesktopError>> {
@@ -953,7 +953,7 @@ async fn confirmed_keys_count_once_per_physical_approval() {
 
 #[tokio::test]
 async fn unconfirmed_step_aborts_block_after_counting_landed_click() {
-    use deskdive::models::{Check, Ctx, ModelError, Verdict, Verify};
+    use kdedive::models::{Check, Ctx, ModelError, Verdict, Verify};
 
     struct Verification(Verdict);
     impl Verify for Verification {
@@ -997,7 +997,7 @@ async fn unconfirmed_step_aborts_block_after_counting_landed_click() {
         .await
         .unwrap();
         let click = ActionBlockStep::Click {
-            target: deskdive::models::Target::Query("Save".into()),
+            target: kdedive::models::Target::Query("Save".into()),
             button: MouseButton::Left,
             count: 1,
         };
@@ -1077,14 +1077,14 @@ async fn brain_can_cancel_block_using_starting_observation_after_step_one() {
 
 mod still {
     use super::*;
-    use deskdive::{
+    use futures::channel::mpsc::UnboundedSender;
+    use kdedive::{
         i18n::MsgKey,
         overlay::{
             FakeOverlay, HudContext, NoopOverlay, Overlay, OverlayError, OverlayEvent, PillState,
             PresentationSlot, ReviewAction, Scene,
         },
     };
-    use futures::channel::mpsc::UnboundedSender;
     use std::{path::Path, time::Duration};
     use tokio::{
         sync::{mpsc, oneshot},
@@ -1472,7 +1472,7 @@ fn completed_wait_is_not_actuating_progress_in_a_refused_batch() {
     }
     assert!(matches!(
         ResultMsg::check_refused_batch(&mut streak, [(&update, &aborted)]),
-        Err(deskdive::models::ModelError::NoProgress(_))
+        Err(kdedive::models::ModelError::NoProgress(_))
     ));
 }
 
@@ -1482,7 +1482,7 @@ async fn headless_confirmation_failure_reports_the_executed_prefix() {
     let mut cfg = config();
     cfg.action_block_enabled = true;
     let c = io
-        .start_with_overlay(cfg, Arc::new(deskdive::overlay::NoopOverlay::new()))
+        .start_with_overlay(cfg, Arc::new(kdedive::overlay::NoopOverlay::new()))
         .await;
     let result = submit(
         &c,

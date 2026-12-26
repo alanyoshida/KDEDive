@@ -1,6 +1,6 @@
 use std::io::{self, BufRead, IsTerminal, Write};
 
-use deskdive::{
+use kdedive::{
     control::{
         CommandOrigin, CommandOutcome, ControlError, ControlHandle, FailureDetail, SessionEvent,
         SessionState,
@@ -82,7 +82,7 @@ pub mod transcript {
             let (tx, mut rx) = mpsc::channel(16);
             // A full pipe must never block the runtime or its shutdown.
             let worker = thread::Builder::new()
-                .name("deskdive-transcript".into())
+                .name("kdedive-transcript".into())
                 .spawn(move || {
                     while let Some(message) = rx.blocking_recv() {
                         match message {
@@ -152,7 +152,7 @@ pub mod transcript {
 fn console() -> io::Result<mpsc::Receiver<io::Result<String>>> {
     let (tx, rx) = mpsc::channel(8);
     std::thread::Builder::new()
-        .name("deskdive-stdin".into())
+        .name("kdedive-stdin".into())
         .spawn(move || {
             for line in io::stdin().lock().lines() {
                 let failed = line.is_err();
@@ -166,7 +166,7 @@ fn console() -> io::Result<mpsc::Receiver<io::Result<String>>> {
 
 fn show(
     state: SessionState,
-    cause: Option<deskdive::control::PauseCause>,
+    cause: Option<kdedive::control::PauseCause>,
     error_pause: bool,
     locale: Locale,
     stderr: &Stderr,
@@ -298,7 +298,7 @@ pub async fn run(
                         if status.state == state {
                             show(state, status.pause_cause, status.error_pause, locale, stderr);
                             let review = status.supervision.and_then(|s| s.review);
-                            for key in deskdive::control::ReviewStatus::messages(review, control.handoff_stop_failed()) {
+                            for key in kdedive::control::ReviewStatus::messages(review, control.handoff_stop_failed()) {
                                 stderr.line(I18nCatalog::new(locale).text(key));
                             }
                         }
@@ -387,7 +387,7 @@ pub async fn run(
                         failed = true;
                         stderr.line("Use /reconnect if the monitor disconnected, /resume after a pause, or finish the current review.");
                     }
-                    Err(ControlError::Model(deskdive::models::ModelError::Unavailable(reason))) if interactive => {
+                    Err(ControlError::Model(kdedive::models::ModelError::Unavailable(reason))) if interactive => {
                         failed = true;
                         stderr.line(reason);
                     }
@@ -417,11 +417,11 @@ async fn show_attached(host: &IpcHost) -> Result<bool, Error> {
     if let Some(name) = status.shell.and_then(|s| s.selected) {
         stderr.line(format_args!(
             "{name} · {}",
-            ui.text(deskdive::i18n::MsgKey::ShellScopeDisclosure)
+            ui.text(kdedive::i18n::MsgKey::ShellScopeDisclosure)
         ));
     }
     for key in
-        deskdive::control::ReviewStatus::notices(review, status.recording.error_code.is_some())
+        kdedive::control::ReviewStatus::notices(review, status.recording.error_code.is_some())
     {
         stderr.line(ui.text(key));
     }

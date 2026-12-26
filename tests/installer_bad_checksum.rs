@@ -8,11 +8,11 @@ use tokio::{
 };
 
 async fn install(home: &Path, asset: &str) {
-    fs::write(home.join("deskdive"), "#!/bin/sh\necho unverified\n").unwrap();
+    fs::write(home.join("kdedive"), "#!/bin/sh\necho unverified\n").unwrap();
     let tar = Command::new("tar")
         .current_dir(home)
         .env_clear()
-        .args(["-czf", "-", "deskdive"])
+        .args(["-czf", "-", "kdedive"])
         .output()
         .unwrap();
     assert!(tar.status.success(), "{tar:?}");
@@ -26,9 +26,9 @@ async fn install(home: &Path, asset: &str) {
         .env_clear()
         .env("HOME", home)
         .env("PATH", "/usr/bin:/bin")
-        .env("DESKDIVE_INSTALL_DIR", home.join("bin"))
-        .env("DESKDIVE_BASE_URL", base)
-        .env("DESKDIVE_NO_BUILD", "1")
+        .env("KDEDIVE_INSTALL_DIR", home.join("bin"))
+        .env("KDEDIVE_BASE_URL", base)
+        .env("KDEDIVE_NO_BUILD", "1")
         .kill_on_drop(true)
         .output();
     tokio::pin!(installer);
@@ -70,9 +70,9 @@ async fn checksum_mismatch_never_installs_or_replaces_the_executable() {
     } else {
         "apple-darwin"
     };
-    let asset = format!("deskdive-{ARCH}-{platform}.tar.gz");
+    let asset = format!("kdedive-{ARCH}-{platform}.tar.gz");
     let bin = home.path().join("bin");
-    let installed = bin.join("deskdive");
+    let installed = bin.join("kdedive");
     fs::create_dir(&bin).unwrap();
 
     timeout(Duration::from_secs(30), install(home.path(), &asset))

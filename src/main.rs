@@ -4,8 +4,8 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use clap::{CommandFactory, Parser};
-use deskdive::cli::{StartupCode, StartupFailure, StartupStage};
-use deskdive::{
+use kdedive::cli::{StartupCode, StartupFailure, StartupStage};
+use kdedive::{
     audio, bench,
     cli::{
         Cli, Command, DaemonCommand, DaemonProcess, ExitStatusCode, ManagementError, bare_command,
@@ -49,7 +49,7 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 fn default_toml_path() -> Result<PathBuf, Error> {
     Ok(default_config_dir()
         .ok_or("Home directory unavailable")?
-        .join("deskdive.toml"))
+        .join("kdedive.toml"))
 }
 
 #[cfg(test)]
@@ -67,7 +67,7 @@ fn needs_appkit(cli: &Cli) -> bool {
             test_microphone,
             ..
         }) => !auth && !list_microphones && test_microphone.is_none(),
-        Some(Command::SelfCheck) | Some(Command::Daemon(deskdive::cli::DaemonCommand::Run)) => true,
+        Some(Command::SelfCheck) | Some(Command::Daemon(kdedive::cli::DaemonCommand::Run)) => true,
         Some(Command::Bench { gui, .. }) => *gui,
         _ => false,
     }
@@ -85,7 +85,7 @@ fn cli_app_config(cli: &Cli) -> Result<AppConfig, Error> {
         // Keep a missing explicit file distinct from invalid or untrusted settings.
         std::fs::symlink_metadata(path)?;
     }
-    let mut config = deskdive::cli::owner_settings(cli.config.as_deref())?;
+    let mut config = kdedive::cli::owner_settings(cli.config.as_deref())?;
     if cli.config.is_none() && !default_toml_path()?.exists() {
         let routes = if matches!(
             cli.command,
@@ -95,10 +95,10 @@ fn cli_app_config(cli: &Cli) -> Result<AppConfig, Error> {
         } else {
             RoutingConfig::default()
         };
-        config = deskdive::config::legacy::normalize_v03(&routes)?;
+        config = kdedive::config::legacy::normalize_v03(&routes)?;
     }
     if text_only || matches!(cli.command, Some(Command::Bench { .. })) {
-        config.routing.speech = deskdive::config::RoleRoute::Named("disabled".into());
+        config.routing.speech = kdedive::config::RoleRoute::Named("disabled".into());
     }
     Ok(config)
 }
@@ -108,7 +108,7 @@ fn management_app_config(cli: &Cli) -> Result<(PathBuf, AppConfig), Error> {
         Some(file) => std::path::absolute(file)?,
         None => default_toml_path()?,
     };
-    Ok((path, deskdive::cli::owner_settings(cli.config.as_deref())?))
+    Ok((path, kdedive::cli::owner_settings(cli.config.as_deref())?))
 }
 
 fn run_dir() -> io::Result<PathBuf> {
@@ -174,7 +174,7 @@ fn configure_host_roles(
         match store.resolve(&provider) {
             Ok(_) => continue,
             Err(ModelError::MissingEnv { .. }) => {
-                tracing::warn!(target: "deskdive::cli",
+                tracing::warn!(target: "kdedive::cli",
                     role,
                     fallback,
                     "Missing credential, using built-in route for this session"
@@ -206,12 +206,12 @@ fn bind_runtime(
 ) -> Result<(ModelBundle, ControlRuntime, DecisionPlan), ModelError> {
     let plan = RoutePlan::resolve(app, &Catalog::builtin())?;
     let meter = SessionMeter::new(app.control.max_session_micro_usd);
-    meter.set_usage_sink(deskdive::telemetry::usage::auxiliary_usage_sink(
+    meter.set_usage_sink(kdedive::telemetry::usage::auxiliary_usage_sink(
         ledger.clone(),
     ));
     let mut models = plan.bind(app, store, Some(meter.clone()))?;
     models.speech =
-        deskdive::models::speech::with_eot(models.speech, app.control.speech_eot.as_ref())?;
+        kdedive::models::speech::with_eot(models.speech, app.control.speech_eot.as_ref())?;
     let (provider, model, tariff) = match &plan.brain {
         BrainPlan::Remote(route) => (
             route.engine.as_str(),
@@ -221,7 +221,7 @@ fn bind_runtime(
         BrainPlan::Disabled => ("disabled", "unknown", None),
     };
     let runtime = ControlRuntime {
-        voice_output: deskdive::models::voice_output::build_with_store(
+        voice_output: kdedive::models::voice_output::build_with_store(
             &app.voice_output,
             store,
             meter.clone(),
@@ -286,7 +286,7 @@ async fn launch(
     auto_hud: bool,
     stderr: &Stderr,
 ) -> Result<DesktopRuntime, Error> {
-    let external = app.surface.source == deskdive::config::SurfaceSource::External;
+    let external = app.surface.source == kdedive::config::SurfaceSource::External;
     let resident = matches!(command, Command::Daemon(DaemonCommand::Run));
     let local = !attached && !matches!(command, Command::Bench { gui: false, .. });
     let claim = if local { desktop_claim(&app)? } else { None };
@@ -299,7 +299,7 @@ async fn launch(
     };
 
     if let Some(gap_ms) = app.control.x11_repeat_key_gap_ms {
-        deskdive::desktop::X11Desktop::set_repeat_key_gap_ms(gap_ms);
+        kdedive::desktop::X11Desktop::set_repeat_key_gap_ms(gap_ms);
     }
     let desktop: Arc<dyn DesktopBackend> = if external {
         let mut settings = app.surface.external.clone().ok_or("adapter_unavailable")?;
@@ -312,7 +312,7 @@ async fn launch(
             .create(true)
             .truncate(false)
             .open(dir.join("surface.lock"))?;
-        deskdive::surface::external::AdapterDesktop::launch(
+        kdedive::surface::external::AdapterDesktop::launch(
             &settings,
             app.control.max_hold_ms,
             target,
@@ -329,7 +329,7 @@ async fn launch(
     };
     desktop.configure_exclusions(&app.privacy.excluded_apps)?;
     if !local {
-        let models = deskdive::models::routing::build_models_for_app(&app, &store)?;
+        let models = kdedive::models::routing::build_models_for_app(&app, &store)?;
         return Ok(DesktopRuntime {
             desktop,
             models,
@@ -352,7 +352,7 @@ async fn launch(
     if matches!(command, Command::Run { dev: true, .. }) {
         let stderr = stderr.clone();
         models.brain =
-            deskdive::models::brain::with_standalone_trace_sink(models.brain, move |line| {
+            kdedive::models::brain::with_standalone_trace_sink(models.brain, move |line| {
                 stderr.line(line)
             });
     }
@@ -392,7 +392,7 @@ async fn launch(
             {
                 Ok(audio) => Some(audio),
                 Err(_) if resident && app.control.microphone.is_none() => {
-                    tracing::warn!(target: "deskdive::cli", "daemon_audio_unavailable");
+                    tracing::warn!(target: "kdedive::cli", "daemon_audio_unavailable");
                     None
                 }
                 Err(e) => return Err(e.into()),
@@ -444,7 +444,7 @@ async fn launch(
         &app,
         ledger,
         Some(&hud),
-        (!headless).then(deskdive::tray::platform_tray),
+        (!headless).then(kdedive::tray::platform_tray),
         claim,
         resident.then(|| desktop.clone()),
     )?;
@@ -505,7 +505,7 @@ fn log_override_args(cli: &Cli) -> Vec<std::ffi::OsString> {
     args
 }
 
-const BOOTSTRAP: &str = "DESKDIVE_DAEMON_BOOTSTRAP";
+const BOOTSTRAP: &str = "KDEDIVE_DAEMON_BOOTSTRAP";
 
 /// Only this private, non-inheritable duplicate can reach the parent. Ordinary
 /// diagnostics (including those from libraries) never go to the bootstrap pipe.
@@ -605,7 +605,7 @@ struct LocalDaemonProcess {
     hud_args: Vec<String>,
     log_args: Vec<std::ffi::OsString>,
 
-    session: Option<deskdive::session::Session>,
+    session: Option<kdedive::session::Session>,
     hud: overlay::HudOptions,
     app: AppConfig,
     config_path: PathBuf,
@@ -654,7 +654,7 @@ impl LocalDaemonProcess {
             }
         };
         drop(bootstrap.0.take());
-        tracing::info!(target: "deskdive::daemon", "daemon_ready");
+        tracing::info!(target: "kdedive::daemon", "daemon_ready");
         let shutdown = async {
             {
                 let mut sigterm =
@@ -741,7 +741,7 @@ impl DaemonProcess for LocalDaemonProcess {
                 if let Ok(IpcResponse::Status(status)) = rt.block_on(client.status())
                     && status.instance.as_ref().is_some_and(|meta| {
                         meta.pid == pid
-                            && meta.protocol_version == deskdive::host::IPC_PROTOCOL_VERSION
+                            && meta.protocol_version == kdedive::host::IPC_PROTOCOL_VERSION
                     })
                 {
                     if let Some(review) = status.session.supervision.and_then(|s| s.review) {
@@ -790,7 +790,7 @@ fn fs_ensure_private_dir(dir: &std::path::Path) -> io::Result<()> {
     }
 }
 
-/// Whether a question may be put to the user. `deskdive mcp` never asks, even
+/// Whether a question may be put to the user. `kdedive mcp` never asks, even
 /// on a terminal: stdin carries the protocol, so a prompt would corrupt it.
 
 fn may_ask(command: &Command, stdin_is_terminal: bool, stderr_is_terminal: bool) -> bool {
@@ -808,25 +808,25 @@ enum Plan {
     /// Ask the user which display server this is.
     Ask(String),
     /// Nobody can be asked, so use what the session itself declares.
-    Assume(deskdive::session::Session, String),
+    Assume(kdedive::session::Session, String),
     Fail(String),
 }
 
 const HOW_TO_CHOOSE: &str =
-    "Choose with --session wayland or --session x11, or set DESKDIVE_SESSION.";
+    "Choose with --session wayland or --session x11, or set KDEDIVE_SESSION.";
 
 /// `optional_display`: the command is useful without a desktop (`mcp`,
 /// `run --headless`). `explicit`: the user named the session with `--session`
-/// or `DESKDIVE_SESSION`, so a problem with it is theirs to hear about rather
+/// or `KDEDIVE_SESSION`, so a problem with it is theirs to hear about rather
 /// than something to work around. `may_ask`: a question can safely be put.
 
 fn plan(
-    outcome: &deskdive::session::Outcome,
+    outcome: &kdedive::session::Outcome,
     optional_display: bool,
     explicit: bool,
     may_ask: bool,
 ) -> Plan {
-    use deskdive::session::Outcome;
+    use kdedive::session::Outcome;
     match outcome {
         Outcome::Ready { .. } => Plan::Connect,
         Outcome::Headless if optional_display => {
@@ -834,7 +834,7 @@ fn plan(
         }
         Outcome::Headless => Plan::Fail(
             "No display found. Run inside a graphical session, or use \
-             `deskdive run --headless --text-only` for conversation only."
+             `kdedive run --headless --text-only` for conversation only."
                 .into(),
         ),
         // Variables point at a display server that is not there. As without any
@@ -850,13 +850,13 @@ fn plan(
         }
         Outcome::Unsupported { reason, .. } => Plan::Fail(reason.clone()),
         // The user's own input was wrong, for example a mistyped
-        // DESKDIVE_SESSION. Asking would paper over it.
+        // KDEDIVE_SESSION. Asking would paper over it.
         Outcome::NeedsChoice {
             reason,
             fallback: None,
         } => Plan::Fail(format!("{reason}. {HOW_TO_CHOOSE}")),
         Outcome::NeedsChoice { reason, .. } if may_ask => Plan::Ask(reason.clone()),
-        // Where the signals merely disagree, do what DeskDive did before it
+        // Where the signals merely disagree, do what KDEDive did before it
         // could tell, rather than refuse to start.
         Outcome::NeedsChoice {
             reason,
@@ -868,8 +868,8 @@ fn plan(
 /// Whether native Wayland is what the decision needs, so that failing to start
 /// it is the new code's doing and not the user's X11 setup.
 
-fn needs_wayland(outcome: &deskdive::session::Outcome) -> bool {
-    use deskdive::session::{Outcome, Session};
+fn needs_wayland(outcome: &kdedive::session::Outcome) -> bool {
+    use kdedive::session::{Outcome, Session};
     match outcome {
         Outcome::Ready { control, .. } => control.backend == Session::Wayland,
         Outcome::Unsupported { session, .. } => *session == Session::Wayland,
@@ -886,10 +886,10 @@ fn needs_wayland(outcome: &deskdive::session::Outcome) -> bool {
 
 fn linux_desktop(
     command: &Command,
-    settings: &deskdive::config::ControlSettings,
+    settings: &kdedive::config::ControlSettings,
     stderr: &Stderr,
 ) -> Result<Arc<dyn DesktopBackend>, Error> {
-    use deskdive::session::{self, Outcome};
+    use kdedive::session::{self, Outcome};
     use std::io::IsTerminal;
 
     // These can run without a display, for conversation and tool discovery.
@@ -926,7 +926,7 @@ fn linux_desktop(
                 let path = session::remember(answer.session)?;
                 stderr.line(format_args!(
                     "Saved to {}. To be asked again, run with --forget-session, \
-                     for example `deskdive run --forget-session`.",
+                     for example `kdedive run --forget-session`.",
                     path.display()
                 ));
             }
@@ -953,7 +953,7 @@ fn linux_desktop(
         Plan::Ask(_) | Plan::Assume(..) => unreachable!("a settled session needs no question"),
     }
     if let Outcome::Ready { session, .. } = &outcome {
-        tracing::info!(target: "deskdive::cli", backend = %session, "display_selected");
+        tracing::info!(target: "kdedive::cli", backend = %session, "display_selected");
     }
     match desktop::platform_desktop_with_settings(settings) {
         // The same courtesy once the backend was actually tried: no capture helper, a
@@ -974,7 +974,7 @@ struct ExitCodeError {
 
 impl std::fmt::Display for ExitCodeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&deskdive::cli::machine_error(self.code))
+        f.write_str(&kdedive::cli::machine_error(self.code))
     }
 }
 
@@ -1037,19 +1037,19 @@ fn record_error(cli: &Cli, code: &str, message: &str) -> Result<(), Error> {
 
 async fn execute(mut cli: Cli, bootstrap: &mut Bootstrap, stderr: &Stderr) -> Result<(), Error> {
     let requested_session = cli.session.map(|s| match s {
-        deskdive::session::Session::X11 => "x11".to_owned(),
-        deskdive::session::Session::Wayland => "wayland".to_owned(),
+        kdedive::session::Session::X11 => "x11".to_owned(),
+        kdedive::session::Session::Wayland => "wayland".to_owned(),
     });
 
     if cli.forget_session {
-        match deskdive::session::forget()? {
+        match kdedive::session::forget()? {
             true => stderr.line("Forgot the saved display server choice."),
             false => stderr.line("No saved display server choice to forget."),
         }
     }
     #[cfg(feature = "wayland")]
     if let Some(Command::Register { overwrite }) = &cli.command {
-        let path = deskdive::desktop::kwin::register_current(*overwrite)?;
+        let path = kdedive::desktop::kwin::register_current(*overwrite)?;
         print_result_localized(
             &serde_json::json!({"registered":path}),
             cli.json,
@@ -1196,7 +1196,7 @@ async fn execute(mut cli: Cli, bootstrap: &mut Bootstrap, stderr: &Stderr) -> Re
             let result = match cli.command.take() {
                 Some(
                     Command::Daemon(DaemonCommand::Status)
-                    | Command::Session(deskdive::cli::SessionCommand::Status),
+                    | Command::Session(kdedive::cli::SessionCommand::Status),
                 ) => match ipc.current_status().await {
                     Ok(status) => {
                         print_result_localized(
@@ -1357,7 +1357,7 @@ async fn execute(mut cli: Cli, bootstrap: &mut Bootstrap, stderr: &Stderr) -> Re
         let work = async {
             match command {
                 Command::Mcp { .. } => {
-                    tracing::info!(target: "deskdive::cli", "MCP ready over resident daemon IPC");
+                    tracing::info!(target: "kdedive::cli", "MCP ready over resident daemon IPC");
                     Ok(mcp::serve_stdio_over_ipc(host).await?)
                 }
                 Command::Run { prompt, .. } => interactive::attached(host, prompt).await,
@@ -1383,9 +1383,8 @@ async fn execute(mut cli: Cli, bootstrap: &mut Bootstrap, stderr: &Stderr) -> Re
     let standalone = matches!(command, Command::Run { .. });
     let hud = cli.hud_options(&app);
     let hud_locale = hud.locale;
-    if standalone && app.routing.prompt_target == deskdive::config::PromptTarget::AgentShell {
-        stderr
-            .line(deskdive::i18n::I18nCatalog::new(hud_locale).text(MsgKey::ShellScopeDisclosure));
+    if standalone && app.routing.prompt_target == kdedive::config::PromptTarget::AgentShell {
+        stderr.line(kdedive::i18n::I18nCatalog::new(hud_locale).text(MsgKey::ShellScopeDisclosure));
     } else if standalone && app.routing.brain.provider() == "disabled" {
         stderr.line(
             "No brain selected. Set DEEPSEEK_API_KEY or GEMINI_API_KEY, or choose a profile with --config."
@@ -1438,7 +1437,7 @@ async fn execute(mut cli: Cli, bootstrap: &mut Bootstrap, stderr: &Stderr) -> Re
                 }
             }
             Command::Mcp { .. } => {
-                tracing::info!(target: "deskdive::cli", "MCP ready on standard I/O");
+                tracing::info!(target: "kdedive::cli", "MCP ready on standard I/O");
                 mcp::serve_stdio(host.unwrap()).await?;
             }
             _ => unreachable!(),
@@ -1500,7 +1499,7 @@ fn start(cli: Cli, mut bootstrap: Bootstrap, stderr: Stderr) -> Result<(), Error
     }
     // Tokio stdin may still have a blocking read in progress after SIGINT.
     runtime.shutdown_background();
-    deskdive::subprocess::shutdown();
+    kdedive::subprocess::shutdown();
     result
 }
 
@@ -1508,7 +1507,7 @@ fn dispatch(cli: Cli, stderr: Stderr) -> Result<(), Error> {
     // Logging, IPC, capture and input must all see the same process selection.
 
     if let Some(session) = cli.session {
-        deskdive::session::set_requested(session);
+        kdedive::session::set_requested(session);
     }
     if matches!(
         cli.command,
@@ -1537,7 +1536,7 @@ fn dispatch(cli: Cli, stderr: Stderr) -> Result<(), Error> {
             // Printing changes nothing, so forgetting would silently not happen.
             return Err(
                 "--forget-session cannot be combined with `mcp --print-config`, \
-                 which only prints. Run `deskdive run --forget-session` on its own first."
+                 which only prints. Run `kdedive run --forget-session` on its own first."
                     .into(),
             );
         }
@@ -1555,7 +1554,7 @@ fn dispatch(cli: Cli, stderr: Stderr) -> Result<(), Error> {
 
         if let Some(session) = cli
             .session
-            .or_else(|| std::env::var("DESKDIVE_SESSION").ok()?.parse().ok())
+            .or_else(|| std::env::var("KDEDIVE_SESSION").ok()?.parse().ok())
         {
             command.extend([PathBuf::from("--session"), PathBuf::from(session.id())]);
         }
@@ -1566,7 +1565,7 @@ fn dispatch(cli: Cli, stderr: Stderr) -> Result<(), Error> {
             command.extend([PathBuf::from("--review-policy"), PathBuf::from(tier)]);
         }
         command.extend(hud_override_args(&cli).into_iter().map(PathBuf::from));
-        let config = serde_json::json!({"mcp":{"servers":{"deskdive":{
+        let config = serde_json::json!({"mcp":{"servers":{"kdedive":{
             "type":"local", "command":serde_json::to_value(command)?
         }}}});
         let mut stdout = io::stdout().lock();
@@ -1600,7 +1599,7 @@ fn dispatch(cli: Cli, stderr: Stderr) -> Result<(), Error> {
     if let Some(warning) = guard.warning() {
         stderr.line(warning);
     }
-    tracing::debug!(target: "deskdive::cli", "logging_started");
+    tracing::debug!(target: "kdedive::cli", "logging_started");
 
     let result = start(cli, bootstrap, stderr);
     guard.shutdown();
@@ -1658,7 +1657,7 @@ fn main() -> ExitCode {
     }
 
     let usage_error = || {
-        let _ = deskdive::cli::write_json(
+        let _ = kdedive::cli::write_json(
             io::stdout().lock(),
             &serde_json::json!({
                 "ok":false, "error":"usage", "detail":"Invalid command line arguments"
@@ -1708,7 +1707,7 @@ fn main() -> ExitCode {
             Err(code) => {
                 let _ = writeln!(
                     io::stderr(),
-                    "usage: deskdive <command> [options] (see --help)"
+                    "usage: kdedive <command> [options] (see --help)"
                 );
                 return code.into();
             }
@@ -1801,7 +1800,7 @@ fn main() -> ExitCode {
                         serde_json::json!({"ok":false,"error":code.name(),"detail":e.to_string()})
                     );
                 }
-                stderr.line(format_args!("DeskDive: {e}"));
+                stderr.line(format_args!("KDEDive: {e}"));
             }
             code.into()
         }
@@ -1815,19 +1814,19 @@ fn main() -> ExitCode {
 #[test]
 fn appkit_only_starts_for_commands_that_use_the_hud() {
     let check = |args: &[&str]| needs_appkit(&Cli::try_parse_from(args).unwrap());
-    assert!(check(&["deskdive", "mcp"]));
-    assert!(!check(&["deskdive", "mcp", "--headless"]));
-    assert!(!check(&["deskdive", "mcp", "--attach-only"]));
-    assert!(!check(&["deskdive", "mcp", "--print-config"]));
-    assert!(!check(&["deskdive", "run", "--headless"]));
-    assert!(check(&["deskdive", "doctor"]));
-    assert!(check(&["deskdive", "self-check"]));
-    assert!(check(&["deskdive", "daemon", "run"]));
+    assert!(check(&["kdedive", "mcp"]));
+    assert!(!check(&["kdedive", "mcp", "--headless"]));
+    assert!(!check(&["kdedive", "mcp", "--attach-only"]));
+    assert!(!check(&["kdedive", "mcp", "--print-config"]));
+    assert!(!check(&["kdedive", "run", "--headless"]));
+    assert!(check(&["kdedive", "doctor"]));
+    assert!(check(&["kdedive", "self-check"]));
+    assert!(check(&["kdedive", "daemon", "run"]));
 }
 
 #[cfg(test)]
 mod tests {
-    use deskdive::session::{Control, How, Outcome, Session};
+    use kdedive::session::{Control, How, Outcome, Session};
 
     use super::*;
 
@@ -1896,7 +1895,7 @@ mod tests {
 
     fn typo() -> Outcome {
         Outcome::NeedsChoice {
-            reason: "DESKDIVE_SESSION: 'mir' is not 'wayland' or 'x11'".into(),
+            reason: "KDEDIVE_SESSION: 'mir' is not 'wayland' or 'x11'".into(),
             fallback: None,
         }
     }
@@ -2053,13 +2052,13 @@ mod tests {
             configure_host_roles(&mut app, &store, &Command::Daemon(DaemonCommand::Run)).unwrap();
         assert_eq!(min_execution_mode, ExecutionMode::Standard);
         assert_eq!(app.routing.brain.provider(), "peer");
-        deskdive::models::routing::build_models_for_app(&app, &store).unwrap();
+        kdedive::models::routing::build_models_for_app(&app, &store).unwrap();
     }
 
     #[test]
     fn runtime_prices_the_catalog_default_and_shares_the_session_limit() {
-        use deskdive::config::SecretValue;
-        use deskdive::models::brain::Usage;
+        use kdedive::config::SecretValue;
+        use kdedive::models::brain::Usage;
         let dir = tempfile::tempdir().unwrap();
         let store = EnvFileStore::new(dir.path().join("env"));
         store.store("fixture", &SecretValue::new("test")).unwrap();

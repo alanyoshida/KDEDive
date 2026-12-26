@@ -4,7 +4,12 @@ pub mod fixture;
 #[path = "control_support.rs"]
 pub mod support;
 
-use deskdive::{
+use futures::{
+    FutureExt, StreamExt,
+    future::BoxFuture,
+    stream::{self, BoxStream},
+};
+use kdedive::{
     bench,
     desktop::{
         Capabilities, CaptureRequest, DesktopBackend, DesktopError, InputEvent, Observation,
@@ -15,11 +20,6 @@ use deskdive::{
         ModelError, NoopDecider, OsPredicate, Output, Pcm, Speech, SpeechEvent, Verdict, motor,
         verify,
     },
-};
-use futures::{
-    FutureExt, StreamExt,
-    future::BoxFuture,
-    stream::{self, BoxStream},
 };
 use std::{
     path::Path,
@@ -57,7 +57,7 @@ fn window(id: &str, title: &str) -> WindowInfo {
 
 mod launch {
     use super::*;
-    use deskdive::{
+    use kdedive::{
         control::{Action, Evidence, ResultMsg, SessionState, Update, start_control},
         desktop::{FocusCandidate, InputKind, InterventionSource, plan},
     };
@@ -88,8 +88,8 @@ mod launch {
     impl DesktopBackend for Browser {
         fn preflight<'a>(
             &'a self,
-            target: &'a deskdive::desktop::TargetBinding,
-        ) -> BoxFuture<'a, deskdive::desktop::CheckResult> {
+            target: &'a kdedive::desktop::TargetBinding,
+        ) -> BoxFuture<'a, kdedive::desktop::CheckResult> {
             self.io.preflight(target)
         }
 
@@ -191,7 +191,7 @@ mod launch {
         }
     }
 
-    const LOG: &str = "DESKDIVE_TEST_LAUNCH_LOG";
+    const LOG: &str = "KDEDIVE_TEST_LAUNCH_LOG";
 
     async fn in_launch_subprocess(expected_targets: &[&str]) -> bool {
         if env::var_os(LOG).is_none() {
@@ -202,7 +202,7 @@ mod launch {
             let launcher = dir.path().join("gtk-launch");
             fs::write(
                 &launcher,
-                "#!/bin/sh\necho \"$1\" >> \"$DESKDIVE_TEST_LAUNCH_LOG\"\n",
+                "#!/bin/sh\necho \"$1\" >> \"$KDEDIVE_TEST_LAUNCH_LOG\"\n",
             )
             .unwrap();
             fs::set_permissions(&launcher, fs::Permissions::from_mode(0o700)).unwrap();
@@ -257,7 +257,7 @@ mod launch {
 
     #[tokio::test]
     async fn denied_desktop_id_blocks_launch_by_display_name() {
-        use deskdive::control::ReviewPolicy::{Reduced, Standard, Unattended};
+        use kdedive::control::ReviewPolicy::{Reduced, Standard, Unattended};
 
         if !in_launch_subprocess(&[]).await {
             return;
@@ -268,7 +268,7 @@ mod launch {
             cfg.review_policy = tier;
             cfg.policy.allowed_apps.push(CALCULATOR.into());
             cfg.policy.denied_apps.push(CALCULATOR.into());
-            cfg.policy.external = Some(deskdive::config::ExternalPolicy {
+            cfg.policy.external = Some(kdedive::config::ExternalPolicy {
                 program: "/bin/sh".into(),
                 args: vec![
                     "-c".into(),
@@ -331,7 +331,7 @@ mod launch {
 
     #[tokio::test]
     async fn policy_and_confirmation_use_the_dispatched_desktop_id() {
-        use deskdive::control::ExecutionMode::{Standard, StepConfirm};
+        use kdedive::control::ExecutionMode::{Standard, StepConfirm};
 
         if !in_launch_subprocess(&[CALCULATOR, CALCULATOR]).await {
             return;
@@ -374,7 +374,7 @@ mod launch {
 
     #[tokio::test]
     async fn resolved_terminal_id_requires_confirmation_in_standard_mode() {
-        use deskdive::{control::ExecutionMode, overlay::ReviewAction};
+        use kdedive::{control::ExecutionMode, overlay::ReviewAction};
 
         const TERMINAL: &str = "org.gnome.Terminal";
         if !in_launch_subprocess(&[TERMINAL]).await {
@@ -637,7 +637,7 @@ async fn os_predicates_short_circuit_without_network_and_require_real_evidence()
 
 #[tokio::test]
 async fn pixel_change_hashes_only_the_requested_desktop_roi_and_requires_stable_geometry() {
-    let roi = deskdive::desktop::Rect {
+    let roi = kdedive::desktop::Rect {
         x: -150,
         y: 70,
         width: 101,
@@ -686,7 +686,7 @@ async fn unchanged_auto_roi_sends_both_full_frames_but_a_changed_target_resolves
         config.model = Some("vision".into());
         let verifier = verify::build(&config, None).unwrap();
         let mut input = check(None);
-        input.target_roi = Some(deskdive::desktop::Rect {
+        input.target_roi = Some(kdedive::desktop::Rect {
             x: -150,
             y: 70,
             width: 101,
@@ -758,9 +758,9 @@ async fn unchanged_auto_roi_sends_both_full_frames_but_a_changed_target_resolves
 
 #[tokio::test]
 async fn aggregate_verifies_the_effective_roi_locally_and_forwards_it_only_when_uncertain() {
-    use deskdive::models::routing::{RoutingConfig, build_models};
+    use kdedive::models::routing::{RoutingConfig, build_models};
 
-    let roi = deskdive::desktop::Rect {
+    let roi = kdedive::desktop::Rect {
         x: -150,
         y: 70,
         width: 101,
@@ -1253,7 +1253,7 @@ async fn named_grounder_comparison_reuses_a_real_frame_and_keeps_results_separat
         grounders: &[("one", &*a), ("two", &*b)],
         targets: &[bench::GroundingCase {
             query: "Left edge".into(),
-            expected: deskdive::desktop::NormPoint { x: 0., y: 0.5 },
+            expected: kdedive::desktop::NormPoint { x: 0., y: 0.5 },
             tolerance_px: 1.,
         }],
     };
@@ -1283,7 +1283,7 @@ async fn invalid_ground_truth_is_rejected_before_capturing_or_writing_reports() 
     let desktop = TestDesktop::default();
     let bad = bench::GroundingCase {
         query: "Line".into(),
-        expected: deskdive::desktop::NormPoint { x: 1., y: 0.2 },
+        expected: kdedive::desktop::NormPoint { x: 1., y: 0.2 },
         tolerance_px: f64::NAN,
     };
     let options = bench::BenchOptions {
@@ -1346,7 +1346,7 @@ async fn cancelling_systemone_while_waiting_for_a_response_stops_the_request() {
 
 #[test]
 fn frame_gate_compares_against_the_acknowledged_scene() {
-    use deskdive::{
+    use kdedive::{
         desktop::{MonitorInfo, Rect},
         frame::{FrameGate, FrameReason},
     };
@@ -1406,7 +1406,7 @@ fn frame_gate_compares_against_the_acknowledged_scene() {
 async fn distant_equal_luma_edit_cannot_confirm_the_blinking_target() {
     let mut input = check(None);
     let bounds = input.before.bounds;
-    input.target_roi = Some(deskdive::desktop::Rect {
+    input.target_roi = Some(kdedive::desktop::Rect {
         width: 60,
         ..bounds
     });
@@ -1425,7 +1425,7 @@ async fn distant_equal_luma_edit_cannot_confirm_the_blinking_target() {
 
 #[tokio::test]
 async fn cloud_roi_resolves_caret_jitter_and_transitions_locally() {
-    use deskdive::frame::{FrameGate, RoiComparison};
+    use kdedive::frame::{FrameGate, RoiComparison};
     let mut input = check(None);
     let roi = input.before.bounds;
     let gate = FrameGate::default();
@@ -1465,7 +1465,7 @@ async fn cloud_roi_resolves_caret_jitter_and_transitions_locally() {
         gate.compare_roi(
             &input.before,
             &input.after,
-            deskdive::desktop::Rect {
+            kdedive::desktop::Rect {
                 x: roi.x - 1,
                 ..roi
             }
@@ -1478,7 +1478,7 @@ async fn cloud_roi_resolves_caret_jitter_and_transitions_locally() {
 
 #[test]
 fn dirty_bounds_cover_the_source_bin_on_a_scaled_capture() {
-    use deskdive::frame::{FrameGate, FrameSignature};
+    use kdedive::frame::{FrameGate, FrameSignature};
     let mut obs = observation(1);
     obs.bounds.width = 600;
     obs.bounds.height = 320;
@@ -1500,7 +1500,7 @@ fn dirty_bounds_cover_the_source_bin_on_a_scaled_capture() {
 
 #[tokio::test]
 async fn explicit_max_size_preserves_one_observation_native_geometry_and_pointer() {
-    use deskdive::{
+    use kdedive::{
         control::{ControlConfig, start_control},
         desktop::{FakeDesktop, MonitorInfo, Rect},
         host::{ExternalHost, ExternalReply, ExternalRequest, LocalHost, ObserveResult},
@@ -1589,7 +1589,7 @@ async fn explicit_max_size_preserves_one_observation_native_geometry_and_pointer
 
 #[tokio::test]
 async fn decider_backends_bound_history_validate_indices_and_fail_closed_on_risk() {
-    use deskdive::{
+    use kdedive::{
         control::{Action, Update},
         models::{
             AddressabilityVerdict, RerankInput, RerankVerdict, RiskEscalation, RiskInput, decider,
@@ -1675,7 +1675,7 @@ async fn decider_backends_bound_history_validate_indices_and_fail_closed_on_risk
 
 #[tokio::test]
 async fn injected_decider_receives_frames_only_after_local_evidence_runs_out() {
-    use deskdive::models::LocalDecider;
+    use kdedive::models::LocalDecider;
     let verifier = verify::build_with_decider(Arc::new(LocalDecider::default()), None);
     let input = check(Some(OsPredicate::ClipboardMatches {
         expected_digest: 1,
@@ -1693,7 +1693,7 @@ async fn injected_decider_receives_frames_only_after_local_evidence_runs_out() {
 
 #[tokio::test]
 async fn composite_decider_only_sends_ambiguous_evidence_and_never_relaxes_review() {
-    use deskdive::{
+    use kdedive::{
         control::{Action, Update},
         models::{
             RerankInput, RerankVerdict, RiskEscalation, RiskInput, VerifyFramesInput, decider,
@@ -1761,7 +1761,7 @@ async fn composite_decider_only_sends_ambiguous_evidence_and_never_relaxes_revie
 #[tokio::test]
 async fn paid_decider_rejects_exhausted_budget_cancellation_and_oversized_input_before_connecting()
 {
-    use deskdive::models::{BudgetGuard, decider};
+    use kdedive::models::{BudgetGuard, decider};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let d = decider::build(
         &profile(
@@ -1819,7 +1819,7 @@ async fn visual_verification_bounds_the_entire_http_response() {
 
 #[test]
 fn dependent_evidence_requires_current_clean_delivery_and_fresh_capture() {
-    use deskdive::{
+    use kdedive::{
         control::RefusalCode::{ObservationExpired, StaleContext, StreamStalled},
         desktop::{
             ObservationIndex, ObservationRef, ObservationStamp, Rect,
@@ -1981,7 +1981,7 @@ fn dependent_evidence_requires_current_clean_delivery_and_fresh_capture() {
 
 #[test]
 fn retained_task_verdicts_survive_conversation_eviction_and_memory_reload() {
-    use deskdive::{
+    use kdedive::{
         config::{MemoryRevision, MemorySnapshot},
         context::{SessionContext, TaskRecord},
         control::{
@@ -2049,7 +2049,7 @@ fn retained_task_verdicts_survive_conversation_eviction_and_memory_reload() {
 
 mod w34_native_settlement {
     use super::*;
-    use deskdive::{
+    use kdedive::{
         control::{
             DispatchDisposition, HeldInputState, ResultMsg, Update, VerificationDisposition,
             start_control,
@@ -2103,14 +2103,14 @@ mod w34_native_settlement {
 
     #[tokio::test]
     async fn destructive_semantic_node_uses_the_high_impact_review_band() {
-        use deskdive::control::ReviewPolicy::*;
+        use kdedive::control::ReviewPolicy::*;
         for policy in [Standard, Reduced, Unattended] {
             exercise_node_review(Some(policy)).await;
         }
     }
 
-    async fn exercise_node_review(policy: Option<deskdive::control::ReviewPolicy>) {
-        use deskdive::{
+    async fn exercise_node_review(policy: Option<kdedive::control::ReviewPolicy>) {
+        use kdedive::{
             control::{Action, ExecutionMode},
             desktop::{
                 EntryEvidence, Rect, SemanticSnapshot, WindowIdentity,
@@ -2189,8 +2189,8 @@ mod w34_native_settlement {
             }
             fn preflight<'a>(
                 &'a self,
-                target: &'a deskdive::desktop::TargetBinding,
-            ) -> BoxFuture<'a, deskdive::desktop::CheckResult> {
+                target: &'a kdedive::desktop::TargetBinding,
+            ) -> BoxFuture<'a, kdedive::desktop::CheckResult> {
                 self.0.preflight(target)
             }
             fn observe(
@@ -2280,7 +2280,7 @@ mod w34_native_settlement {
         ));
         assert_eq!(io.captures.load(Ordering::SeqCst), 1);
         if let Some(policy) = policy {
-            if policy == deskdive::control::ReviewPolicy::Unattended {
+            if policy == kdedive::control::ReviewPolicy::Unattended {
                 assert!(matches!(click().await, ResultMsg::Verified(_)));
                 snapshot().await.unwrap();
                 tree.change.store(2, Ordering::SeqCst);
@@ -2335,7 +2335,7 @@ mod w34_native_settlement {
         snapshot().await.unwrap();
         assert_eq!(click().await, ResultMsg::Failed("protected_entry".into()));
         let paused = control.status().await.unwrap();
-        assert_eq!(paused.state, deskdive::control::SessionState::Paused);
+        assert_eq!(paused.state, kdedive::control::SessionState::Paused);
         assert!(
             paused
                 .supervision
@@ -2392,7 +2392,7 @@ mod w34_native_settlement {
 
     #[tokio::test]
     async fn drag_binds_the_drop_window_at_admission_review_and_dispatch() {
-        use deskdive::{
+        use kdedive::{
             control::{Action, policy::ActionClass},
             desktop::{CheckResult, TargetBinding, WindowIdentity},
         };
@@ -2515,7 +2515,7 @@ mod w34_native_settlement {
 
     #[tokio::test]
     async fn denied_actions_cover_resolved_paste_chords_and_literal_text() {
-        use deskdive::control::policy::ActionClass;
+        use kdedive::control::policy::ActionClass;
 
         for (target, class) in [("", ActionClass::Key), ("contents", ActionClass::Text)] {
             let io = Arc::new(support::Harness::default());
@@ -2603,7 +2603,7 @@ mod w34_native_settlement {
             assert!(io.goals.lock().unwrap().iter().any(|goal| matches!(goal, MotorGoal::Locate { query: Target::Query(query) } | MotorGoal::Click { query: Target::Query(query), .. } if query == "Save")));
             let (dispatched_id, primitive) = io.applied.lock().unwrap()[0].clone();
             assert_eq!(io.applied.lock().unwrap().len(), 1);
-            let bounds = deskdive::desktop::Rect {
+            let bounds = kdedive::desktop::Rect {
                 x: -20,
                 y: 10,
                 width: 640,
@@ -2681,7 +2681,7 @@ mod w34_native_settlement {
 
     #[tokio::test]
     async fn semantic_click_rechecks_foreground_after_trusted_review() {
-        use deskdive::control::{ExecutionMode, SessionState};
+        use kdedive::control::{ExecutionMode, SessionState};
         for moved in [false, true] {
             let io = Arc::new(support::Harness::default());
             let mut config = support::config();
@@ -2734,7 +2734,7 @@ mod w34_native_settlement {
 
 mod w34_adapter_settlement {
     use super::*;
-    use deskdive::{
+    use kdedive::{
         config::{ExternalSurfaceSettings, SurfaceSource},
         control::{
             Action, DispatchDisposition, HeldInputs, RefusalCode, StepRef, Update,

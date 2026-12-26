@@ -1,4 +1,4 @@
-use deskdive::config::{MemoryProfileId, MemoryStore};
+use kdedive::config::{MemoryProfileId, MemoryStore};
 use std::{fs, io};
 
 #[path = "models_motor_fixtures.rs"]
@@ -297,7 +297,7 @@ fn refuses_links_at_each_memory_boundary() {
 
 #[test]
 fn compacted_outcomes_preserve_completion_before_evicting_objectives() {
-    use deskdive::models::brain::history::{EpochRotationReason, SessionMemory};
+    use kdedive::models::brain::history::{EpochRotationReason, SessionMemory};
     let mut session = SessionMemory::default();
     session.append("objective".into());
     session.append(format!("you: done {}", "x".repeat(1900)));
@@ -342,7 +342,7 @@ fn external_memory_must_still_be_private_and_safe_to_load() {
 
 #[test]
 fn cache_hints_are_opt_in_and_keep_provider_settings_separate() {
-    use deskdive::{config::ProviderCacheConfig, models::brain::history::CacheHint};
+    use kdedive::{config::ProviderCacheConfig, models::brain::history::CacheHint};
     assert!(ProviderCacheConfig::default().hints().is_empty());
     let cache = ProviderCacheConfig {
         prompt_cache_key: Some("project".into()),
@@ -364,7 +364,7 @@ fn cache_hints_are_opt_in_and_keep_provider_settings_separate() {
 
 #[test]
 fn session_context_retains_pins_and_typed_outcomes_across_220_mixed_commits() {
-    use deskdive::{
+    use kdedive::{
         context::{BudgetAction, SessionContext, TaskRecord},
         control::{
             DispatchDisposition, Effect, ExecutionEpoch, ExecutionMode, ProposalOrigin,
@@ -472,7 +472,7 @@ fn session_context_retains_pins_and_typed_outcomes_across_220_mixed_commits() {
 
 #[test]
 fn changing_epoch_anchors_and_summary_keeps_interactive_reference_bytes() {
-    use deskdive::{
+    use kdedive::{
         config::{EpochSnapshot, MemoryRevision, MemorySnapshot},
         models::brain::history::AnchorKind,
     };
@@ -507,7 +507,7 @@ fn changing_epoch_anchors_and_summary_keeps_interactive_reference_bytes() {
 
 #[test]
 fn prompt_epoch_prefix_and_committed_provider_items_are_byte_stable_until_rebuild() {
-    use deskdive::{
+    use kdedive::{
         context::SessionContext, control::ExecutionMode, models::brain::history::AnchorKind,
     };
     let mut context = SessionContext::default();
@@ -548,7 +548,7 @@ fn prompt_epoch_prefix_and_committed_provider_items_are_byte_stable_until_rebuil
 
 #[test]
 fn memory_reload_and_both_non_reset_flush_forms_keep_late_commits_once() {
-    use deskdive::{
+    use kdedive::{
         config::{MemoryRevision, MemorySnapshot},
         context::{BudgetAction, SessionContext},
         control::ExecutionMode,
@@ -602,7 +602,7 @@ fn memory_reload_and_both_non_reset_flush_forms_keep_late_commits_once() {
 
 #[tokio::test]
 async fn still_receipts_are_metadata_only_and_never_fold_into_memory_or_replay() {
-    use deskdive::{
+    use kdedive::{
         config::AppConfig,
         control::{CommandOrigin, CommandOutcome, ControlHandle, ControlRuntime, ExecutionMode},
         models::{brain, routing::build_models},
@@ -613,7 +613,7 @@ async fn still_receipts_are_metadata_only_and_never_fold_into_memory_or_replay()
     use std::{sync::Arc, time::Duration};
 
     // Exercise real memory loading without changing the test runner's home.
-    const CHILD: &str = "DESKDIVE_STILL_TEST_HOME";
+    const CHILD: &str = "KDEDIVE_STILL_TEST_HOME";
     let Some(home) = std::env::var_os(CHILD) else {
         let home = tempfile::tempdir().unwrap();
         let status = std::process::Command::new(std::env::current_exe().unwrap())
@@ -634,7 +634,7 @@ async fn still_receipts_are_metadata_only_and_never_fold_into_memory_or_replay()
     assert_eq!(std::env::home_dir().unwrap(), root);
     let mut cfg = AppConfig::default();
     cfg.memory.enabled = true;
-    let store = MemoryStore::new(root.join(".config/deskdive"), &cfg.memory.profile).unwrap();
+    let store = MemoryStore::new(root.join(".config/kdedive"), &cfg.memory.profile).unwrap();
     let reference = store
         .replace(store.load().unwrap().revision, "local reference")
         .unwrap();

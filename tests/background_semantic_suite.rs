@@ -1,15 +1,15 @@
 #[path = "control_support.rs"]
 pub mod support;
 
-use deskdive::session_events::{SessionEventStream, SessionFact};
-use deskdive::{
+use futures::future::BoxFuture;
+use kdedive::session_events::{SessionEventStream, SessionFact};
+use kdedive::{
     config::{BackgroundActionsConfig, BackgroundConfirmMode},
     control::*,
     desktop::{DesktopError, EntryEvidence, SemanticSnapshot, semantic::*},
     models::{BrainEvent, BrainInput, ModelBundle, NoopDecider},
     overlay::{HudCueKind, HudPhase, NoopOverlay, Overlay, OverlayEvent, ReviewActivation},
 };
-use futures::future::BoxFuture;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
@@ -242,7 +242,7 @@ async fn preliminary_checks_reject_malformed_changed_and_protected_buttons() {
                 .lock()
                 .unwrap()
                 .iter()
-                .any(|s| matches!(s.pill, deskdive::overlay::PillState::Reviewing(_)))
+                .any(|s| matches!(s.pill, kdedive::overlay::PillState::Reviewing(_)))
         );
         owner.stop().await.unwrap();
     }
@@ -424,14 +424,14 @@ async fn local_confirmation_keeps_the_reviewed_button_and_refuses_stale_identity
 async fn excluded_app_overrides_exact_allowlist_for_lookup_and_press() {
     let mut cfg = settings();
     cfg.privacy.excluded_apps.push(" pLaYer ".into());
-    let desktop = Arc::new(deskdive::desktop::FakeDesktop::new());
+    let desktop = Arc::new(kdedive::desktop::FakeDesktop::new());
     let buttons = Arc::new(Buttons::default());
     let owner = ControlHandle::start_with_background_provider(
         cfg,
         desktop.clone(),
         Arc::new(NoopOverlay::new()),
         None,
-        deskdive::models::routing::build_models(&Default::default()).unwrap(),
+        kdedive::models::routing::build_models(&Default::default()).unwrap(),
         buttons.clone(),
     )
     .await
@@ -548,7 +548,7 @@ async fn takeover_before_native_entry_revokes_the_pending_press() {
     timeout(Duration::from_secs(2), buttons.prepared.notified())
         .await
         .unwrap();
-    io.physical(deskdive::desktop::InputKind::Key {
+    io.physical(kdedive::desktop::InputKind::Key {
         key: "Escape".into(),
         pressed: true,
     });
@@ -591,7 +591,7 @@ async fn stalled_native_press_does_not_delay_physical_takeover_or_retry() {
         .await
         .unwrap();
     let start = Instant::now();
-    io.physical(deskdive::desktop::InputKind::Key {
+    io.physical(kdedive::desktop::InputKind::Key {
         key: "Escape".into(),
         pressed: true,
     });

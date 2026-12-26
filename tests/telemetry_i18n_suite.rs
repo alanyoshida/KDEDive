@@ -1,5 +1,5 @@
-use deskdive::i18n::{I18nCatalog, Locale, MsgKey};
-use deskdive::{
+use kdedive::i18n::{I18nCatalog, Locale, MsgKey};
+use kdedive::{
     models::brain::Usage,
     telemetry::{
         HistoryRecord, JsonlLedger, TelemetryEvent, TelemetrySink, UsageRecord, quote_micro_usd,
@@ -68,7 +68,7 @@ fn os_tags_and_catalog_cover_all_locales() {
 fn system_language_survives_restart_and_ipc_fallback_without_changing_speech() {
     use clap::Parser;
     use crossterm::event::KeyCode::{Char, Down, Enter, Home};
-    use deskdive::{
+    use kdedive::{
         cli::Cli,
         daemon::{IpcRequest, IpcResponse},
         tui::{Action, Console, detect_config},
@@ -92,7 +92,7 @@ kind='whisper'
     .unwrap();
     let open = || {
         let cfg = detect_config(&path).unwrap().unwrap();
-        let hud = Cli::parse_from(["deskdive", "ui"]).hud_options(&cfg);
+        let hud = Cli::parse_from(["kdedive", "ui"]).hud_options(&cfg);
         Console::open(&path, dir.path(), cfg, &hud)
     };
     let mut app = open();
@@ -148,7 +148,7 @@ kind='whisper'
 
 #[test]
 fn ipc_unknown_locale_falls_back_only_in_received_snapshots() {
-    use deskdive::{
+    use kdedive::{
         control::{PauseCause, ReviewRejection},
         daemon::IpcResponse,
     };
@@ -176,7 +176,7 @@ fn ipc_unknown_locale_falls_back_only_in_received_snapshots() {
 
 #[test]
 fn ipc_locale_updates_accept_known_tags_or_no_change() {
-    use deskdive::daemon::RuntimeSettingsPatch;
+    use kdedive::daemon::RuntimeSettingsPatch;
 
     let decode = |patch| {
         let bytes = rmp_serde::to_vec_named(&patch).unwrap();
@@ -198,7 +198,7 @@ fn ipc_locale_updates_accept_known_tags_or_no_change() {
 #[test]
 fn shaped_prompts_resize_and_wrap_without_losing_text() {
     use cosmic_text::{FontSystem, fontdb};
-    use deskdive::i18n::{measure_button_size, measure_width, wrap_text};
+    use kdedive::i18n::{measure_button_size, measure_width, wrap_text};
     let mut font_sets = vec![
         FontSystem::new(),
         FontSystem::new_with_locale_and_db("en".into(), fontdb::Database::new()),
@@ -246,7 +246,7 @@ fn shaped_prompts_resize_and_wrap_without_losing_text() {
 
 #[test]
 fn prices_respect_cache_modalities_and_unknown_routes() {
-    use deskdive::telemetry::pricing::format_cost;
+    use kdedive::telemetry::pricing::format_cost;
     let usage = Usage {
         input_tokens: 1000,
         cached_input_tokens: 400,

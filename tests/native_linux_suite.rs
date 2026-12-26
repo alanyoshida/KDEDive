@@ -1,7 +1,7 @@
 #[cfg(feature = "wayland")]
-use deskdive::desktop;
-#[cfg(feature = "wayland")]
 use futures::StreamExt;
+#[cfg(feature = "wayland")]
+use kdedive::desktop;
 use std::process::Command;
 #[cfg(feature = "wayland")]
 use std::{
@@ -14,7 +14,7 @@ pub mod support;
 #[path = "fixtures/xvfb.rs"]
 mod xvfb;
 
-const XVFB_CHILD: &str = "DESKDIVE_NATIVE_LINUX_XVFB_CHILD";
+const XVFB_CHILD: &str = "KDEDIVE_NATIVE_LINUX_XVFB_CHILD";
 
 // Re-exec only the named test on a server owned by xvfb-run. The child has
 // neither the workstation's display credentials nor its session bus.
@@ -43,7 +43,8 @@ fn run_xvfb(test: &str, environment: &[(&str, &str)]) {
 
 mod x11 {
     use super::{Command, XVFB_CHILD, run_xvfb};
-    use deskdive::{
+    use futures::{StreamExt, stream::BoxStream};
+    use kdedive::{
         control::{ActionPacing, HeldGroup, HeldKeys, Modifier, PauseCause, SessionState},
         desktop::{
             AppCoverage, CaptureRequest, CheckResult, DesktopBackend, DesktopError, InputEvent,
@@ -52,7 +53,6 @@ mod x11 {
             x11::XInputSources,
         },
     };
-    use futures::{StreamExt, stream::BoxStream};
     use std::{error::Error, time::Duration};
     use tokio::time::{Instant, timeout};
     use tokio_util::sync::CancellationToken;
@@ -364,7 +364,7 @@ mod x11 {
         std::fs::write(&config, offline)?;
         let number = std::env::var("DISPLAY")?;
         let number = number.trim_start_matches(':');
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_deskdive"));
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_kdedive"));
         cmd.env("DISPLAY", format!(":0{number}.0"))
             .args(["doctor", "--session", "x11", "--locale", "en", "--config"])
             .arg(&config);
@@ -405,7 +405,7 @@ mod x11 {
 
     #[tokio::test]
     async fn recording_waits_for_the_cleared_x11_frame_and_latches_until_stop() -> TestResult {
-        use deskdive::recording::{
+        use kdedive::recording::{
             RecordingBackend, RecordingErrorCode, RecordingStartRequest, RecordingStatus,
             linux::{LinuxRecorder, register_voice_display},
         };
@@ -440,7 +440,7 @@ mod x11 {
                 )
             })
         };
-        let refused = |result: Result<_, deskdive::recording::RecordingError>| {
+        let refused = |result: Result<_, kdedive::recording::RecordingError>| {
             assert_eq!(
                 result.err().unwrap().code,
                 RecordingErrorCode::CleanUnsupported
@@ -626,7 +626,7 @@ mod x11 {
             assert!(matches!(
                 type_text().await,
                 Err(DesktopError::Preflight(
-                    deskdive::control::RefusalCode::StaleTarget
+                    kdedive::control::RefusalCode::StaleTarget
                 ))
             ));
         }
@@ -655,7 +655,7 @@ mod x11 {
         assert!(matches!(
             type_text(CancellationToken::new()).await,
             Err(DesktopError::Preflight(
-                deskdive::control::RefusalCode::StaleTarget
+                kdedive::control::RefusalCode::StaleTarget
             ))
         ));
         assert!(display.releases()?.is_empty());
@@ -1263,13 +1263,13 @@ mod x11 {
 
 mod atspi {
     use super::Command;
-    use deskdive::desktop::semantic;
+    use kdedive::desktop::semantic;
     use tokio::time::Instant;
 
     #[test]
     fn absent_or_invalid_bus_is_unavailable() {
         const TEST: &str = "atspi::absent_or_invalid_bus_is_unavailable";
-        const CHILD: &str = "DESKDIVE_NATIVE_LINUX_ATSPI_UNAVAILABLE_CHILD";
+        const CHILD: &str = "KDEDIVE_NATIVE_LINUX_ATSPI_UNAVAILABLE_CHILD";
         if std::env::var_os(CHILD).is_some() {
             assert!(semantic::platform(Instant::now()).is_none());
             return;
@@ -1305,7 +1305,7 @@ mod atspi {
     #[cfg(not(any(feature = "tray", feature = "wayland")))]
     #[tokio::test]
     async fn no_dbus_features_disable_the_semantic_provider() {
-        use deskdive::desktop::{DesktopBackend, TextEntryEvidence};
+        use kdedive::desktop::{DesktopBackend, TextEntryEvidence};
         assert!(semantic::platform(Instant::now()).is_none());
         let test = "atspi::no_dbus_features_disable_the_semantic_provider";
         if std::env::var(super::XVFB_CHILD).as_deref() != Ok(test) {
@@ -1324,7 +1324,7 @@ mod atspi {
     #[cfg(feature = "tray")]
     mod bus {
         use super::*;
-        use deskdive::{
+        use kdedive::{
             desktop::{
                 DesktopBackend, DesktopError, EntryReason, EntrySource, EntryState,
                 TextEntryEvidence,
@@ -1343,7 +1343,7 @@ mod atspi {
         use zbus::{Connection, OwnedObjectPath, connection::Builder};
 
         const ROOT: &str = "/org/a11y/atspi/accessible/root";
-        const CHILD: &str = "DESKDIVE_NATIVE_LINUX_ATSPI_BUS_CHILD";
+        const CHILD: &str = "KDEDIVE_NATIVE_LINUX_ATSPI_BUS_CHILD";
         const BINDING: SurfaceBinding = SurfaceBinding {
             reference: SurfaceBindingRef {
                 surface_id: 9,
@@ -1579,7 +1579,7 @@ mod atspi {
 
         #[tokio::test]
         async fn x11_protection_follows_the_live_window_across_a_cached_observation() {
-            use deskdive::{
+            use kdedive::{
                 control::{
                     Action, ControlConfig, Envelope, ExecutionMode, ResultMsg, Update,
                     start_control,
@@ -2395,7 +2395,7 @@ mod physical {
 #[cfg(feature = "wayland")]
 #[tokio::test]
 async fn wayland_evdev_requires_explicit_session_opt_in() {
-    let config = deskdive::config::ControlSettings::default();
+    let config = kdedive::config::ControlSettings::default();
     assert!(!config.wayland_monitor);
     for mut stream in [
         physical::events(),
@@ -2432,7 +2432,7 @@ fn wayland_stage_three_and_four_require_every_independent_proof() {
         physical_approval: true,
         focus_and_hit_ownership: true,
     };
-    assert!(!deskdive::config::ControlSettings::default().wayland_input);
+    assert!(!kdedive::config::ControlSettings::default().wayland_input);
     assert!(!complete.capabilities(false).input_injection);
     assert!(!complete.supports_hold(false));
     assert!(!complete.supports_confirmation(false));
@@ -2534,7 +2534,7 @@ fn wayland_stage_three_and_four_require_every_independent_proof() {
 #[cfg(feature = "wayland")]
 #[tokio::test]
 async fn forced_wayland_remains_capture_only_on_unproven_gnome_and_kde() {
-    use deskdive::{
+    use kdedive::{
         config::ControlSettings,
         control::{ActionPacing, HeldGroup, HeldKeys},
         desktop::{
@@ -2652,7 +2652,7 @@ async fn forced_wayland_remains_capture_only_on_unproven_gnome_and_kde() {
     // Even a reachable X11 overlay and advertised layer-shell cannot supply
     // the selected Wayland compositor's trusted confirmation provenance.
     assert_eq!(desktop::wayland::has_layer_shell(), Some(kde));
-    let overlay = deskdive::overlay::platform_overlay().unwrap();
+    let overlay = kdedive::overlay::platform_overlay().unwrap();
     assert!(!overlay.supports_confirmation());
     assert!(overlay.active_trusted().is_none());
     UnixStream::connect(socket)
@@ -2714,7 +2714,7 @@ fn doctor(advertise: bool) -> serde_json::Value {
         "[routing]\nspeech='disabled'\nbrain='disabled'\nmotor='direct'\nverify='os'\n",
     )
     .unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_deskdive"))
+    let output = Command::new(env!("CARGO_BIN_EXE_kdedive"))
         .env_clear()
         .env("HOME", dir.path())
         .env("PATH", dir.path())
@@ -2770,7 +2770,7 @@ fn doctor_distinguishes_layer_shell_from_capture_and_input() {
 #[cfg(feature = "wayland")]
 #[test]
 fn black_wayland_frame_does_not_blame_xwayland() {
-    use deskdive::desktop::wayland::WaylandDesktop;
+    use kdedive::desktop::wayland::WaylandDesktop;
     let mut image = image::RgbaImage::from_pixel(8, 8, image::Rgba([0, 0, 0, 255]));
     let hint = WaylandDesktop::blank_capture_diagnostic(&image).unwrap();
     assert!(hint.contains("monitor") && !hint.contains("XWayland"));
@@ -2786,7 +2786,7 @@ fn register_refreshes_plasma_5_cache_when_only_kf5_is_installed() {
     let cache = home.path().join("kbuildsycoca5");
     std::fs::write(&cache, "#!/bin/sh\necho \"$@\" > \"$HOME/refresh\"\n").unwrap();
     std::fs::set_permissions(&cache, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_deskdive"))
+    let output = Command::new(env!("CARGO_BIN_EXE_kdedive"))
         .env_clear()
         .env("HOME", home.path())
         .env("PATH", home.path())

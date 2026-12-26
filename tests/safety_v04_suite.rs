@@ -1,7 +1,8 @@
 #[path = "control_support.rs"]
 pub mod support;
 
-use deskdive::{
+use futures::{StreamExt, channel::mpsc, future::BoxFuture, stream::BoxStream};
+use kdedive::{
     control::*,
     desktop::*,
     host::{Host, LocalHost, ObserveResult},
@@ -10,7 +11,6 @@ use deskdive::{
     session_events::{SessionEventStream, SessionFact},
     ui_copy::ERR_DRIFT_CANCELLED,
 };
-use futures::{StreamExt, channel::mpsc, future::BoxFuture, stream::BoxStream};
 use std::{
     sync::{Arc, Mutex, atomic::Ordering},
     time::Duration,
@@ -62,8 +62,8 @@ impl DesktopBackend for Desktop {
     }
     fn preflight<'a>(
         &'a self,
-        target: &'a deskdive::desktop::TargetBinding,
-    ) -> BoxFuture<'a, deskdive::desktop::CheckResult> {
+        target: &'a kdedive::desktop::TargetBinding,
+    ) -> BoxFuture<'a, kdedive::desktop::CheckResult> {
         self.io.preflight(target)
     }
     fn events(&self) -> BoxStream<'static, Result<InputEvent, DesktopError>> {
@@ -259,7 +259,7 @@ fn text_inputs() -> [Update; 6] {
 
 #[test]
 fn shift_insert_is_protected_entry_for_key_and_hold_on_both_surface_kinds() {
-    use deskdive::control::policy::PolicyAction;
+    use kdedive::control::policy::PolicyAction;
     let chord = vec!["sHiFt".into(), "INSERT".into()];
     let hold = HoldSpec {
         inputs: HeldGroup::Keys {
@@ -453,11 +453,9 @@ async fn protected_entry_does_not_publish_proposal_or_admission_capture() {
 
 async fn correlated_action(
     control: &ControlHandle,
-    action: deskdive::host::ExternalAction,
-) -> (deskdive::host::ClientId, deskdive::host::RequestState) {
-    use deskdive::host::{
-        ActRequest, ExternalReply, ExternalRequest as R, RequestId, RequestState,
-    };
+    action: kdedive::host::ExternalAction,
+) -> (kdedive::host::ClientId, kdedive::host::RequestState) {
+    use kdedive::host::{ActRequest, ExternalReply, ExternalRequest as R, RequestId, RequestState};
     let local = LocalHost::new(control.clone());
     let host = local.external().unwrap();
     let ExternalReply::Registered(caps) = host.request(R::RegisterClient).await.unwrap() else {
@@ -508,7 +506,7 @@ async fn correlated_action(
 
 #[tokio::test]
 async fn correlated_block_preserves_only_progress_and_refusal_after_a_landed_step() {
-    use deskdive::host::{
+    use kdedive::host::{
         ExternalAction, ExternalReply, ExternalRequest as R, RequestId, RequestState,
         SubmissionOutcome,
     };
@@ -567,7 +565,7 @@ async fn correlated_block_preserves_only_progress_and_refusal_after_a_landed_ste
 
 #[tokio::test]
 async fn correlated_block_aborts_before_protected_review_consumes_the_request() {
-    use deskdive::host::{
+    use kdedive::host::{
         ExternalAction, ExternalReply, ExternalRequest, RequestId, RequestState, SubmissionOutcome,
     };
     let desktop = Arc::new(Desktop::default());
@@ -624,7 +622,7 @@ async fn correlated_block_aborts_before_protected_review_consumes_the_request() 
 
 #[tokio::test]
 async fn editable_backspace_hold_still_requires_review() {
-    use deskdive::host::{ExternalAction, RequestState, SubmissionOutcome};
+    use kdedive::host::{ExternalAction, RequestState, SubmissionOutcome};
     let desktop = Arc::new(Desktop::default());
     let control = desktop.start(Arc::new(NoopDecider)).await;
     let (_, state) = correlated_action(
@@ -650,7 +648,7 @@ async fn editable_backspace_hold_still_requires_review() {
 
 #[tokio::test]
 async fn protected_confirmation_erases_canonical_payload_but_retires_id() {
-    use deskdive::host::{
+    use kdedive::host::{
         ActRequest, ExternalAction, ExternalReply, ExternalRequest as R, RequestId, RequestState,
         SubmissionOutcome,
     };
@@ -770,8 +768,8 @@ async fn late_protected_hold_retires_original_request_before_release_reconciles(
 
 async fn pending_protected_hold(
     early_release: bool,
-) -> (Arc<Desktop>, ControlHandle, deskdive::host::ClientId) {
-    use deskdive::host::ExternalAction;
+) -> (Arc<Desktop>, ControlHandle, kdedive::host::ClientId) {
+    use kdedive::host::ExternalAction;
     let desktop = Arc::new(Desktop {
         finish_press: Some(Default::default()),
         ..Default::default()
@@ -809,7 +807,7 @@ async fn pending_protected_hold(
 async fn check_protected_handoff(
     desktop: &Desktop,
     control: &ControlHandle,
-    client: deskdive::host::ClientId,
+    client: kdedive::host::ClientId,
 ) {
     desktop.finish_press.as_ref().unwrap().notify_one();
     timeout(Duration::from_secs(1), async {
@@ -833,8 +831,8 @@ async fn check_protected_handoff(
     assert!(!desktop.modifier_down.load(Ordering::Relaxed));
 }
 
-async fn assert_hold_retired(control: &ControlHandle, client: deskdive::host::ClientId) {
-    use deskdive::host::{ExternalReply, ExternalRequest, RequestId, RequestState};
+async fn assert_hold_retired(control: &ControlHandle, client: kdedive::host::ClientId) {
+    use kdedive::host::{ExternalReply, ExternalRequest, RequestId, RequestState};
     let local = LocalHost::new(control.clone());
     assert_eq!(
         local
@@ -940,7 +938,7 @@ async fn protected_hold_waits_for_modifier_reconciliation_and_remembers_the_wind
         .await;
     let _ = correlated_action(
         &control,
-        deskdive::host::ExternalAction::Hold(HoldSpec {
+        kdedive::host::ExternalAction::Hold(HoldSpec {
             inputs: HeldGroup::Keys {
                 keys: HeldKeys::One(["Insert".into()]),
                 modifier: Some(Modifier::Shift),
@@ -1398,7 +1396,7 @@ async fn check_headless_review(review_policy: ReviewPolicy) {
     let io = Arc::new(Harness::default());
     let mut cfg = config();
     cfg.review_policy = review_policy;
-    cfg.policy.external = Some(deskdive::config::ExternalPolicy {
+    cfg.policy.external = Some(kdedive::config::ExternalPolicy {
         program: "/bin/sh".into(),
         args: vec![
             "-c".into(),
@@ -1431,8 +1429,8 @@ async fn check_headless_review(review_policy: ReviewPolicy) {
                 event.fact,
                 SessionFact::PolicyEvaluated {
                     decision: PolicyDecision::RequireReview {
-                        source: deskdive::control::policy::ReviewSource::ExternalEvaluator,
-                        reason: deskdive::control::policy::ReviewReason::EvaluatorRequested,
+                        source: kdedive::control::policy::ReviewSource::ExternalEvaluator,
+                        reason: kdedive::control::policy::ReviewReason::EvaluatorRequested,
                     },
                     ..
                 }
@@ -2126,7 +2124,7 @@ async fn invalid_steps_and_zero_timeout_are_rejected_before_desktop_work() {
 
 #[tokio::test(start_paused = true)]
 async fn unverified_and_stale_clicks_preserve_the_prompt_and_allow_an_immediate_answer() {
-    use deskdive::overlay::ReviewActivation;
+    use kdedive::overlay::ReviewActivation;
 
     let io = Arc::new(Harness::default());
     let control = io.start().await;
@@ -2905,7 +2903,7 @@ async fn excluded_apps_reject_the_full_source_before_roi_or_differential_publica
 
 #[test]
 fn excluded_or_unidentified_application_cannot_start_semantic_traversal() {
-    use deskdive::desktop::semantic::{SnapshotBuilder, SnapshotLimits};
+    use kdedive::desktop::semantic::{SnapshotBuilder, SnapshotLimits};
     let binding = FakeDesktop::new().binding().reference;
     let limits = SnapshotLimits {
         nodes: 8,

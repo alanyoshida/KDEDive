@@ -213,7 +213,7 @@ impl Ocr {
     }
 }
 
-const HELPER_ARG: &str = "--deskdive-vision-helper";
+const HELPER_ARG: &str = "--kdedive-vision-helper";
 
 static HELPER: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
 

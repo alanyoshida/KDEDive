@@ -176,9 +176,9 @@ mod tests {
             (AppConfig::default(), ConfigOriginTrust::AccountDefault)
         );
 
-        let dir = home.path().join(".config/deskdive");
+        let dir = home.path().join(".config/kdedive");
         fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("deskdive.toml");
+        let path = dir.join("kdedive.toml");
         fs::write(&path, "[control]\nreview_policy = 'reduced'").unwrap();
         let (app, trust) = load().unwrap();
         assert_eq!(trust, ConfigOriginTrust::AccountDefault);
@@ -195,9 +195,9 @@ mod tests {
         use std::os::unix::fs::symlink;
         let home = tempfile::tempdir().unwrap();
         let load = || load_default(Some(home.path()), home.path());
-        let dir = home.path().join(".config/deskdive");
+        let dir = home.path().join(".config/kdedive");
         fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("deskdive.toml");
+        let path = dir.join("kdedive.toml");
         let target = home.path().join("other.toml");
         symlink(&target, &path).unwrap();
         assert!(load().is_err());

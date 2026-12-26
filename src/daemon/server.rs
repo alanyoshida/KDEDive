@@ -160,7 +160,7 @@ impl From<RecordingError> for IpcResponse {
 }
 
 impl DaemonServer {
-    /// Supply the absolute path of DeskDive's settings file, never a workspace path.
+    /// Supply the absolute path of KDEDive's settings file, never a workspace path.
     pub fn new(
         control: ControlHandle,
         overlay: Arc<dyn Overlay>,
@@ -1097,7 +1097,7 @@ mod tests {
     fn open_console_forwards_only_an_explicit_config() {
         use std::ffi::OsString;
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("deskdive.toml");
+        let path = dir.path().join("kdedive.toml");
         std::fs::write(&path, "version=1\n").unwrap();
         assert_eq!(console_args(&path, false), ["ui"]);
         std::fs::remove_file(&path).unwrap();

@@ -1,9 +1,9 @@
-use deskdive::{
+use futures::future::BoxFuture;
+use kdedive::{
     control::CommandOutcome,
     daemon::{DaemonIpc, IpcRequest, IpcResponse},
     host::IpcHost,
 };
-use futures::future::BoxFuture;
 use std::{
     io,
     sync::{Arc, Mutex},
@@ -72,7 +72,8 @@ pub mod support;
 
 mod resident {
     use super::*;
-    use deskdive::{
+    use futures::stream::{self, BoxStream};
+    use kdedive::{
         audio::{AudioBackend, AudioError},
         config::{AppConfig, EnvFileStore},
         control::{self, SessionState},
@@ -83,7 +84,6 @@ mod resident {
         overlay::FakeOverlay,
         telemetry::JsonlLedger,
     };
-    use futures::stream::{self, BoxStream};
     use std::{path::Path, process::Stdio, time::Duration};
     use tokio::{
         io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
@@ -198,12 +198,12 @@ locale="en"
     #[tokio::test]
     async fn two_clients_audio_failure_follow_up_and_replacement() {
         const NAME: &str = "resident::two_clients_audio_failure_follow_up_and_replacement";
-        if std::env::var_os("DESKDIVE_REPORT_HOME").is_none() {
+        if std::env::var_os("KDEDIVE_REPORT_HOME").is_none() {
             let home = tempfile::tempdir().unwrap();
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", NAME, "--nocapture"])
                 .env("HOME", home.path())
-                .env("DESKDIVE_REPORT_HOME", "1")
+                .env("KDEDIVE_REPORT_HOME", "1")
                 .env_remove("RUST_LOG")
                 .output()
                 .unwrap();
@@ -247,7 +247,7 @@ locale="en"
         assert!(old.prompt_report);
         let nonce = old.instance.unwrap().nonce;
         let cli = |prompt: &str| {
-            tokio::process::Command::new(env!("CARGO_BIN_EXE_deskdive"))
+            tokio::process::Command::new(env!("CARGO_BIN_EXE_kdedive"))
                 .args([
                     "--log",
                     "debug",
@@ -358,7 +358,7 @@ locale="en"
         let task = spawn_ipc_server(default_ipc_endpoint(), next.clone()).unwrap();
         assert!(matches!(
             other.prompt("PRIVATE_STALE".into()).await,
-            Err(deskdive::host::HostError::ProtocolMismatch(_))
+            Err(kdedive::host::HostError::ProtocolMismatch(_))
         ));
         let status = next.control().status().await.unwrap();
         assert!(status.grant_owner.is_none() && !status.error_pause);
@@ -387,7 +387,7 @@ locale="en"
             assert_eq!(record["fields"]["http_status"], 400);
         }
         let record: serde_json::Value = serde_json::from_str(failed[0]).unwrap();
-        assert_eq!(record["target"], "deskdive::control");
+        assert_eq!(record["target"], "kdedive::control");
         let fields = &record["fields"];
         assert_eq!(fields["http_status"], 400);
         for key in [

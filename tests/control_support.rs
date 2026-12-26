@@ -6,7 +6,14 @@ use std::sync::{
 };
 use std::time::Duration;
 
-use deskdive::{
+use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
+use futures::{
+    StreamExt,
+    future::BoxFuture,
+    stream::{self, BoxStream},
+};
+use image::RgbaImage;
+use kdedive::{
     audio::{AudioBackend, AudioError},
     control::{
         Action, ControlConfig, ControlHandle, ControlStatus, Envelope, Update, start_control,
@@ -15,13 +22,6 @@ use deskdive::{
     models::*,
     overlay::*,
 };
-use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
-use futures::{
-    StreamExt,
-    future::BoxFuture,
-    stream::{self, BoxStream},
-};
-use image::RgbaImage;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
@@ -94,7 +94,7 @@ pub struct Harness {
     pub restore_gate: tokio::sync::Mutex<()>,
     pub stall_prompt: AtomicBool,
     pub stall_canvas: AtomicBool,
-    pub pointer_hint: Mutex<Option<deskdive::host::PointerHint>>,
+    pub pointer_hint: Mutex<Option<kdedive::host::PointerHint>>,
     pub pointing_cue: Mutex<Option<NormPoint>>,
     pub applied: Mutex<Vec<(u64, Primitive)>>,
     pub scenes: Mutex<Vec<Scene>>,
@@ -315,8 +315,8 @@ impl DesktopBackend for Harness {
             input_injection: !self.capture_only.load(Ordering::Relaxed),
             physical_input_monitoring: true,
             keyboard_confirmation: false,
-            intervention: Some(deskdive::desktop::InterventionCapability {
-                source: deskdive::desktop::InterventionSource::Fake,
+            intervention: Some(kdedive::desktop::InterventionCapability {
+                source: kdedive::desktop::InterventionSource::Fake,
                 relinquishment_bound: std::time::Duration::from_millis(50),
             }),
         }
@@ -722,10 +722,10 @@ impl Recorder {
             .iter()
             .filter_map(|cue| match &cue.kind {
                 HudCueKind::Voice(Some(line))
-                    if line.phase == deskdive::overlay::VoicePhase::Draft =>
+                    if line.phase == kdedive::overlay::VoicePhase::Draft =>
                 {
                     Some(
-                        line.label(deskdive::i18n::Locale::En)
+                        line.label(kdedive::i18n::Locale::En)
                             .unwrap_or_default()
                             .into(),
                     )

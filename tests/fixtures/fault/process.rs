@@ -7,7 +7,7 @@ use std::{
 };
 use tokio::process::Command;
 
-pub const BIN: &str = env!("CARGO_BIN_EXE_deskdive");
+pub const BIN: &str = env!("CARGO_BIN_EXE_kdedive");
 pub const RUN: &[&str] = &["run", "--headless", "--text-only", "--prompt", PROMPT];
 
 pub struct Home {
@@ -19,7 +19,7 @@ pub struct Home {
 impl Home {
     pub fn new() -> Self {
         let root = tempfile::tempdir().unwrap();
-        let config = root.path().join(".config/deskdive");
+        let config = root.path().join(".config/kdedive");
         fs::create_dir_all(&config).unwrap();
         let logs = root.path().join("logs");
         fs::create_dir(&logs).unwrap();
@@ -27,7 +27,7 @@ impl Home {
     }
 
     pub fn configure(&self, toml: &str) {
-        fs::write(self.config.join("deskdive.toml"), toml).unwrap();
+        fs::write(self.config.join("kdedive.toml"), toml).unwrap();
     }
 
     pub fn command(&self, args: &[&str]) -> Command {
@@ -64,7 +64,7 @@ impl Home {
 
     pub async fn bootstrap_error(&self, code: i32) -> Value {
         let mut cmd = self.command(&["daemon", "run"]);
-        cmd.env("DESKDIVE_DAEMON_BOOTSTRAP", "1");
+        cmd.env("KDEDIVE_DAEMON_BOOTSTRAP", "1");
         let out = run(cmd).await;
         out.exit(code);
         assert!(out.stdout.is_empty());
@@ -119,7 +119,7 @@ impl Home {
             .collect();
         assert_eq!(failures.len(), count, "{log:?}");
         for record in failures {
-            assert_eq!(record["target"], "deskdive::control");
+            assert_eq!(record["target"], "kdedive::control");
             let fields = &record["fields"];
             assert_eq!(fields["stage"], stage);
             assert_eq!(fields["kind"], kind);
@@ -188,8 +188,7 @@ pub mod linux {
 
     impl Display {
         pub fn attach(&self, cmd: &mut Command) {
-            cmd.env("DISPLAY", &self.name)
-                .env("DESKDIVE_SESSION", "x11");
+            cmd.env("DISPLAY", &self.name).env("KDEDIVE_SESSION", "x11");
         }
 
         pub async fn start() -> Self {
@@ -272,7 +271,7 @@ pub mod linux {
             display.attach(&mut cmd);
             let mut child = cmd
                 .arg(home.logs.join("resident.log"))
-                .env("DESKDIVE_DAEMON_BOOTSTRAP", "1")
+                .env("KDEDIVE_DAEMON_BOOTSTRAP", "1")
                 .spawn()
                 .unwrap();
             // The daemon closes its private bootstrap writer only after IPC bind.

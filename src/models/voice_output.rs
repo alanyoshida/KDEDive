@@ -960,7 +960,7 @@ mod tests {
                 .unwrap()
                 .unwrap()
                 .expose(),
-            "deskdive"
+            "kdedive"
         );
         settings.enabled = false;
         assert!(resolve_api_key(&settings, &store).unwrap().is_none());

@@ -449,7 +449,7 @@ impl Owner {
             }
             ErrorReport::Failed(_, _) if self.protected_input => {}
             ErrorReport::Failed(origin, detail) => {
-                tracing::error!(target: "deskdive::control",
+                tracing::error!(target: "kdedive::control",
                 stage = ?detail.stage, kind = ?detail.kind,
                 http_status = detail.http_status, rpc_code = detail.rpc_code, os_error = detail.os_error,
                 session_tag = self.session_tag.as_str(), epoch = origin.epoch.0,
@@ -993,7 +993,7 @@ impl Owner {
                                 self.playback = Some(Box::pin(async move {
                                     if let Err(_error) = fut.await {
                                         tracing::warn!(
-                                            target: "deskdive::control::owner::dialogue",
+                                            target: "kdedive::control::owner::dialogue",
                                             "voice_output_unavailable"
                                         );
                                     }

@@ -1,8 +1,8 @@
 //! Native Wayland policy and portal protocol, without a host display or input devices.
 
-use deskdive::config::ControlSettings;
-use deskdive::control::ActionPacing;
-use deskdive::desktop::{
+use kdedive::config::ControlSettings;
+use kdedive::control::ActionPacing;
+use kdedive::desktop::{
     CaptureRequest, DesktopBackend, DesktopError, FakeDesktop, InputKind, MouseButton, NormPoint,
     Primitive,
 };
@@ -23,8 +23,8 @@ fn wayland_control_requires_opt_in() {
 #[cfg(feature = "wayland")]
 #[test]
 fn kde_uses_remote_desktop_only_with_input_and_monitor_enabled() {
-    use deskdive::desktop::wayland::{CaptureTool, WaylandDesktop};
-    const CHILD: &str = "DESKDIVE_TEST_KDE_CAPTURE";
+    use kdedive::desktop::wayland::{CaptureTool, WaylandDesktop};
+    const CHILD: &str = "KDEDIVE_TEST_KDE_CAPTURE";
     if std::env::var_os(CHILD).is_none() {
         let status = std::process::Command::new(std::env::current_exe().unwrap())
             .env_clear()
@@ -92,8 +92,8 @@ async fn calm_rechecks_physical_distance_after_hover() {
 #[cfg(feature = "wayland")]
 #[test]
 fn stripped_environment_prefers_portal_only_with_session_bus() {
-    use deskdive::desktop::wayland::CaptureTool;
-    const CHILD: &str = "DESKDIVE_EXPECT_CAPTURE";
+    use kdedive::desktop::wayland::CaptureTool;
+    const CHILD: &str = "KDEDIVE_EXPECT_CAPTURE";
     if let Ok(expected) = std::env::var(CHILD) {
         assert_eq!(CaptureTool::detect().name(), expected);
         return;
@@ -137,13 +137,13 @@ fn stripped_environment_prefers_portal_only_with_session_bus() {
 #[cfg(feature = "wayland")]
 #[tokio::test]
 async fn niri_observation_reads_only_focused_window_metadata() {
-    use deskdive::desktop::{
+    use kdedive::desktop::{
         CheckResult, ObservationRef, SurfaceEvidence, TargetBinding, wayland::WaylandDesktop,
     };
     use std::{fs, os::unix::fs::PermissionsExt, time::Duration};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    const CHILD: &str = "DESKDIVE_NIRI_TEST";
+    const CHILD: &str = "KDEDIVE_NIRI_TEST";
     let Some(socket) = std::env::var_os(CHILD) else {
         let dir = tempfile::tempdir().unwrap();
         let grim = dir.path().join("grim");
@@ -220,19 +220,19 @@ async fn niri_observation_reads_only_focused_window_metadata() {
 #[cfg(feature = "wayland")]
 #[tokio::test]
 async fn guarded_workflow_never_queries_hyprctl_per_step() {
-    use deskdive::desktop::{
+    use kdedive::desktop::{
         CheckResult, ObservationRef, SurfaceEvidence, TargetBinding, WindowIdentity,
         wayland::WaylandDesktop,
     };
     use std::{fs, os::unix::fs::PermissionsExt};
-    const CHILD: &str = "DESKDIVE_HYPR_CALLS";
+    const CHILD: &str = "KDEDIVE_HYPR_CALLS";
     let Some(calls) = std::env::var_os(CHILD) else {
         let dir = tempfile::tempdir().unwrap();
         let command = dir.path().join("hyprctl");
         fs::write(
             &command,
             r#"#!/bin/sh
-echo "$2" >> "$DESKDIVE_HYPR_CALLS"
+echo "$2" >> "$KDEDIVE_HYPR_CALLS"
 echo '[{"name":"DP-1","x":0,"y":0,"width":64,"height":32,"scale":1,"transform":0}]'
 "#,
         )

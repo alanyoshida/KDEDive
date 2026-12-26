@@ -1,6 +1,6 @@
 use std::{fs, os::unix::fs::MetadataExt, path::Path, process::Command};
 
-use deskdive::{
+use kdedive::{
     control::{ClaimError, DesktopClaim},
     runtime_scope::{RuntimePaths, RuntimeScope},
     session,
@@ -12,7 +12,7 @@ fn paths(root: &Path, display: &str) -> RuntimePaths {
 
 #[test]
 fn screen_is_pinned_but_only_the_server_scopes_runtime_state() {
-    let root = Path::new("/account/.config/deskdive/run");
+    let root = Path::new("/account/.config/kdedive/run");
     for (name, display, screen) in [
         (":91", 91, 0),
         (":91.0", 91, 0),
@@ -30,13 +30,13 @@ fn screen_is_pinned_but_only_the_server_scopes_runtime_state() {
         let paths = paths(root, name);
         assert_eq!(paths.root, root);
         assert_eq!(paths.scoped, root.join(format!("x11-{display}")));
-        assert_eq!(paths.endpoint, paths.scoped.join("deskdive.sock"));
+        assert_eq!(paths.endpoint, paths.scoped.join("kdedive.sock"));
     }
 }
 
 #[test]
 fn remote_or_ambiguous_addresses_never_create_a_server_namespace() {
-    let root = Path::new("/account/.config/deskdive/run");
+    let root = Path::new("/account/.config/kdedive/run");
     for name in [
         "",
         "localhost:91",
@@ -59,7 +59,7 @@ fn remote_or_ambiguous_addresses_never_create_a_server_namespace() {
         );
         let paths = paths(root, name);
         assert_eq!(paths.scoped, root);
-        assert_eq!(paths.endpoint, root.join("deskdive.sock"));
+        assert_eq!(paths.endpoint, root.join("kdedive.sock"));
     }
 }
 
@@ -96,7 +96,7 @@ fn separate_servers_coexist_but_same_server_and_global_owners_conflict() {
 
 #[test]
 fn process_selection_ignores_redirected_home_and_keeps_wayland_global() {
-    const CASE: &str = "DESKDIVE_TEST_SCOPE";
+    const CASE: &str = "KDEDIVE_TEST_SCOPE";
     if let Ok(case) = std::env::var(CASE) {
         if case == "requested" {
             session::set_requested(session::Session::Wayland);
@@ -136,8 +136,8 @@ fn process_selection_ignores_redirected_home_and_keeps_wayland_global() {
         ("requested", "XDG_SESSION_TYPE", "x11"),
         ("wayland", "XDG_SESSION_TYPE", "wayland"),
         ("ambiguous", "WAYLAND_DISPLAY", "wayland-0"),
-        ("override", "DESKDIVE_SESSION", "wl"),
-        ("invalid", "DESKDIVE_SESSION", "typo"),
+        ("override", "KDEDIVE_SESSION", "wl"),
+        ("invalid", "KDEDIVE_SESSION", "typo"),
     ] {
         let status = Command::new(std::env::current_exe().unwrap())
             .env_clear()

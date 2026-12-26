@@ -5,7 +5,11 @@ pub mod support;
 use std::{sync::Arc, time::Duration};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use deskdive::{
+use futures::{
+    SinkExt, StreamExt,
+    channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded},
+};
+use kdedive::{
     control::{
         Action, ControlHandle, ExecutionMode, PauseCause, ResultMsg, SessionEvent, SessionState,
         Update, start_control,
@@ -19,10 +23,6 @@ use deskdive::{
         ModelBundle, ModelCapabilities, ModelError, NoopDecider, Output, ProfileConfig, Target,
         aggregate, brain, speech,
     },
-};
-use futures::{
-    SinkExt, StreamExt,
-    channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded},
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -94,7 +94,7 @@ async fn handshake(listener: &TcpListener) -> (Socket, Value) {
 
 #[tokio::test]
 async fn gemini_live_probe_uses_the_selected_voice_and_generation_settings() {
-    use deskdive::config::{EnvFileStore, ProviderConfig};
+    use kdedive::config::{EnvFileStore, ProviderConfig};
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let provider = ProviderConfig {
@@ -112,7 +112,7 @@ async fn gemini_live_probe_uses_the_selected_voice_and_generation_settings() {
     let store = EnvFileStore::new(temp.path().join("env"));
     let ((_, setup), authenticated) = tokio::join!(
         live_setup(&listener),
-        deskdive::models::routing::authenticate_realtime(&provider, &store)
+        kdedive::models::routing::authenticate_realtime(&provider, &store)
     );
     assert!(authenticated);
     assert_eq!(
@@ -474,7 +474,7 @@ async fn live_only_counts_consecutive_bad_calls_and_stops_before_the_third_corre
 
 #[tokio::test]
 async fn spending_limit_blocks_gemini_text_audio_and_encoded_video() {
-    use deskdive::desktop::DesktopBackend;
+    use kdedive::desktop::DesktopBackend;
     let frame = support::Harness::default()
         .observe(Default::default())
         .await
@@ -488,7 +488,7 @@ async fn spending_limit_blocks_gemini_text_audio_and_encoded_video() {
         },
     ] {
         let mut ctx = live_context("budget");
-        ctx.budget = Some(deskdive::models::BudgetGuard::new(|| true));
+        ctx.budget = Some(kdedive::models::BudgetGuard::new(|| true));
         let (mut live, _listener) = Live::open_with_context(ctx).await;
         live.input.unbounded_send(input).unwrap();
         let packet = timeout(Duration::from_secs(3), live.socket.next())
@@ -509,7 +509,7 @@ async fn spending_limit_stops_gemini_results_and_schema_feedback() {
         let spent = Arc::new(AtomicBool::new(false));
         let meter = spent.clone();
         let mut ctx = live_context("budget");
-        ctx.budget = Some(deskdive::models::BudgetGuard::new(move || {
+        ctx.budget = Some(kdedive::models::BudgetGuard::new(move || {
             meter.load(Ordering::SeqCst)
         }));
         let (mut live, _listener) = Live::open_with_context(ctx).await;
@@ -882,7 +882,7 @@ async fn duplex_correction_requires_local_confirm_then_barge_in_keeps_the_same_s
 
 #[tokio::test]
 async fn live_tool_response_waits_for_the_clean_post_action_image() {
-    use deskdive::{
+    use kdedive::{
         control::{CommandOrigin, Evidence},
         models::Verdict,
     };
@@ -913,7 +913,7 @@ async fn live_tool_response_waits_for_the_clean_post_action_image() {
     assert!(initial["realtimeInput"]["video"].is_object());
     let Some(Ok(BrainEvent::FrameDelivery {
         epoch,
-        delivery: deskdive::frame::FrameDelivery::Sent(id),
+        delivery: kdedive::frame::FrameDelivery::Sent(id),
     })) = live.events.next().await
     else {
         panic!("expected a clean baseline");
@@ -967,7 +967,7 @@ async fn live_tool_response_waits_for_the_clean_post_action_image() {
         live.events.next().await.unwrap().unwrap(),
         BrainEvent::FrameDelivery {
             epoch,
-            delivery: deskdive::frame::FrameDelivery::Sent(id)
+            delivery: kdedive::frame::FrameDelivery::Sent(id)
         }
     );
     let packet = receive(&mut live.socket).await;
@@ -1375,7 +1375,7 @@ async fn aggregate_distinguishes_typed_withdrawal_from_ordinary_cancellation() {
 
 #[tokio::test]
 async fn aggregate_owner_accepts_only_matching_frame_acks_and_distinguishes_pointing_views() {
-    use deskdive::{host::ClientId, models::LifecycleCapabilities};
+    use kdedive::{host::ClientId, models::LifecycleCapabilities};
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let mut gateway = aggregate::build_with_lifecycle(
         &ProfileConfig {
@@ -1578,7 +1578,7 @@ async fn click_confirm(
     io: &support::Harness,
     control: &ControlHandle,
     id: u64,
-) -> Result<ResultMsg, Arc<deskdive::control::ControlError>> {
+) -> Result<ResultMsg, Arc<kdedive::control::ControlError>> {
     let mut outcomes = control.review_outcomes();
     io.confirm(id);
     let (attempt, result) = tokio::time::timeout(Duration::from_secs(3), outcomes.recv())
@@ -1595,7 +1595,7 @@ async fn guide_restricts_live_tools_and_accounts_for_terminal_usage() {
     let (_input, rx) = unbounded();
     let ctx = Ctx {
         budget: None,
-        execution_mode: deskdive::control::ExecutionMode::Guide,
+        execution_mode: kdedive::control::ExecutionMode::Guide,
         command_origin: None,
         memory: Default::default(),
         session_id: "guide".into(),
@@ -1651,7 +1651,7 @@ async fn guide_restricts_live_tools_and_accounts_for_terminal_usage() {
 async fn live_local_eviction_reuses_the_socket_until_one_granted_go_away() {
     use brain::{EpochRotation, history::EpochRotationReason};
     let mut ctx = live_context("compaction");
-    ctx.execution_mode = deskdive::control::ExecutionMode::Guide;
+    ctx.execution_mode = kdedive::control::ExecutionMode::Guide;
     let (mut live, listener) = Live::open_with_context(ctx).await;
     let Some(Ok(BrainEvent::EpochStarted {
         connection_id,
@@ -1798,7 +1798,7 @@ async fn live_local_eviction_reuses_the_socket_until_one_granted_go_away() {
 #[tokio::test]
 async fn withdrawing_one_sibling_discards_the_whole_staged_turn_before_rotation() {
     let mut ctx = live_context("withdrawal");
-    ctx.execution_mode = deskdive::control::ExecutionMode::Guide;
+    ctx.execution_mode = kdedive::control::ExecutionMode::Guide;
     let (mut live, listener) = Live::open_with_context(ctx).await;
     assert!(matches!(
         live.events.next().await,
@@ -1884,7 +1884,7 @@ async fn withdrawing_one_sibling_discards_the_whole_staged_turn_before_rotation(
 
 #[tokio::test]
 async fn live_commits_frame_then_drains_before_replacing_the_prefix() {
-    use deskdive::{
+    use kdedive::{
         config::EpochSnapshot,
         control::ExecutionMode,
         frame::FrameDelivery,
@@ -1898,7 +1898,7 @@ async fn live_commits_frame_then_drains_before_replacing_the_prefix() {
     // The first upload exhausts the budget. Flush and rotation must still work.
     let meter = brain.clone();
     let ctx = Ctx {
-        budget: Some(deskdive::models::BudgetGuard::new(move || {
+        budget: Some(kdedive::models::BudgetGuard::new(move || {
             meter.usage().images_sent > 0
         })),
         execution_mode: ExecutionMode::Guide,
@@ -1937,7 +1937,7 @@ async fn live_commits_frame_then_drains_before_replacing_the_prefix() {
         image::Rgba(seed.to_le_bytes())
     });
     tx.unbounded_send(BrainInput::Observation {
-        observation: deskdive::desktop::Observation {
+        observation: kdedive::desktop::Observation {
             observation_id: 11,
             captured_at: Instant::now(),
             bounds: Rect {
@@ -2042,9 +2042,9 @@ async fn routed_live() -> (TcpListener, Arc<support::Harness>, ControlHandle) {
 }
 
 async fn routed_live_with_config(
-    config: deskdive::control::ControlConfig,
+    config: kdedive::control::ControlConfig,
 ) -> (TcpListener, Arc<support::Harness>, ControlHandle) {
-    use deskdive::models::routing::{RoutingConfig, build_models};
+    use kdedive::models::routing::{RoutingConfig, build_models};
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let routes = RoutingConfig::from_toml_str(&format!(
         r#"
@@ -2077,8 +2077,8 @@ async fn routed_live_with_config(
 
 #[tokio::test]
 async fn owner_memory_reload_preserves_the_late_turn_once_with_empty_or_nonempty_history() {
-    use deskdive::config::MemoryStore;
-    const CHILD: &str = "DESKDIVE_TEST_LIVE_RELOAD_HOME";
+    use kdedive::config::MemoryStore;
+    const CHILD: &str = "KDEDIVE_TEST_LIVE_RELOAD_HOME";
     let Some(home) = std::env::var_os(CHILD) else {
         let dir = tempfile::tempdir().unwrap();
         let status = std::process::Command::new(std::env::current_exe().unwrap())
@@ -2097,7 +2097,7 @@ async fn owner_memory_reload_preserves_the_late_turn_once_with_empty_or_nonempty
         return;
     };
     let store = MemoryStore::new(
-        std::path::PathBuf::from(home).join(".config/deskdive"),
+        std::path::PathBuf::from(home).join(".config/kdedive"),
         &Default::default(),
     )
     .unwrap();
@@ -2180,7 +2180,7 @@ async fn owner_memory_reload_preserves_the_late_turn_once_with_empty_or_nonempty
 
 #[tokio::test]
 async fn standalone_live_reload_splices_a_late_commit_once_even_with_an_empty_replacement() {
-    use deskdive::{
+    use kdedive::{
         config::{EpochSnapshot, MemoryRevision, MemorySnapshot},
         models::brain::{EpochRotation, history::EpochRotationReason},
     };
@@ -2286,7 +2286,7 @@ async fn standalone_live_reload_splices_a_late_commit_once_even_with_an_empty_re
 
 #[tokio::test]
 async fn gemini_prefix_keeps_fixed_instructions_stable_across_direct_and_routed_rotations() {
-    use deskdive::models::routing::{RoutingConfig, build_models};
+    use kdedive::models::routing::{RoutingConfig, build_models};
     for (routed, enabled) in [(false, true), (true, true), (true, false)] {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let routes = RoutingConfig::from_toml_str(&format!(
@@ -2317,7 +2317,7 @@ async fn gemini_prefix_keeps_fixed_instructions_stable_across_direct_and_routed_
             .unwrap()
         };
         let mut ctx = live_context("prefix");
-        ctx.execution_mode = deskdive::control::ExecutionMode::Guide;
+        ctx.execution_mode = kdedive::control::ExecutionMode::Guide;
         let (input, rx) = unbounded();
         let mut events = brain.open(ctx, rx.boxed());
         let ((mut old, first), event) = tokio::join!(live_setup(&listener), events.next());
@@ -2406,7 +2406,7 @@ async fn pointing_session_with_receipts(
         scroll: 0,
     });
     if companion {
-        source.monitors.push(deskdive::desktop::MonitorInfo {
+        source.monitors.push(kdedive::desktop::MonitorInfo {
             id: "primary".into(),
             bounds: source.bounds,
             scale_factor: 1.0,
@@ -2492,7 +2492,7 @@ async fn a_stalled_pointing_canvas_cannot_block_physical_escape() {
 
 #[tokio::test]
 async fn pointer_hint_is_replaced_by_physical_f8_and_only_the_clear_restores_clean_evidence() {
-    use deskdive::host::{
+    use kdedive::host::{
         CompanionSignal, ExternalHost, ExternalReply, ExternalRequest, PointerHint,
     };
 
@@ -2582,7 +2582,7 @@ async fn pointer_hint_is_replaced_by_physical_f8_and_only_the_clear_restores_cle
     assert!(clear.acknowledged_baseline.is_none());
     assert_eq!(
         clear.inference_ack(exchange, clear.frame, Some(initial)),
-        Some(deskdive::frame::FrameDelivery::Sent(
+        Some(kdedive::frame::FrameDelivery::Sent(
             initial.source.observation_id.get()
         ))
     );
@@ -3041,7 +3041,7 @@ async fn ordinary_utterances_share_one_socket_then_rotate_while_listening() {
 #[tokio::test]
 async fn initial_memory_snapshot_is_not_read_again_on_reopen() {
     // Run with a private HOME without changing any parallel test's environment.
-    const CHILD: &str = "DESKDIVE_TEST_REALTIME_HOME";
+    const CHILD: &str = "KDEDIVE_TEST_REALTIME_HOME";
     let Some(home) = std::env::var_os(CHILD) else {
         let dir = tempfile::tempdir().unwrap();
         let status = std::process::Command::new(std::env::current_exe().unwrap())
@@ -3059,8 +3059,8 @@ async fn initial_memory_snapshot_is_not_read_again_on_reopen() {
         assert!(status.success());
         return;
     };
-    let root = std::path::PathBuf::from(home).join(".config/deskdive");
-    let store = deskdive::config::MemoryStore::new(&root, &Default::default()).unwrap();
+    let root = std::path::PathBuf::from(home).join(".config/kdedive");
+    let store = kdedive::config::MemoryStore::new(&root, &Default::default()).unwrap();
     store
         .replace(store.load().unwrap().revision, "pinned preference")
         .unwrap();
@@ -3071,7 +3071,7 @@ async fn initial_memory_snapshot_is_not_read_again_on_reopen() {
         ctx.memory.enabled = true;
         ctx.generation_id = generation;
         if generation == 3 {
-            ctx.execution_mode = deskdive::control::ExecutionMode::Guide;
+            ctx.execution_mode = kdedive::control::ExecutionMode::Guide;
         }
         let mut events = brain.open(ctx, futures::stream::pending().boxed());
         let ((mut ws, setup), event) = tokio::join!(live_setup(&listener), events.next());

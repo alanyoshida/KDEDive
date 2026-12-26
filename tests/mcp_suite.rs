@@ -11,7 +11,7 @@ use std::{
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use deskdive::{
+use kdedive::{
     config::AppConfig,
     control::{
         AppScope, ControlHandle, ExecutionMode, GrantOwner, ReviewPolicy, ReviewStatus,
@@ -169,7 +169,7 @@ fn check_retired_receipt(replies: &[Value], policy: &str) {
 }
 
 async fn queued_handoff_replies(policy: Option<&str>, attached: bool, pooled: bool) -> Vec<Value> {
-    use deskdive::{desktop::TextEntryEvidence, mcp::serve_rw_standalone};
+    use kdedive::{desktop::TextEntryEvidence, mcp::serve_rw_standalone};
     use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, duplex};
     let io = Arc::new(Harness {
         entry: Some(TextEntryEvidence::Protected),
@@ -242,7 +242,7 @@ async fn queued_handoff_replies(policy: Option<&str>, attached: bool, pooled: bo
 
 #[tokio::test]
 async fn queued_base64_backpressures_observations_but_never_stop() {
-    use deskdive::{
+    use kdedive::{
         daemon::{DaemonIpc, IpcRequest, IpcResponse},
         host::{ExternalReply, ObserveResult},
     };
@@ -323,7 +323,7 @@ async fn attached_handoff_closes_partial_json_before_acknowledging_retirement() 
 }
 
 async fn stalled_stdout_image(attached: bool) {
-    use deskdive::{
+    use kdedive::{
         control::{Action, Update},
         desktop::TextEntryEvidence,
         mcp::serve_rw_standalone,
@@ -388,7 +388,7 @@ async fn stalled_stdout_image(attached: bool) {
 
 #[tokio::test]
 async fn negotiated_controller_requires_retirement_ack_before_manual_entry() {
-    use deskdive::{
+    use kdedive::{
         control::{Action, Update},
         desktop::TextEntryEvidence,
         surface::{ConnectionBinding, ConnectionScope, local::LocalListener},
@@ -576,7 +576,7 @@ async fn handshake_and_tool_discovery_are_one_frame_per_request_and_silent_for_n
         let wire = &status["host_capabilities"];
         assert!(wire["operations"]["semantic_only"].is_boolean());
         let caps: HostCapabilities = serde_json::from_value(wire.clone()).unwrap();
-        assert_eq!(caps.surface.kind, deskdive::surface::SurfaceKind::Native);
+        assert_eq!(caps.surface.kind, kdedive::surface::SurfaceKind::Native);
         assert!(caps.operations.observe && caps.operations.annotate && caps.operations.get_result);
         assert!(caps.action_admission);
         assert_eq!(caps.surface.max_hold_ms, 0);
@@ -879,7 +879,7 @@ async fn discovery_and_request_metadata_do_not_change_legacy_tool_contracts() {
     assert!(result["capabilities"]["tools"].is_object());
     assert_eq!(
         result["_meta"]["io.modelcontextprotocol/serverInfo"]["name"],
-        "deskdive"
+        "kdedive"
     );
     assert_eq!(replies[1]["error"]["code"], -32022);
     assert_eq!(replies[1]["error"]["data"]["supported"], versions);
@@ -982,7 +982,7 @@ async fn result_wait_validates_bounds_and_times_out_with_the_current_review() {
 
 #[tokio::test(start_paused = true)]
 async fn result_wait_keeps_the_first_registration_across_a_daemon_restart() {
-    use deskdive::{
+    use kdedive::{
         daemon::{DaemonIpc, ExternalIpcRequest, IpcRequest, IpcResponse},
         host::{ClientId, ExternalReply, ExternalRequest, RequestId, RequestState},
     };
@@ -1129,12 +1129,12 @@ struct ReviewPeer {
     lose_act_reply: bool,
 }
 
-impl deskdive::daemon::DaemonIpc for ReviewPeer {
+impl kdedive::daemon::DaemonIpc for ReviewPeer {
     fn request(
         &self,
-        request: deskdive::daemon::IpcRequest,
-    ) -> futures::future::BoxFuture<'_, std::io::Result<deskdive::daemon::IpcResponse>> {
-        use deskdive::{
+        request: kdedive::daemon::IpcRequest,
+    ) -> futures::future::BoxFuture<'_, std::io::Result<kdedive::daemon::IpcResponse>> {
+        use kdedive::{
             daemon::{ExternalIpcRequest, IpcRequest, IpcResponse},
             host::{ExternalReply, ExternalRequest},
         };
@@ -1168,7 +1168,7 @@ impl deskdive::daemon::DaemonIpc for ReviewPeer {
 
 #[tokio::test]
 async fn attached_status_refreshes_review_without_rebinding_or_guessing_missing_fields() {
-    use deskdive::{control::PauseCause, overlay::OverlayEvent};
+    use kdedive::{control::PauseCause, overlay::OverlayEvent};
     let unattended = review_status(ReviewPolicy::Unattended);
     let standard = review_status(ReviewPolicy::Standard);
     let reduced = review_status(ReviewPolicy::Reduced);
@@ -1270,7 +1270,7 @@ async fn attached_status_refreshes_review_without_rebinding_or_guessing_missing_
 
 #[tokio::test]
 async fn standalone_and_attached_review_status_with_hidden_hud_or_no_display() {
-    use deskdive::{
+    use kdedive::{
         control::start_control,
         mcp::serve_rw_standalone,
         models::routing::{RoutingConfig, build_models},
@@ -1722,7 +1722,7 @@ async fn session_reset_renegotiates_registration_and_forgets_views_and_replay_so
 
 #[tokio::test]
 async fn only_the_selected_mcp_client_can_take_a_hud_command() {
-    use deskdive::overlay::OverlayEvent;
+    use kdedive::overlay::OverlayEvent;
 
     let io = Arc::new(Harness::default());
     let control = io.start().await;
@@ -1818,7 +1818,7 @@ async fn only_the_selected_mcp_client_can_take_a_hud_command() {
 }
 
 async fn rejected_before_ipc(requests: &[Value]) -> Vec<Value> {
-    use deskdive::daemon::{DaemonIpc, IpcRequest, IpcResponse};
+    use kdedive::daemon::{DaemonIpc, IpcRequest, IpcResponse};
 
     struct NoRequests;
     impl DaemonIpc for NoRequests {
@@ -2033,7 +2033,7 @@ async fn semantic_correlation_is_private_to_a_compatible_delivered_view() {
 
 #[tokio::test]
 async fn semantic_only_negotiation_never_falls_back_to_images_or_replaces_a_crop() {
-    use deskdive::{
+    use kdedive::{
         daemon::{DaemonIpc, ExternalIpcRequest, IpcRequest, IpcResponse},
         desktop::{SemanticSnapshot, WindowIdentity, semantic::SemanticNode},
         host::{ExternalReply, ExternalRequest},
@@ -2478,7 +2478,7 @@ async fn attached(control: &ControlHandle, request: Value) -> Value {
 }
 
 async fn assert_invalid_before_submit(requests: &[Value]) {
-    use deskdive::{
+    use kdedive::{
         config::AppConfig,
         daemon::{DaemonIpc, DaemonServer, IpcRequest, IpcResponse},
         mcp::serve_rw_over_ipc,
@@ -2957,7 +2957,7 @@ async fn attached_mcp_keeps_the_grant_through_local_review_and_execution_after_d
     assert_eq!(review_id, id);
     assert!(matches!(
         outcome.unwrap(),
-        deskdive::control::ResultMsg::Executed { .. }
+        kdedive::control::ResultMsg::Executed { .. }
     ));
     assert!(io.checks.lock().unwrap().is_empty());
     assert_eq!(io.applied.lock().unwrap().len(), 1);
@@ -3306,9 +3306,9 @@ async fn mcp_delete_requires_local_review_no_tool_can_confirm_or_bypass_it() {
         SessionState::Reviewing
     );
     for key in ["Ctrl", "Enter"] {
-        io.input.push(deskdive::desktop::InputEvent {
+        io.input.push(kdedive::desktop::InputEvent {
             server_time_ms: None,
-            source: deskdive::desktop::InputSource::Synthetic,
+            source: kdedive::desktop::InputSource::Synthetic,
             at: tokio::time::Instant::now(),
             kind: InputKind::Key {
                 key: key.into(),
@@ -3437,7 +3437,8 @@ async fn pipelined_stop_does_not_wait_for_a_long_action_or_unblock_queued_input(
 
 #[tokio::test]
 async fn partial_holds_and_uncertain_writes_keep_receipts_even_when_cleanup_fails() {
-    use deskdive::{
+    use futures::{future::BoxFuture, stream::BoxStream};
+    use kdedive::{
         control::{HeldGroup, HeldInputs, RefusalCode, start_control},
         desktop::{
             Capabilities, CaptureRequest, CheckResult, DesktopBackend, DesktopError, InputEvent,
@@ -3445,7 +3446,6 @@ async fn partial_holds_and_uncertain_writes_keep_receipts_even_when_cleanup_fail
         },
         models::routing::{RoutingConfig, build_models},
     };
-    use futures::{future::BoxFuture, stream::BoxStream};
     use std::sync::atomic::AtomicBool;
     use tokio_util::sync::CancellationToken;
 
@@ -3485,7 +3485,7 @@ async fn partial_holds_and_uncertain_writes_keep_receipts_even_when_cleanup_fail
         }
         fn text_entry_evidence(
             &self,
-        ) -> BoxFuture<'_, Result<deskdive::desktop::TextEntryEvidence, DesktopError>> {
+        ) -> BoxFuture<'_, Result<kdedive::desktop::TextEntryEvidence, DesktopError>> {
             self.io.text_entry_evidence()
         }
         fn press_group(
@@ -3601,7 +3601,7 @@ async fn partial_holds_and_uncertain_writes_keep_receipts_even_when_cleanup_fail
 
 #[tokio::test]
 async fn scoped_release_and_lookup_overtake_queued_requests_during_a_hold() {
-    use deskdive::{
+    use kdedive::{
         control::{StepRef, start_control},
         daemon::{DaemonIpc, ExternalIpcRequest, IpcRequest, IpcResponse},
         host::{ExternalRequest, RequestId},
@@ -3633,7 +3633,7 @@ async fn scoped_release_and_lookup_overtake_queued_requests_during_a_hold() {
                     })
                 );
                 let mut response = self.ipc.request(request).await?;
-                if let IpcResponse::External(deskdive::host::ExternalReply::Registered(caps)) =
+                if let IpcResponse::External(kdedive::host::ExternalReply::Registered(caps)) =
                     &mut response
                 {
                     caps.review = Some(review_status(ReviewPolicy::Standard));
@@ -3666,7 +3666,7 @@ async fn scoped_release_and_lookup_overtake_queued_requests_during_a_hold() {
     for remote in [false, true] {
         let desktop = Arc::new(FakeDesktop::new());
         let control = start_control(
-            deskdive::control::ControlConfig {
+            kdedive::control::ControlConfig {
                 max_hold_ms: 1000,
                 ..config()
             },
@@ -4011,7 +4011,7 @@ async fn invalid_roi_on_another_monitor_keeps_the_last_visible_action_frame() {
 
 #[tokio::test]
 async fn ipc_observation_preserves_monitor_window_and_pointer_geometry() {
-    use deskdive::{
+    use kdedive::{
         config::AppConfig,
         daemon::{DaemonServer, LocalIpcClient, spawn_ipc_server},
         desktop::WindowInfo,
@@ -4046,7 +4046,7 @@ async fn ipc_observation_preserves_monitor_window_and_pointer_geometry() {
     let dir = tempfile::tempdir().unwrap();
     let server = DaemonServer::new(
         control,
-        Arc::new(deskdive::overlay::FakeOverlay::new()),
+        Arc::new(kdedive::overlay::FakeOverlay::new()),
         dir.path().join("app.toml"),
         &AppConfig::default(),
         JsonlLedger::new(dir.path().join("logs")).unwrap(),
@@ -4102,7 +4102,7 @@ async fn ipc_observation_preserves_monitor_window_and_pointer_geometry() {
 
 #[tokio::test]
 async fn guide_can_draw_but_review_rejects_canvas_changes_on_both_transports() {
-    use deskdive::{
+    use kdedive::{
         config::AppConfig,
         daemon::{DaemonServer, LocalIpcClient, spawn_ipc_server},
         mcp::serve_rw_over_ipc,
@@ -4180,7 +4180,7 @@ async fn guide_can_draw_but_review_rejects_canvas_changes_on_both_transports() {
 
 #[tokio::test]
 async fn headless_overlay_refuses_confirmation_gated_actions_without_entering_reviewing() {
-    use deskdive::{
+    use kdedive::{
         config::AppConfig,
         daemon::{DaemonServer, LocalIpcClient, spawn_ipc_server},
         mcp::serve_rw_over_ipc,
@@ -4318,7 +4318,7 @@ async fn headless_overlay_refuses_confirmation_gated_actions_without_entering_re
 
 #[tokio::test]
 async fn pointer_actions_map_a_point_in_the_observed_monitor_frame() {
-    use deskdive::desktop::{CaptureRequest, DesktopBackend};
+    use kdedive::desktop::{CaptureRequest, DesktopBackend};
     // Issue #106: a primary monitor narrower than the virtual desktop.
     let display = |id: &str, x, width| MonitorInfo {
         id: id.into(),
@@ -4458,7 +4458,7 @@ async fn mcp_rejects_return_observation_after_cropped_observe_until_full_observe
 
 #[tokio::test]
 async fn guide_mcp_keeps_annotations_on_the_drawn_monitor() {
-    use deskdive::overlay::{AnnotationLifecycle, AnnotationOwner, OverlayShape};
+    use kdedive::overlay::{AnnotationLifecycle, AnnotationOwner, OverlayShape};
     let display = |id: &str, x, y, width, height| MonitorInfo {
         id: id.into(),
         bounds: Rect {
@@ -4680,11 +4680,11 @@ async fn guide_mcp_keeps_annotations_on_the_drawn_monitor() {
 type StandalonePipe = (
     tokio::io::WriteHalf<tokio::io::DuplexStream>,
     tokio::io::Lines<tokio::io::BufReader<tokio::io::ReadHalf<tokio::io::DuplexStream>>>,
-    tokio::task::JoinHandle<Result<(), deskdive::mcp::McpError>>,
+    tokio::task::JoinHandle<Result<(), kdedive::mcp::McpError>>,
 );
 
 fn spawn_standalone_pipe(control: ControlHandle) -> StandalonePipe {
-    use deskdive::mcp::serve_rw_standalone;
+    use kdedive::mcp::serve_rw_standalone;
     use tokio::io::{AsyncBufReadExt, BufReader, duplex};
 
     let (client, server_io) = duplex(4096);
@@ -4717,7 +4717,7 @@ async fn recv_rpc(
 
 #[tokio::test]
 async fn pooled_controller_serves_five_clients_and_twenty_requests_with_independent_watermarks() {
-    use deskdive::host::{ClientId, ExternalHost, ExternalRequest};
+    use kdedive::host::{ClientId, ExternalHost, ExternalRequest};
     use std::collections::HashSet;
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, duplex};
 
@@ -5098,7 +5098,7 @@ fn claimed_server(
     dir: &std::path::Path,
     control: ControlHandle,
 ) -> (std::path::PathBuf, DaemonServer) {
-    use deskdive::control::{ClaimError, DesktopClaim};
+    use kdedive::control::{ClaimError, DesktopClaim};
     let run_dir = dir.join("run");
     let claim = DesktopClaim::try_acquire(&run_dir).unwrap();
     let server = DaemonServer::new_with_options(
@@ -5164,7 +5164,7 @@ async fn standalone_stop_and_cancel_pass_32_completed_replies_on_blocked_stdout(
     let control = Arc::new(Harness::default()).start().await;
     let (client, server) = duplex(128);
     let (reader, writer) = tokio::io::split(server);
-    let task = tokio::spawn(deskdive::mcp::serve_rw_standalone(
+    let task = tokio::spawn(kdedive::mcp::serve_rw_standalone(
         control.clone(),
         BufReader::new(reader),
         writer,
@@ -5244,7 +5244,7 @@ async fn overloaded_stdout_reserves_control_replies_and_still_reaches_stop() {
     })
     .await
     .expect("Stop must reach Owner even when busy replies are saturated");
-    assert!(matches!(result, Err(deskdive::mcp::McpError::Io(_))));
+    assert!(matches!(result, Err(kdedive::mcp::McpError::Io(_))));
     // One partial write, 32 completed pings, 32 busy errors and two controls.
     assert_eq!(replies.len(), 67);
     assert!(replies[..33].iter().all(|r| r["result"] == json!({})));
@@ -5267,7 +5267,7 @@ async fn standalone_stop_passes_a_full_queue_and_flushes_a_partial_write_without
     let control = io.start().await;
     let (mut client, server) = duplex(128);
     let (reader, writer) = tokio::io::split(server);
-    let task = tokio::spawn(deskdive::mcp::serve_rw_standalone(
+    let task = tokio::spawn(kdedive::mcp::serve_rw_standalone(
         control.clone(),
         BufReader::new(reader),
         writer,
@@ -5299,7 +5299,7 @@ async fn standalone_stop_passes_a_full_queue_and_flushes_a_partial_write_without
 
 #[tokio::test]
 async fn standalone_mcp_flushes_session_stop_reply_and_releases_runtime_lock_without_eof() {
-    use deskdive::control::DesktopClaim;
+    use kdedive::control::DesktopClaim;
     use std::time::Duration;
 
     let dir = tempfile::tempdir().unwrap();
@@ -5333,7 +5333,7 @@ async fn standalone_mcp_flushes_session_stop_reply_and_releases_runtime_lock_wit
 
 #[tokio::test]
 async fn standalone_mcp_exits_and_releases_runtime_lock_on_external_hud_stop_while_idle() {
-    use deskdive::{control::DesktopClaim, overlay::OverlayEvent};
+    use kdedive::{control::DesktopClaim, overlay::OverlayEvent};
     use std::time::Duration;
 
     let dir = tempfile::tempdir().unwrap();
@@ -5369,7 +5369,7 @@ async fn standalone_mcp_exits_and_releases_runtime_lock_on_external_hud_stop_whi
 
 #[tokio::test]
 async fn standalone_mcp_flushes_in_flight_and_pipelined_replies_before_exiting_on_stop() {
-    use deskdive::overlay::OverlayEvent;
+    use kdedive::overlay::OverlayEvent;
     use std::time::Duration;
 
     for external_stop in [true, false] {
@@ -5518,7 +5518,7 @@ async fn workflow_review_discards_checkpoint_and_tail_and_settles_once() {
     ] {
         let io = Arc::new(Harness::default());
         let control = io
-            .start_with_config(deskdive::control::ControlConfig {
+            .start_with_config(kdedive::control::ControlConfig {
                 execution_mode: mode,
                 ..config()
             })
@@ -5566,7 +5566,7 @@ async fn workflow_review_discards_checkpoint_and_tail_and_settles_once() {
 #[tokio::test]
 async fn workflow_protected_entry_after_checkpoint_erases_private_payload_and_keeps_watermark() {
     let io = Arc::new(Harness {
-        entry: Some(deskdive::desktop::TextEntryEvidence::Protected),
+        entry: Some(kdedive::desktop::TextEntryEvidence::Protected),
         ..Default::default()
     });
     let control = io.start().await;

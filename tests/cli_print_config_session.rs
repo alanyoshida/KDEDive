@@ -1,8 +1,8 @@
 use std::process::Command;
 
-const BIN: &str = env!("CARGO_BIN_EXE_deskdive");
+const BIN: &str = env!("CARGO_BIN_EXE_kdedive");
 
-/// `DESKDIVE_SESSION` is how some users pick a session without a flag, so it
+/// `KDEDIVE_SESSION` is how some users pick a session without a flag, so it
 /// must travel with the printed command too. An explicit flag still wins.
 #[test]
 fn printed_mcp_config_keeps_a_session_chosen_through_the_environment() {
@@ -14,13 +14,13 @@ fn printed_mcp_config_keeps_a_session_chosen_through_the_environment() {
             .env("HOME", dir.path())
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
-            .env("DESKDIVE_SESSION", value)
+            .env("KDEDIVE_SESSION", value)
             .output()
             .unwrap()
     };
     let command = |output: &std::process::Output| -> Vec<String> {
         let config: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-        serde_json::from_value(config["mcp"]["servers"]["deskdive"]["command"].clone()).unwrap()
+        serde_json::from_value(config["mcp"]["servers"]["kdedive"]["command"].clone()).unwrap()
     };
     let output = print("WL", &[]);
     assert_eq!(output.status.code(), Some(0));

@@ -305,7 +305,7 @@ fn secret(variable: &str) -> Option<SecretValue> {
         .filter(|s| !s.expose().trim().is_empty())
         .or_else(|| {
             let home = env::home_dir()?;
-            crate::config::EnvFileStore::new(home.join(".config/deskdive/env"))
+            crate::config::EnvFileStore::new(home.join(".config/kdedive/env"))
                 .lookup(variable)
                 .ok()
                 .flatten()

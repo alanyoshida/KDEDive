@@ -6,12 +6,12 @@ mod xvfb;
 
 use std::{sync::Arc, time::Duration};
 
-use deskdive::{control::*, desktop::*, models::*, overlay::*};
-use deskdive::{
+use futures::future::BoxFuture;
+use kdedive::{control::*, desktop::*, models::*, overlay::*};
+use kdedive::{
     i18n::Locale,
     recording::{RecordingErrorCode, RecordingState, RecordingStatus},
 };
-use futures::future::BoxFuture;
 use support::{Harness, Recorder, envelope, query_click as click};
 
 async fn until(mut done: impl FnMut() -> bool) {
@@ -26,7 +26,7 @@ async fn until(mut done: impl FnMut() -> bool) {
 
 #[test]
 fn private_voice_is_optional_bounded_localized_and_redacted() {
-    use deskdive::i18n::{I18nCatalog, MsgKey};
+    use kdedive::i18n::{I18nCatalog, MsgKey};
     use unicode_segmentation::UnicodeSegmentation;
     assert!(HudContext::default().voice_line.is_none());
     let cluster = "👩🏽‍💻";
@@ -49,7 +49,7 @@ fn private_voice_is_optional_bounded_localized_and_redacted() {
 
 #[test]
 fn annotation_sharing_is_opt_in_and_a_noop_surface_cannot_attest_a_still_notice() {
-    use deskdive::config::UiSettings;
+    use kdedive::config::UiSettings;
     assert!(!UiSettings::default().share_annotations);
     let ui: UiSettings = toml::from_str("share_annotations = true").unwrap();
     assert!(ui.share_annotations);
@@ -58,7 +58,7 @@ fn annotation_sharing_is_opt_in_and_a_noop_surface_cannot_attest_a_still_notice(
 
 #[tokio::test]
 async fn attached_hud_auto_reports_resident_visibility_even_with_local_headless_flag() {
-    use deskdive::{
+    use kdedive::{
         config::AppConfig,
         daemon::{DaemonServer, spawn_ipc_server},
         i18n::{I18nCatalog, MsgKey},
@@ -69,9 +69,9 @@ async fn attached_hud_auto_reports_resident_visibility_even_with_local_headless_
 
     for visible in [false, true] {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().join(".config/deskdive");
+        let root = dir.path().join(".config/kdedive");
         std::fs::create_dir_all(&root).unwrap();
-        let config = root.join("deskdive.toml");
+        let config = root.join("kdedive.toml");
         std::fs::write(&config, "version=1\n").unwrap();
         let app = AppConfig::from_file(&config).unwrap();
         let io = Arc::new(Harness::default());
@@ -90,14 +90,14 @@ async fn attached_hud_auto_reports_resident_visibility_even_with_local_headless_
         )
         .unwrap();
         let task = spawn_ipc_server(
-            deskdive::runtime_scope::RuntimePaths::resolve()
+            kdedive::runtime_scope::RuntimePaths::resolve()
                 .unwrap()
                 .root
-                .join("deskdive.sock"),
+                .join("kdedive.sock"),
             server.clone(),
         )
         .unwrap();
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_deskdive"));
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_kdedive"));
         cmd.args(["--hud", "auto", "--locale", "de", "mcp"])
             .env("HOME", dir.path())
             .env_remove("DISPLAY")
@@ -186,7 +186,7 @@ async fn guide_layer_retains_source_geometry_on_finish_repaint_and_append() {
         );
     }
     let layer = Arc::new(AnnotationLayer {
-        owner: AnnotationOwner::Client(deskdive::host::ClientId(uuid::Uuid::new_v4())),
+        owner: AnnotationOwner::Client(kdedive::host::ClientId(uuid::Uuid::new_v4())),
         source_observation: Some(ObservationRef {
             surface_id: 1,
             observation_id: 17.try_into().unwrap(),
@@ -286,7 +286,7 @@ async fn guide_layer_retains_source_geometry_on_finish_repaint_and_append() {
 
 #[tokio::test]
 async fn scoped_guide_turn_keeps_annotations_after_finish_without_execution_grant() {
-    use deskdive::{host::LocalHost, mcp::Dispatcher};
+    use kdedive::{host::LocalHost, mcp::Dispatcher};
     use serde_json::{Value, json};
 
     let left = Rect {
@@ -889,7 +889,7 @@ async fn stopping_clears_an_active_transcript_before_queued_partials_can_replace
 }
 
 fn isolated_x11(test: &str) -> bool {
-    const CHILD: &str = "DESKDIVE_XVFB_FEEDBACK_CHILD";
+    const CHILD: &str = "KDEDIVE_XVFB_FEEDBACK_CHILD";
     if std::env::var_os(CHILD).is_none() {
         let (_display_lock, mut xvfb) = xvfb::command("152").unwrap();
         let result = xvfb
@@ -1064,7 +1064,7 @@ async fn native_guide_hover_clear_requires_the_actual_cursor_on_a_mark() {
 #[tokio::test]
 async fn native_hud_uses_selected_monitor_and_falls_back_when_it_disappears() {
     use clap::Parser;
-    use deskdive::{cli::Cli, config::AppConfig};
+    use kdedive::{cli::Cli, config::AppConfig};
     use x11rb::{
         connection::Connection,
         protocol::{
@@ -1113,7 +1113,7 @@ async fn native_hud_uses_selected_monitor_and_falls_back_when_it_disappears() {
     )
     .unwrap();
     let cli = Cli::try_parse_from([
-        "deskdive",
+        "kdedive",
         "--hud-scale",
         "1",
         "--hud-anchor",
@@ -1164,7 +1164,7 @@ async fn native_hud_uses_selected_monitor_and_falls_back_when_it_disappears() {
 
 #[tokio::test]
 async fn native_frame_tap_ack_attests_visible_badge_and_revokes_it() {
-    use deskdive::{
+    use kdedive::{
         config::HudStyle,
         host::ClientId,
         surface::{ConnectionScope, LocalConnection, SurfaceBindingRef, local::ConnectionBinding},
@@ -1290,7 +1290,7 @@ async fn native_frame_tap_ack_attests_visible_badge_and_revokes_it() {
 
 #[tokio::test]
 async fn native_panel_updates_redraw_the_closed_pill_and_restore_tray_only() {
-    use deskdive::{config::HudStyle, tray::TrayAvailability};
+    use kdedive::{config::HudStyle, tray::TrayAvailability};
     if !isolated_x11("native_panel_updates_redraw_the_closed_pill_and_restore_tray_only") {
         return;
     }
@@ -1384,15 +1384,15 @@ async fn native_voice_line_expands_once_and_clears_without_a_new_scene() {
     overlay.clear_trusted(0).await.unwrap();
     assert!(quiet != pixels());
     let dir = tempfile::tempdir().unwrap();
-    let recording = deskdive::recording::RecordingController::with_backend(
-        deskdive::config::RecordingSettings {
+    let recording = kdedive::recording::RecordingController::with_backend(
+        kdedive::config::RecordingSettings {
             output_dir: Some(dir.path().display().to_string()),
             include_hud: true,
             ..Default::default()
         },
         None,
         None,
-        Arc::new(deskdive::recording::FakeRecordingBackend::default()),
+        Arc::new(kdedive::recording::FakeRecordingBackend::default()),
     );
     recording.start().await.unwrap();
     assert!(
@@ -1516,7 +1516,7 @@ async fn trusted_preview_pins_ring_and_box_and_suppresses_model_marks() {
     let prompt = ReviewPrompt {
         review_id: 1,
         presentation_id: 9,
-        details: deskdive::overlay::ReviewDetails::from_summary("Save"),
+        details: kdedive::overlay::ReviewDetails::from_summary("Save"),
         deadline: tokio::time::Instant::now() + Duration::from_secs(60),
     };
     let scene = Scene {
@@ -1651,7 +1651,7 @@ async fn dry_run_draws_distinct_numbered_badges_and_a_label_without_confirm() {
 
 #[test]
 fn overlay_edge_grip_tracks_all_six_docks_at_fractional_dpi() {
-    use deskdive::config::HudAnchor::*;
+    use kdedive::config::HudAnchor::*;
     let host = Rect {
         x: -1440,
         y: 60,
@@ -1696,8 +1696,8 @@ fn companion_scene(pill: PillState) -> Scene {
 
 #[tokio::test(start_paused = true)]
 async fn overlay_companion_opens_without_resume_and_yields_to_trusted_cards() {
-    use deskdive::{config::HudStyle, tray::TrayAvailability};
     use futures::{FutureExt, StreamExt};
+    use kdedive::{config::HudStyle, tray::TrayAvailability};
     let overlay = FakeOverlay::with_options(HudOptions {
         style: HudStyle::Companion,
         ..Default::default()
@@ -1751,7 +1751,7 @@ async fn overlay_companion_opens_without_resume_and_yields_to_trusted_cards() {
         prompt: ReviewPrompt {
             review_id: 8,
             presentation_id: 7,
-            details: deskdive::overlay::ReviewDetails::from_summary("Review"),
+            details: kdedive::overlay::ReviewDetails::from_summary("Review"),
             deadline: tokio::time::Instant::now() + Duration::from_secs(60),
         },
         preview: None,
@@ -1774,7 +1774,7 @@ async fn overlay_companion_opens_without_resume_and_yields_to_trusted_cards() {
 #[tokio::test(start_paused = true)]
 async fn overlay_done_requires_a_verified_completion_and_returns_to_still_idle() {
     let overlay = FakeOverlay::with_options(HudOptions {
-        style: deskdive::config::HudStyle::Companion,
+        style: kdedive::config::HudStyle::Companion,
         ..Default::default()
     });
     overlay
@@ -1828,7 +1828,7 @@ async fn overlay_custom_art_cannot_change_trusted_decisions() {
     let prompt = ReviewPrompt {
         review_id: 42,
         presentation_id: 41,
-        details: deskdive::overlay::ReviewDetails::from_summary("Review this action"),
+        details: kdedive::overlay::ReviewDetails::from_summary("Review this action"),
         deadline: tokio::time::Instant::now() + Duration::from_secs(30),
     };
     for hud in [&builtin, &custom] {
@@ -1880,7 +1880,7 @@ async fn overlay_custom_art_cannot_change_trusted_decisions() {
 
 #[tokio::test(start_paused = true)]
 async fn overlay_localized_decision_regions_scale_with_the_display() {
-    use deskdive::i18n::Locale;
+    use kdedive::i18n::Locale;
     for scale in [1., 1.5, 2.] {
         let mut widths = std::collections::BTreeSet::new();
         for locale in Locale::ALL {
@@ -1922,8 +1922,8 @@ async fn overlay_localized_decision_regions_scale_with_the_display() {
 
 #[tokio::test]
 async fn pill_gestures_toggle_once_or_snap_and_keep_the_acknowledged_anchor() {
-    use deskdive::config::HudAnchor;
     use futures::{FutureExt, StreamExt};
+    use kdedive::config::HudAnchor;
     let hud = FakeOverlay::with_options(HudOptions {
         scale: Some(1.5),
         ..Default::default()
@@ -1981,8 +1981,8 @@ async fn pill_gestures_toggle_once_or_snap_and_keep_the_acknowledged_anchor() {
 
 #[tokio::test]
 async fn pill_stop_stays_live_at_all_six_fractional_scale_docks() {
-    use deskdive::config::HudAnchor::*;
     use futures::{FutureExt, StreamExt};
+    use kdedive::config::HudAnchor::*;
     let hud = FakeOverlay::with_options(HudOptions {
         scale: Some(1.5),
         ..Default::default()
@@ -2105,8 +2105,8 @@ async fn pill_cancellation_stop_and_review_discard_the_pending_release() {
 
 #[tokio::test]
 async fn live_pill_reflows_in_place_and_body_opens_without_editing() {
-    use deskdive::i18n::Locale;
     use futures::{FutureExt, StreamExt};
+    use kdedive::i18n::Locale;
     let hud = FakeOverlay::new();
     let mut events = hud.events();
     hud.present_hud(companion_scene(PillState::Listening), HudContext::default())
@@ -2158,7 +2158,7 @@ fn gesture(overlay: &FakeOverlay, target: panel::PanelTarget) {
 
 #[tokio::test]
 async fn destination_and_reply_are_bound_to_the_owner_and_do_not_authorize_tools() {
-    use deskdive::{
+    use kdedive::{
         config::PromptTarget,
         daemon::{IpcResponse, ShellStatus},
         overlay::panel::PanelTarget,
@@ -2243,7 +2243,7 @@ fn ink(p: &tiny_skia::Pixmap, x: u32, y: u32) -> [u8; 4] {
 
 #[tokio::test]
 async fn frame_tap_badge_is_localized_and_offscreen_rendering_cannot_ack_sharing() {
-    use deskdive::{
+    use kdedive::{
         config::FrameTapSettings,
         i18n::{I18nCatalog, MsgKey},
     };
@@ -2396,7 +2396,7 @@ async fn steady_recording_keeps_the_closed_pill_and_stop_fixed_even_at_an_hour()
 
 #[tokio::test]
 async fn watcher_changes_only_the_passive_header_and_keeps_every_popover_hit() {
-    use deskdive::daemon::WatchState;
+    use kdedive::daemon::WatchState;
     let scene = companion_scene(PillState::Listening);
     let host = scene.bounds;
     let mut fonts = cosmic_text::FontSystem::new();
@@ -2437,7 +2437,7 @@ async fn watcher_changes_only_the_passive_header_and_keeps_every_popover_hit() {
 
 #[tokio::test]
 async fn idle_recording_has_no_extra_surface_or_popover_height() {
-    use deskdive::config::HudStyle;
+    use kdedive::config::HudStyle;
     let scene = companion_scene(PillState::Ready);
     let hud = FakeOverlay::with_options(HudOptions {
         style: HudStyle::Companion,
@@ -2462,7 +2462,7 @@ async fn idle_recording_has_no_extra_surface_or_popover_height() {
 
 #[tokio::test]
 async fn tray_only_temporarily_shows_a_recording_pill_and_restores_on_stop() {
-    use deskdive::{config::HudStyle, tray::TrayAvailability};
+    use kdedive::{config::HudStyle, tray::TrayAvailability};
     let hud = FakeOverlay::with_options(HudOptions {
         style: HudStyle::TrayOnly,
         locale: Locale::Ru,
@@ -2598,8 +2598,8 @@ async fn recording_row_dispatches_one_explicit_action_and_wraps_localized_errors
 
 #[tokio::test]
 async fn pill_and_tray_navigate_the_same_picker_and_dispatch_one_exact_trace() {
-    use deskdive::i18n::Locale;
     use futures::{FutureExt, StreamExt};
+    use kdedive::i18n::Locale;
     use panel::PanelTarget::{Action, Language};
     let hud = FakeOverlay::new();
     let mut actions = hud.panel_actions();
@@ -2672,7 +2672,7 @@ async fn standalone_pill_keeps_the_sheet_during_an_ordinary_refresh() {
 
 #[tokio::test]
 async fn policy_review_notices_render_distinctly_and_keep_stop_in_each_locale() {
-    use deskdive::control::policy::{ReviewReason, ReviewSource};
+    use kdedive::control::policy::{ReviewReason, ReviewSource};
     let control = Arc::new(Harness::default()).start().await;
     let mut details = control.status().await.unwrap().supervision.unwrap();
     let overlay = FakeOverlay::new();

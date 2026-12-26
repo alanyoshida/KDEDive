@@ -75,7 +75,7 @@ impl ShellPipes {
         let process = platform::spawn_with_stderr(command, stdin, out, Some(err))?;
         let (tx, rx) = std::sync::mpsc::sync_channel::<(Vec<u8>, bool)>(ShellLimits::QUEUE);
         thread::Builder::new()
-            .name("deskdive-agent-input".into())
+            .name("kdedive-agent-input".into())
             .spawn(move || {
                 while let Ok((bytes, during_teardown)) = rx.recv() {
                     if (during_teardown || !cancel.is_cancelled())

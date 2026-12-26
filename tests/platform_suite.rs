@@ -1,12 +1,12 @@
 use std::time::Duration;
 
-use deskdive::{
+use futures::{FutureExt, StreamExt, poll};
+use kdedive::{
     audio::{AudioBackend, MockAudio},
     desktop::*,
     overlay::*,
     ui_copy::*,
 };
-use futures::{FutureExt, StreamExt, poll};
 use tokio::time::{Instant, timeout};
 use tokio_util::sync::CancellationToken;
 
@@ -598,7 +598,7 @@ fn audio_tool(dir: &tempfile::TempDir, name: &str, script: &str) -> std::path::P
 
 #[tokio::test]
 async fn alsa_utils_stream_via_null_devices() {
-    use deskdive::audio::LinuxAudio;
+    use kdedive::audio::LinuxAudio;
     if ["arecord", "aplay"].iter().any(|name| {
         std::process::Command::new(name)
             .arg("--version")
@@ -634,7 +634,7 @@ async fn alsa_utils_stream_via_null_devices() {
 
 #[tokio::test]
 async fn linux_pcm_frames_and_flush_interrupt_a_live_subprocess() {
-    use deskdive::audio::LinuxAudio;
+    use kdedive::audio::LinuxAudio;
     use std::{fs, path::Path};
     let dir = tempfile::tempdir().unwrap();
     let recorder = audio_tool(
@@ -695,7 +695,7 @@ mod wayland_tests {
             .arg("--exact")
             .arg(std::thread::current().name().unwrap())
             .current_dir(dir.path())
-            .env("DESKDIVE_WAYLAND_FIXTURE", desktop)
+            .env("KDEDIVE_WAYLAND_FIXTURE", desktop)
             .env("PATH", dir.path())
             .env("XDG_RUNTIME_DIR", dir.path())
             .env("XDG_CURRENT_DESKTOP", desktop)
@@ -722,7 +722,7 @@ mod wayland_tests {
 
     #[tokio::test]
     async fn gnome_and_kwin_fallback_defer_portal_until_capture() {
-        let Ok(session) = std::env::var("DESKDIVE_WAYLAND_FIXTURE") else {
+        let Ok(session) = std::env::var("KDEDIVE_WAYLAND_FIXTURE") else {
             for desktop in ["GNOME", "KDE"] {
                 run_session(
                     desktop,
@@ -734,7 +734,7 @@ mod wayland_tests {
             }
             return;
         };
-        let d = desktop_for(deskdive::session::Session::Wayland).unwrap();
+        let d = desktop_for(kdedive::session::Session::Wayland).unwrap();
         assert_capture_only(&*d);
         assert!(d.capture_backend().is_some());
         assert!(d.list_windows().await.unwrap().is_none());
@@ -766,7 +766,7 @@ mod wayland_tests {
 
     #[tokio::test]
     async fn hyprland_observes_native_pixels_and_focus_without_input() {
-        if std::env::var_os("DESKDIVE_WAYLAND_FIXTURE").is_none() {
+        if std::env::var_os("KDEDIVE_WAYLAND_FIXTURE").is_none() {
             return run_session(
                 "Hyprland",
                 &[
@@ -804,7 +804,7 @@ exec /bin/cat "$2.png""#,
                 .unwrap();
         }
         fs::write("activewindow.json", r#"{"address":"0xabc","title":"Notes","class":"editor","at":[-8,-4],"size":[5,5],"monitor":1}"#).unwrap();
-        let d = desktop_for(deskdive::session::Session::Wayland).unwrap();
+        let d = desktop_for(kdedive::session::Session::Wayland).unwrap();
         let obs = d.observe(CaptureRequest::default()).await.unwrap();
         assert_capture_only(&*d);
         assert_eq!(d.capture_backend(), Some("grim"));
@@ -900,14 +900,14 @@ exec /bin/cat "$2.png""#,
 
     #[tokio::test]
     async fn live_wayland_read_only_smoke() {
-        if !deskdive::session::wayland_reachable() {
+        if !kdedive::session::wayland_reachable() {
             eprintln!("Skipping Wayland smoke: no compositor answers on WAYLAND_DISPLAY.");
             return;
         }
-        let tool = deskdive::desktop::wayland::CaptureTool::detect();
+        let tool = kdedive::desktop::wayland::CaptureTool::detect();
         let mut commands: Vec<&str> = tool.command().into_iter().collect();
-        if tool == deskdive::desktop::wayland::CaptureTool::KWin {
-            // The test binary is not named deskdive, so KWin ScreenShot2
+        if tool == kdedive::desktop::wayland::CaptureTool::KWin {
+            // The test binary is not named kdedive, so KWin ScreenShot2
             // refuses it and the backend falls back to spectacle.
             commands.push("spectacle");
         }
@@ -921,7 +921,7 @@ exec /bin/cat "$2.png""#,
                 return;
             }
         }
-        let d = desktop_for(deskdive::session::Session::Wayland).unwrap();
+        let d = desktop_for(kdedive::session::Session::Wayland).unwrap();
         let o = d
             .observe(CaptureRequest {
                 monitor_id: None,
@@ -941,7 +941,7 @@ exec /bin/cat "$2.png""#,
 
 mod x11_tests {
     use super::*;
-    use deskdive::desktop::x11::XInputSources;
+    use kdedive::desktop::x11::XInputSources;
     use x11rb::{
         connection::Connection,
         protocol::{
@@ -1004,11 +1004,11 @@ mod x11_tests {
     async fn live_display_read_only_smoke() {
         // Reachable, not merely set: XWayland exports DISPLAY, and a stale one
         // outlives its server. Wayland desktops are covered by their own test.
-        if !deskdive::session::x11_reachable() {
+        if !kdedive::session::x11_reachable() {
             eprintln!("Skipping X11 display smoke: no X server answers on DISPLAY.");
             return;
         }
-        let d = desktop_for(deskdive::session::Session::X11).unwrap();
+        let d = desktop_for(kdedive::session::Session::X11).unwrap();
         let o = d
             .observe(CaptureRequest {
                 monitor_id: None,
@@ -1029,7 +1029,7 @@ mod x11_tests {
     // Never actuate on the user's active display, even when DISPLAY is set.
     #[test]
     fn isolated_xvfb() {
-        const CHILD: &str = "DESKDIVE_XVFB_TEST_CHILD";
+        const CHILD: &str = "KDEDIVE_XVFB_TEST_CHILD";
         if let Ok(mode) = std::env::var(CHILD) {
             tokio::runtime::Runtime::new()
                 .unwrap()
@@ -1044,7 +1044,7 @@ mod x11_tests {
                 .args(["--exact", "x11_tests::isolated_xvfb", "--nocapture"])
                 .env("XDG_SESSION_TYPE", "x11")
                 .env(CHILD, mode)
-                .env("DESKDIVE_X11_REPEAT_KEY_GAP_MS", "18")
+                .env("KDEDIVE_X11_REPEAT_KEY_GAP_MS", "18")
                 .output();
             if matches!(&result,Err(e) if e.kind()==std::io::ErrorKind::NotFound) {
                 eprintln!("Skipping isolated X11 interaction because xvfb-run is unavailable.");
@@ -1193,9 +1193,9 @@ mod x11_tests {
     // This separate X connection owns no in-process HudRegistration.
     async fn foreign_hud_blocks_root_capture(conn: &RustConnection, root: Window, d: &X11Desktop) {
         for name in [
-            b"_DESKDIVE_PILL".as_slice(),
-            b"_DESKDIVE_CANVAS",
-            b"_DESKDIVE_PANEL",
+            b"_KDEDIVE_PILL".as_slice(),
+            b"_KDEDIVE_CANVAS",
+            b"_KDEDIVE_PANEL",
         ] {
             let window = test_window(conn, root);
             let atom = conn.intern_atom(false, name).unwrap().reply().unwrap().atom;
@@ -1204,7 +1204,7 @@ mod x11_tests {
                 .check()
                 .unwrap();
             assert!(matches!(d.observe(Default::default()).await,
-                Err(DesktopError::Unavailable(message)) if message == "Another DeskDive HUD is visible on X11"));
+                Err(DesktopError::Unavailable(message)) if message == "Another KDEDive HUD is visible on X11"));
             conn.unmap_window(window).unwrap().check().unwrap();
             d.observe(Default::default()).await.unwrap();
             conn.destroy_window(window).unwrap().check().unwrap();
@@ -1342,8 +1342,8 @@ mod x11_tests {
                 })
                 .unwrap()
         };
-        let canvas = find(b"_DESKDIVE_CANVAS");
-        let pill = find(b"_DESKDIVE_PILL");
+        let canvas = find(b"_KDEDIVE_CANVAS");
+        let pill = find(b"_KDEDIVE_PILL");
         assert_ne!(canvas, pill);
         for w in [canvas, pill] {
             let attrs = conn.get_window_attributes(w).unwrap().reply().unwrap();

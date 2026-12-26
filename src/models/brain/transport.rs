@@ -878,7 +878,7 @@ mod tests {
         };
         use tokio::{io::AsyncWriteExt, net::TcpListener};
 
-        const CASE: &str = "DESKDIVE_HTTP_PROBE";
+        const CASE: &str = "KDEDIVE_HTTP_PROBE";
         if let Ok(case) = std::env::var(CASE) {
             let endpoint = std::env::var("PROBE_ORIGIN").unwrap();
             let mut provider = ProviderConfig {

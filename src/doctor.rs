@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 
-use deskdive::{
+use kdedive::{
     config::{AppConfig, CredentialsStore, EnvFileStore},
     desktop::{Capabilities, CaptureRequest},
     diagnostics::{ModelEvidence, RoutedProbeError, probe_routed},
@@ -17,8 +17,8 @@ use deskdive::{
     recording::{self, RecordingErrorCode},
 };
 
-use deskdive::{desktop::DesktopBackend, session::Outcome};
 use futures::{FutureExt, StreamExt};
+use kdedive::{desktop::DesktopBackend, session::Outcome};
 use serde::Serialize;
 use tokio::{process::Command, time::timeout};
 use url::Url;
@@ -148,7 +148,7 @@ impl Report {
             }
             let status = if next.is_empty() { "ok" } else { "issues" };
             if next.is_empty() {
-                next.push("deskdive run --text-only");
+                next.push("kdedive run --text-only");
             }
             serde_json::to_writer(
                 &mut out,
@@ -288,7 +288,7 @@ async fn worker(report: &mut Report, name: &str, minor: u8, modules: &str) {
 const DISPLAY_FIX: &str = "Check the X11 session and its extensions on the current DISPLAY";
 
 const WAYLAND_FIX: &str =
-    "deskdive doctor --session wayland (or sign in on Xorg with --session x11)";
+    "kdedive doctor --session wayland (or sign in on Xorg with --session x11)";
 
 struct X11SocketEvidence {
     read_only_mount: Option<bool>,
@@ -342,15 +342,15 @@ fn x11_diagnostic(
     let (hint, fix) = match (evidence.local_x0, evidence.read_only_mount) {
         (true, _) => (
             "X0 is a local socket. If access is refused, check the graphical session and X11 access settings.",
-            "DISPLAY=:0 deskdive doctor --session x11",
+            "DISPLAY=:0 kdedive doctor --session x11",
         ),
         (false, Some(false)) => (
             "If the socket directory is writable, xvfb-run can provide a temporary display.",
-            "xvfb-run -a deskdive doctor",
+            "xvfb-run -a kdedive doctor",
         ),
         (false, _) => (
             "No local X0 socket found.",
-            "deskdive run --headless --text-only",
+            "kdedive run --headless --text-only",
         ),
     };
     let note = format!("{mount} {hint}");
@@ -409,7 +409,7 @@ fn extensions(report: &mut Report, display: &str) -> bool {
 /// XWayland's root holds no native Wayland windows, so its capture can succeed
 /// with nothing in it. On a real X11 server a black screen is a valid frame.
 fn x11_image(report: &mut Report, xwayland: bool, frame: &image::RgbaImage) {
-    if xwayland && deskdive::frame::is_blank(frame) {
+    if xwayland && kdedive::frame::is_blank(frame) {
         report.check(
             "X11 image",
             false,
@@ -436,7 +436,7 @@ fn input_checks(
     xwayland: bool,
 ) {
     let fix = if xwayland {
-        "deskdive doctor --session wayland (or sign in on Xorg)"
+        "kdedive doctor --session wayland (or sign in on Xorg)"
     } else {
         DISPLAY_FIX
     };
@@ -571,7 +571,7 @@ fn wayland_input_checks(report: &mut Report, enabled: bool) {
     wayland_input_monitor(
         report,
         enabled,
-        deskdive::desktop::wayland::probe_evdev_monitor,
+        kdedive::desktop::wayland::probe_evdev_monitor,
     );
     #[cfg(not(feature = "wayland"))]
     report.check(
@@ -593,15 +593,15 @@ async fn wayland_display(
     request: CaptureRequest,
     exclusions: &[String],
 ) -> Result<(), super::Error> {
-    use deskdive::session::Session;
+    use kdedive::session::Session;
     #[cfg(feature = "wayland")]
     {
-        use deskdive::desktop::wayland::CaptureTool;
+        use kdedive::desktop::wayland::CaptureTool;
         remote_desktop(
             report,
-            deskdive::diagnostics::remote_desktop_device_types().await,
+            kdedive::diagnostics::remote_desktop_device_types().await,
         );
-        let shell = deskdive::desktop::wayland::has_layer_shell();
+        let shell = kdedive::desktop::wayland::has_layer_shell();
         let detail = match shell {
             Some(true) => {
                 "zwlr_layer_shell_v1 available for a transparent, click-through Guide overlay"
@@ -626,7 +626,7 @@ async fn wayland_display(
                 "Check the GStreamer PipeWire plugin",
             )),
             CaptureTool::KWin => {
-                let registration = deskdive::desktop::kwin::inspect_current();
+                let registration = kdedive::desktop::kwin::inspect_current();
                 report.check(
                     "KWin desktop entry",
                     registration.ok,
@@ -636,7 +636,7 @@ async fn wayland_display(
                 if registration.ok {
                     return Ok(());
                 }
-                Some(("spectacle", "--version", "deskdive register"))
+                Some(("spectacle", "--version", "kdedive register"))
             }
             _ => None,
         };
@@ -654,7 +654,7 @@ async fn wayland_display(
     }
     let fix = "check that grim is installed and the compositor supports screen capture";
 
-    let desktop = match deskdive::desktop::desktop_for(Session::Wayland) {
+    let desktop = match kdedive::desktop::desktop_for(Session::Wayland) {
         Ok(desktop) => desktop,
         Err(e) => {
             report.check("Wayland capture", false, e.to_string(), fix);
@@ -673,7 +673,7 @@ async fn wayland_display(
     report.check("Wayland capture", true, format!("via {via}"), "");
     #[cfg(feature = "wayland")]
     if let Some(hint) =
-        deskdive::desktop::wayland::WaylandDesktop::blank_capture_diagnostic(&obs.frame)
+        kdedive::desktop::wayland::WaylandDesktop::blank_capture_diagnostic(&obs.frame)
     {
         report.check(
             "Wayland image",
@@ -711,7 +711,7 @@ async fn display(
     _wayland_monitor: bool,
 ) -> Result<(), super::Error> {
     let (desktop, xwayland, xwayland_server) = {
-        use deskdive::session::{self, Session};
+        use kdedive::session::{self, Session};
         let xwayland = match session::resolve() {
             Outcome::Headless => {
                 report_x11_failure(
@@ -730,7 +730,7 @@ async fn display(
                     DoctorCheckDisplay,
                     false,
                     reason,
-                    "deskdive doctor --session wayland (or --session x11)",
+                    "kdedive doctor --session wayland (or --session x11)",
                 );
                 return Ok(());
             }
@@ -744,7 +744,7 @@ async fn display(
                     format!("{session} support"),
                     false,
                     reason,
-                    "cargo install --locked --features wayland --git https://github.com/lymvista/DeskDive",
+                    "cargo install --locked --features wayland --git https://github.com/alanyoshida/KDEDive",
                 );
                 if session == Session::Wayland {
                     wayland_input_checks(report, _wayland_monitor);
@@ -772,13 +772,13 @@ async fn display(
             return Ok(());
         };
         // An explicit --session x11 skips the resolver's reachability check.
-        let desktop = match deskdive::desktop::X11Desktop::new() {
+        let desktop = match kdedive::desktop::X11Desktop::new() {
             Ok(desktop) => desktop,
             Err(e) if xwayland => {
                 report.check(DoctorCheckDesktop, false, e.to_string(), WAYLAND_FIX);
                 return Ok(());
             }
-            Err(e @ deskdive::desktop::DesktopError::Unavailable(_)) => {
+            Err(e @ kdedive::desktop::DesktopError::Unavailable(_)) => {
                 report_x11_failure(
                     report,
                     DoctorCheckDesktop,
@@ -904,7 +904,7 @@ fn key_fix(key: &str) -> String {
     format!("read -rs -p '{key} ' {key} && export {key}")
 }
 
-pub use deskdive::diagnostics::{ProbeFailure, probe};
+pub use kdedive::diagnostics::{ProbeFailure, probe};
 
 fn probe_detail(error: &ProbeFailure) -> CheckText {
     let key = match error {
@@ -934,7 +934,7 @@ fn local(url: &Url) -> bool {
 fn selected_providers(
     config: &AppConfig,
     all_routes: bool,
-) -> Result<Vec<(&str, deskdive::config::ProviderConfig)>, ModelError> {
+) -> Result<Vec<(&str, kdedive::config::ProviderConfig)>, ModelError> {
     let mut selected = Vec::new();
     for (role, route) in config.routing.iter() {
         if let Some(provider) = config.active_provider(role, route)? {
@@ -1083,8 +1083,8 @@ fn desktop_error_fix(message: &str) -> &'static str {
         "Move focus out of any password or protected input field and retry"
     } else if message.contains("Protected content window") {
         "Move or minimize capture-protected windows on the selected display and retry"
-    } else if message.contains("Unverified DeskDive HUD") {
-        "Stop any stale DeskDive process (`deskdive daemon stop`) and retry"
+    } else if message.contains("Unverified KDEDive HUD") {
+        "Stop any stale KDEDive process (`kdedive daemon stop`) and retry"
     } else {
         DISPLAY_FIX
     }
@@ -1159,11 +1159,10 @@ pub async fn run(
     json: bool,
     hud: overlay::HudOptions,
 ) -> Result<(), super::Error> {
-    let path = deskdive::config::default_config_dir()
+    let path = kdedive::config::default_config_dir()
         .ok_or("Home directory unavailable")?
         .join("env");
-    let all_routes =
-        all_routes || std::env::var("DESKDIVE_DOCTOR_ALL_ROUTES").as_deref() == Ok("1");
+    let all_routes = all_routes || std::env::var("KDEDIVE_DOCTOR_ALL_ROUTES").as_deref() == Ok("1");
     let store = EnvFileStore::new(path);
     if auth {
         let mut report = Report::default();
@@ -1320,7 +1319,7 @@ mod tests {
     #[test]
     fn raw_injection_does_not_imply_supervised_actions() {
         use super::{Capabilities, Duration, I18nCatalog, Locale, Report, input_checks};
-        use deskdive::desktop::{InterventionCapability, InterventionSource};
+        use kdedive::desktop::{InterventionCapability, InterventionSource};
 
         let catalog = I18nCatalog::new(Locale::En);
         for (raw, monitor, live, bound, capture, ready) in [
@@ -1414,7 +1413,7 @@ mod tests {
     #[test]
     fn a_working_display_or_wayland_selection_takes_precedence_over_x0() {
         use super::{Outcome, X11SocketEvidence, x11_diagnostic};
-        use deskdive::session::{Control, How, Session};
+        use kdedive::session::{Control, How, Session};
 
         for (session, how) in [
             (
@@ -1443,15 +1442,15 @@ mod tests {
     fn missing_and_unreachable_displays_offer_only_local_recovery() {
         use super::{Outcome, X11SocketEvidence, x11_diagnostic};
 
-        let local = "DISPLAY=:0 deskdive doctor --session x11";
-        let headless = "deskdive run --headless --text-only";
+        let local = "DISPLAY=:0 kdedive doctor --session x11";
+        let headless = "kdedive run --headless --text-only";
         for (read_only_mount, local_x0, expected) in [
             (Some(true), true, local),
             (Some(false), true, local),
             (None, true, local),
             // Missing entries, regular files and symlinks all give local_x0 = false.
             (Some(true), false, headless),
-            (Some(false), false, "xvfb-run -a deskdive doctor"),
+            (Some(false), false, "xvfb-run -a kdedive doctor"),
             (None, false, headless),
         ] {
             for outcome in [
@@ -1637,8 +1636,8 @@ mod tests {
         assert!(overlap.contains("capture-protected windows"));
         assert!(!overlap.contains("--headless"));
 
-        let hud = desktop_error_fix("Unverified DeskDive HUD capture exclusion");
-        assert!(hud.contains("deskdive daemon stop"));
+        let hud = desktop_error_fix("Unverified KDEDive HUD capture exclusion");
+        assert!(hud.contains("kdedive daemon stop"));
         assert!(!hud.contains("--headless"));
 
         assert_eq!(

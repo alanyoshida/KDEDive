@@ -216,7 +216,7 @@ impl Protocol {
 }
 
 pub(super) fn server_info() -> Value {
-    json!({"name":"deskdive","version":env!("CARGO_PKG_VERSION")})
+    json!({"name":"kdedive","version":env!("CARGO_PKG_VERSION")})
 }
 
 pub(super) fn discovery() -> Value {

@@ -3,7 +3,7 @@ pub mod fixtures;
 #[path = "control_support.rs"]
 pub mod support;
 
-use deskdive::{
+use kdedive::{
     config::AppConfig,
     control::{
         Action, ActionBlock, ActionBlockStep, BlockOutcome, ClaimError, DesktopClaim,
@@ -56,7 +56,7 @@ impl Fixture {
         dir: tempfile::TempDir,
         app: &AppConfig,
         io: Arc<Harness>,
-        control: deskdive::control::ControlHandle,
+        control: kdedive::control::ControlHandle,
     ) -> Self {
         let server = DaemonServer::new(
             control.clone(),
@@ -94,7 +94,7 @@ impl Fixture {
             .unwrap()
     }
 
-    async fn submit_scroll(&self, options: SubmitOptions) -> deskdive::host::SubmitReply {
+    async fn submit_scroll(&self, options: SubmitOptions) -> kdedive::host::SubmitReply {
         self.host
             .submit_with_options(
                 Some(GrantOwner::Mcp),
@@ -161,7 +161,7 @@ async fn register(host: &dyn ExternalHost) -> HostCapabilities {
 async fn observe_view(
     host: &dyn ExternalHost,
     client: ClientId,
-) -> (deskdive::host::HostObservation, ObservationViewport) {
+) -> (kdedive::host::HostObservation, ObservationViewport) {
     let ExternalReply::Image {
         result: ObserveResult::Full(image),
         viewport,
@@ -186,7 +186,7 @@ async fn observe_view(
 
 #[tokio::test]
 async fn host_capabilities_negotiate_effective_operations_per_registered_client() {
-    use deskdive::surface::{GestureSet, SurfaceKind, frame::FrameFormat};
+    use kdedive::surface::{GestureSet, SurfaceKind, frame::FrameFormat};
 
     for remote in [false, true] {
         let f = Fixture::start(remote, ExecutionMode::Standard).await;
@@ -252,7 +252,7 @@ async fn host_capabilities_negotiate_effective_operations_per_registered_client(
             // A registration cannot be used with a stale endpoint nonce.
             let stale = f
                 .client
-                .request(IpcRequest::External(deskdive::daemon::ExternalIpcRequest {
+                .request(IpcRequest::External(kdedive::daemon::ExternalIpcRequest {
                     nonce: uuid::Uuid::nil(),
                     request: ExternalRequest::GetResult {
                         client: caps.client_scope,
@@ -288,7 +288,7 @@ fn earlier_v2_observations_can_omit_desktop_metadata() {
 
 #[tokio::test]
 async fn ipc_status_limits_only_legacy_replies_to_six_locales() {
-    use deskdive::i18n::Locale;
+    use kdedive::i18n::Locale;
 
     for (locale, legacy_tag) in [
         (Locale::En, "en"),
@@ -381,7 +381,7 @@ async fn observations_rejections_and_lifecycle_share_one_session() {
 
 #[tokio::test]
 async fn ipc_prompts_preserve_terminal_outcomes() {
-    use deskdive::control::CommandOutcome;
+    use kdedive::control::CommandOutcome;
     for (mode, expected) in [
         (ExecutionMode::DryRun, CommandOutcome::Planned),
         (ExecutionMode::Standard, CommandOutcome::Completed),
@@ -401,7 +401,7 @@ async fn ipc_prompts_preserve_terminal_outcomes() {
 
 #[tokio::test]
 async fn ipc_prompt_preserves_applied_unverified_after_lost_capture() {
-    use deskdive::{control::CommandOutcome, models::BrainEvent};
+    use kdedive::{control::CommandOutcome, models::BrainEvent};
     let f = Fixture::start(true, ExecutionMode::Standard).await;
     let host = IpcHost::new(f.client.clone());
     let prompt = host.command(IpcRequest::Prompt {
@@ -512,7 +512,7 @@ async fn review_holds_the_grant_until_physical_resolution() {
 
 #[tokio::test]
 async fn ipc_still_notice_follows_the_review_and_actual_save_without_exporting_media() {
-    use deskdive::models::BrainEvent;
+    use kdedive::models::BrainEvent;
     for success in [true, false] {
         let dir = tempfile::tempdir().unwrap();
         let stills = dir.path().canonicalize().unwrap().join("private-stills");
@@ -558,7 +558,7 @@ async fn ipc_still_notice_follows_the_review_and_actual_save_without_exporting_m
                 .lock()
                 .unwrap()
                 .iter()
-                .any(|s| matches!(s.pill, deskdive::overlay::PillState::Reviewing(_)))
+                .any(|s| matches!(s.pill, kdedive::overlay::PillState::Reviewing(_)))
             {
                 tokio::task::yield_now().await;
             }
@@ -597,7 +597,7 @@ async fn ipc_still_notice_follows_the_review_and_actual_save_without_exporting_m
 
 #[tokio::test]
 async fn ipc_status_forwards_review_pause_cause_until_resume() {
-    use deskdive::control::{PauseCause, ReviewRejection};
+    use kdedive::control::{PauseCause, ReviewRejection};
 
     let f = Fixture::start(true, ExecutionMode::StepConfirm).await;
     let SubmissionOutcome::Reviewing(review) = f.submit(type_once()).await else {
@@ -624,7 +624,7 @@ async fn ipc_status_forwards_review_pause_cause_until_resume() {
 #[tokio::test]
 async fn only_current_status_falls_back_once_on_old_peer_errors() {
     use IpcRequest::{Pause, Status, StatusCurrent};
-    use deskdive::daemon::ipc::IpcWireRequest;
+    use kdedive::daemon::ipc::IpcWireRequest;
     use serde_json::json;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -690,7 +690,7 @@ async fn only_current_status_falls_back_once_on_old_peer_errors() {
 
 #[tokio::test]
 async fn version_one_cannot_mutate_a_live_v2_session() {
-    use deskdive::daemon::ipc::IpcWireRequest;
+    use kdedive::daemon::ipc::IpcWireRequest;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let f = Fixture::start(true, ExecutionMode::Standard).await;
     let before = f.host.status().await.unwrap();
@@ -855,7 +855,7 @@ async fn concurrent_duplicate_mutations_share_one_dispatch_and_conflicts_preserv
             f.io.applied.lock().unwrap().as_slice(),
             &[(
                 viewport.source.observation_id.get(),
-                deskdive::desktop::Primitive::Text("once".into())
+                kdedive::desktop::Primitive::Text("once".into())
             )]
         );
         assert_eq!(f.host.status().await.unwrap().grant_owner, None);
@@ -890,7 +890,7 @@ async fn lost_correlated_ipc_reply_is_recovered_by_get_result_without_recapture_
             Box::pin(async move {
                 let act = matches!(
                     request,
-                    IpcRequest::External(deskdive::daemon::ExternalIpcRequest {
+                    IpcRequest::External(kdedive::daemon::ExternalIpcRequest {
                         request: ExternalRequest::Act { .. },
                         ..
                     })
@@ -980,7 +980,7 @@ async fn lost_correlated_ipc_reply_is_recovered_by_get_result_without_recapture_
 
 #[tokio::test]
 async fn release_all_needs_no_client_registration_and_settles_an_active_hold_early() {
-    use deskdive::{
+    use kdedive::{
         control::{HeldGroup, HeldKeys, HoldSpec, start_control},
         desktop::FakeDesktop,
         models::routing::{RoutingConfig, build_models},
@@ -1095,7 +1095,7 @@ async fn release_all_needs_no_client_registration_and_settles_an_active_hold_ear
 #[test]
 fn acting_launch_modes_cannot_bypass_a_live_claim() {
     let dir = tempfile::tempdir().unwrap();
-    let runtime = deskdive::runtime_scope::RuntimePaths::resolve()
+    let runtime = kdedive::runtime_scope::RuntimePaths::resolve()
         .unwrap()
         .root
         .clone();
@@ -1110,7 +1110,7 @@ fn acting_launch_modes_cannot_bypass_a_live_claim() {
         &["mcp", "--headless"],
         &["bench", "--gui", "--output", "unused"],
     ] {
-        let result = std::process::Command::new(env!("CARGO_BIN_EXE_deskdive"))
+        let result = std::process::Command::new(env!("CARGO_BIN_EXE_kdedive"))
             .env("HOME", dir.path())
             .env("USERPROFILE", dir.path())
             .env_remove("DISPLAY")
@@ -1131,7 +1131,7 @@ fn acting_launch_modes_cannot_bypass_a_live_claim() {
             format!("version=1\n[routing]\n[control]\nexecution_mode='{mode}'\n"),
         )
         .unwrap();
-        let result = std::process::Command::new(env!("CARGO_BIN_EXE_deskdive"))
+        let result = std::process::Command::new(env!("CARGO_BIN_EXE_kdedive"))
             .env("HOME", dir.path())
             .env("USERPROFILE", dir.path())
             .env_remove("DISPLAY")
@@ -1183,27 +1183,27 @@ async fn attached_clients_share_the_resident_session_even_headless() {
     use std::process::Stdio;
     use tokio::{io::AsyncWriteExt, process::Command};
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join(".config/deskdive");
+    let root = dir.path().join(".config/kdedive");
     let _claim = DesktopClaim::try_acquire(&root.join("run")).unwrap();
     let io = Arc::new(Harness::default());
     let server = DaemonServer::new(
         io.start().await,
         Arc::new(FakeOverlay::new()),
-        root.join("deskdive.toml"),
+        root.join("kdedive.toml"),
         &AppConfig::default(),
         JsonlLedger::new(root.join("ledger")).unwrap(),
     )
     .unwrap();
     let task = spawn_ipc_server(
-        deskdive::runtime_scope::RuntimePaths::resolve()
+        kdedive::runtime_scope::RuntimePaths::resolve()
             .unwrap()
             .root
-            .join("deskdive.sock"),
+            .join("kdedive.sock"),
         server.clone(),
     )
     .unwrap();
     let client = |args: &[&str]| {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_deskdive"));
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_kdedive"));
         cmd.args(args)
             .env("HOME", dir.path())
             .env_remove("DISPLAY")
@@ -1237,7 +1237,7 @@ async fn attached_clients_share_the_resident_session_even_headless() {
         );
         io.brains.lock().unwrap()[0]
             .1
-            .unbounded_send(deskdive::models::BrainEvent::Finished)
+            .unbounded_send(kdedive::models::BrainEvent::Finished)
             .unwrap();
     })
     .await
@@ -1281,7 +1281,7 @@ async fn a_generic_acknowledgement_cannot_be_reported_as_execution() {
 
 #[tokio::test]
 async fn differential_observation_compares_raw_pixels_focus_and_viewport_before_encoding() {
-    use deskdive::host::ObserveResult;
+    use kdedive::host::ObserveResult;
     for remote in [false, true] {
         let f = Fixture::start(remote, ExecutionMode::Standard).await;
         let ObserveResult::Full(mut full) = f
@@ -1355,7 +1355,7 @@ async fn differential_observation_compares_raw_pixels_focus_and_viewport_before_
 
 #[tokio::test]
 async fn only_unsupported_observe_since_falls_back_to_legacy_capture() {
-    use deskdive::host::ObserveResult;
+    use kdedive::host::ObserveResult;
     use std::sync::Mutex;
     struct Legacy(&'static str, Mutex<Vec<IpcRequest>>);
     impl DaemonIpc for Legacy {
@@ -1446,7 +1446,7 @@ async fn only_unsupported_observe_since_falls_back_to_legacy_capture() {
 
 #[tokio::test]
 async fn monitor_roi_ignores_outside_pixels_but_invalidates_on_pointer_or_scale_change() {
-    use deskdive::{
+    use kdedive::{
         desktop::{CaptureRequest, FakeDesktop, InputKind, MonitorInfo},
         host::ObserveResult,
     };
@@ -1527,7 +1527,7 @@ async fn retained_crop_after_downscaling_uses_the_original_region_seam() {
 
     let wire = adapter::WireAdapter::launch(Default::default(), false, false).await;
     let mut app = fixtures::app(ExecutionMode::Standard);
-    app.surface.source = deskdive::config::SurfaceSource::External;
+    app.surface.source = kdedive::config::SurfaceSource::External;
     app.surface.external = Some(wire.settings.clone());
     let io = Arc::new(Harness::default());
     let rig = Rig::start(
@@ -1690,7 +1690,7 @@ async fn derived_view_preserves_prescaled_geometry_and_rejects_foreign_or_stale_
                 observation: full.source,
                 coordinates: CoordinateSpace::ViewNormalized(view),
                 action: ExternalAction::Update(Update::Ready(Action::Move {
-                    target: deskdive::models::Target::Point(deskdive::desktop::NormPoint {
+                    target: kdedive::models::Target::Point(kdedive::desktop::NormPoint {
                         x: 1.0,
                         y: 1.0,
                     }),
@@ -1743,7 +1743,7 @@ async fn derived_view_preserves_prescaled_geometry_and_rejects_foreign_or_stale_
         );
         {
             let applied = f.io.applied.lock().unwrap();
-            let [(id, deskdive::desktop::Primitive::Move { point })] = applied.as_slice() else {
+            let [(id, kdedive::desktop::Primitive::Move { point })] = applied.as_slice() else {
                 panic!("expected one move, got {applied:?}")
             };
             assert_eq!(*id, full.source.observation_id.get());
@@ -1828,7 +1828,7 @@ async fn derived_view_preserves_prescaled_geometry_and_rejects_foreign_or_stale_
 
 fn point_scroll() -> Update {
     Update::Ready(Action::Scroll {
-        target: deskdive::models::Target::Point(deskdive::desktop::NormPoint { x: 0.25, y: 0.5 }),
+        target: kdedive::models::Target::Point(kdedive::desktop::NormPoint { x: 0.25, y: 0.5 }),
         delta: 1,
     })
 }
@@ -1882,12 +1882,12 @@ async fn point_options_preserve_assessment_and_return_only_requested_fresh_image
 
 #[tokio::test(start_paused = true)]
 async fn client_managed_review_preserves_the_pin_and_original_deadline() {
-    use deskdive::control::{PauseCause, ReviewRejection};
+    use kdedive::control::{PauseCause, ReviewRejection};
     for post_action in [PostAction::Automatic, PostAction::ClientManaged] {
         for expire in [false, true] {
             let io = Arc::new(Harness::default());
             let control = io
-                .start_with_config(deskdive::control::ControlConfig {
+                .start_with_config(kdedive::control::ControlConfig {
                     execution_mode: ExecutionMode::StepConfirm,
                     ..support::config()
                 })
@@ -1944,7 +1944,7 @@ async fn consecutive_client_scrolls_without_observations_never_reuse_an_old_wind
 }
 
 async fn check_deferred_scrolls(observe_between: bool) {
-    use deskdive::desktop::DesktopBackend;
+    use kdedive::desktop::DesktopBackend;
     let f = Fixture::start(false, ExecutionMode::Standard).await;
     // The automatic action makes progress, leaving its last frame in window A.
     let before = f.io.observe(Default::default()).await.unwrap();
@@ -1952,10 +1952,7 @@ async fn check_deferred_scrolls(observe_between: bool) {
     f.io.window.store(1, Ordering::Relaxed);
     assert!(matches!(
         f.submit(Update::Ready(Action::Scroll {
-            target: deskdive::models::Target::Point(deskdive::desktop::NormPoint {
-                x: 0.25,
-                y: 0.5
-            }),
+            target: kdedive::models::Target::Point(kdedive::desktop::NormPoint { x: 0.25, y: 0.5 }),
             delta: -1,
         }))
         .await,
@@ -1980,7 +1977,7 @@ async fn check_deferred_scrolls(observe_between: bool) {
     assert_eq!(status.state, SessionState::Paused);
     assert_eq!(
         status.pause_cause,
-        Some(deskdive::control::PauseCause::NoProgress)
+        Some(kdedive::control::PauseCause::NoProgress)
     );
     assert_eq!(f.io.applied.lock().unwrap().len(), 4);
     f.close().await;
@@ -2036,7 +2033,7 @@ async fn client_managed_still_stops_at_three_and_cannot_waive_review() {
         let status = f.host.status().await.unwrap();
         assert_eq!(
             status.pause_cause,
-            Some(deskdive::control::PauseCause::NoProgress)
+            Some(kdedive::control::PauseCause::NoProgress)
         );
         assert_eq!(status.state, SessionState::Paused);
         assert_eq!(status.grant_owner, None);
@@ -2078,7 +2075,7 @@ async fn failed_compulsory_capture_does_not_allow_a_fourth_action() {
         let status = f.host.status().await.unwrap();
         assert_eq!(
             status.pause_cause,
-            Some(deskdive::control::PauseCause::NoProgress)
+            Some(kdedive::control::PauseCause::NoProgress)
         );
         assert!(matches!(
             f.submit_scroll(options).await.outcome,
@@ -2456,7 +2453,7 @@ async fn correlated_block_keeps_review_progress_until_confirmation_or_pause() {
             };
             assert_eq!(
                 reply.review_progress,
-                Some(deskdive::host::ReviewProgress {
+                Some(kdedive::host::ReviewProgress {
                     completed_steps: 1,
                     planned_steps: 2
                 })
@@ -2563,7 +2560,7 @@ async fn dry_run_finish_waits_for_grant_free_preview() {
 async fn paused_workflow_retains_the_aborted_receipt_unless_protected() {
     for protected in [false, true] {
         let io = Arc::new(Harness {
-            entry: protected.then_some(deskdive::desktop::TextEntryEvidence::Protected),
+            entry: protected.then_some(kdedive::desktop::TextEntryEvidence::Protected),
             ..Default::default()
         });
         let host = LocalHost::new(io.start().await);
@@ -2576,7 +2573,7 @@ async fn paused_workflow_retains_the_aborted_receipt_unless_protected() {
             action: ActRequest {
                 observation: view.source,
                 coordinates: Default::default(),
-                action: ExternalAction::Workflow(Box::new(deskdive::control::Workflow {
+                action: ExternalAction::Workflow(Box::new(kdedive::control::Workflow {
                     steps: vec![
                         ActionBlockStep::PressKey {
                             chord: vec!["Down".into()],
@@ -2643,7 +2640,7 @@ async fn paused_workflow_retains_the_aborted_receipt_unless_protected() {
 
 #[tokio::test]
 async fn default_workflow_on_both_hosts_obeys_modes_and_does_not_enable_legacy_blocks() {
-    use deskdive::control::{ReviewPolicy, Workflow};
+    use kdedive::control::{ReviewPolicy, Workflow};
     for remote in [false, true] {
         for (mode, policy) in [
             (ExecutionMode::Guide, ReviewPolicy::Standard),
@@ -2655,7 +2652,7 @@ async fn default_workflow_on_both_hosts_obeys_modes_and_does_not_enable_legacy_b
             let mut app = AppConfig::default();
             app.control.execution_mode = mode;
             let io = Arc::new(Harness::default());
-            let mut cfg: deskdive::control::ControlConfig = (&app).into();
+            let mut cfg: kdedive::control::ControlConfig = (&app).into();
             assert!(!cfg.action_block_enabled);
             cfg.review_policy = policy;
             let control = io.start_with_config(cfg).await;

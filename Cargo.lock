@@ -498,52 +498,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "deskdive"
-version = "0.5.2"
-dependencies = [
- "base64 0.23.1",
- "bitflags",
- "clap",
- "cosmic-text",
- "crossterm",
- "csv",
- "futures",
- "hyper-util",
- "image",
- "libc",
- "ratatui",
- "reqwest",
- "rmp-serde",
- "serde",
- "serde_bytes",
- "serde_json",
- "sys-locale",
- "tempfile",
- "thiserror",
- "tiny-skia",
- "tokio",
- "tokio-rustls",
- "tokio-tungstenite",
- "tokio-util",
- "toml",
- "toml_edit",
- "tracing",
- "tracing-subscriber",
- "unicode-segmentation",
- "unicode-width",
- "url",
- "uuid",
- "wayland-backend",
- "wayland-client",
- "wayland-protocols",
- "wayland-scanner",
- "x11rb",
- "xxhash-rust",
- "zbus",
- "zeroize",
-]
-
-[[package]]
 name = "digest"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1160,6 +1114,52 @@ dependencies = [
  "hashbrown",
  "portable-atomic",
  "thiserror",
+]
+
+[[package]]
+name = "kdedive"
+version = "0.5.2"
+dependencies = [
+ "base64 0.23.1",
+ "bitflags",
+ "clap",
+ "cosmic-text",
+ "crossterm",
+ "csv",
+ "futures",
+ "hyper-util",
+ "image",
+ "libc",
+ "ratatui",
+ "reqwest",
+ "rmp-serde",
+ "serde",
+ "serde_bytes",
+ "serde_json",
+ "sys-locale",
+ "tempfile",
+ "thiserror",
+ "tiny-skia",
+ "tokio",
+ "tokio-rustls",
+ "tokio-tungstenite",
+ "tokio-util",
+ "toml",
+ "toml_edit",
+ "tracing",
+ "tracing-subscriber",
+ "unicode-segmentation",
+ "unicode-width",
+ "url",
+ "uuid",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-scanner",
+ "x11rb",
+ "xxhash-rust",
+ "zbus",
+ "zeroize",
 ]
 
 [[package]]

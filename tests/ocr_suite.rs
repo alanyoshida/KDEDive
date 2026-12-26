@@ -1,7 +1,8 @@
 //! The same admission, coordinate and process-boundary code runs on Linux CI.
 //! The Vision framework call itself requires a macOS build.
 
-use deskdive::{
+use futures::future::BoxFuture;
+use kdedive::{
     control::{ControlConfig, EntryEvidenceRef, start_control},
     desktop::{
         self, DesktopError, EntryEvidence, EntryReason, EntrySource, EntryState, FakeDesktop,
@@ -16,7 +17,6 @@ use deskdive::{
     overlay::FakeOverlay,
     surface::{self, SurfaceBindingRef, SurfaceKind},
 };
-use futures::future::BoxFuture;
 use serde_json::json;
 use std::{sync::Arc, time::Duration};
 use tokio::{sync::RwLock, time::Instant};

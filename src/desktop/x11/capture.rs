@@ -25,7 +25,7 @@ fn memfd(bytes: u32) -> io::Result<File> {
     // SAFETY: the name is NUL-terminated and a successful call returns a new fd.
     let fd = unsafe {
         libc::memfd_create(
-            c"deskdive-x11".as_ptr(),
+            c"kdedive-x11".as_ptr(),
             libc::MFD_CLOEXEC | libc::MFD_ALLOW_SEALING,
         )
     };
@@ -364,7 +364,7 @@ impl Capture {
                 && attrs.map_state == xproto::MapState::VIEWABLE
             {
                 return Err(DesktopError::Unavailable(
-                    "Another DeskDive HUD is visible on X11".into(),
+                    "Another KDEDive HUD is visible on X11".into(),
                 )
                 .into());
             }

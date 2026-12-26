@@ -136,7 +136,7 @@ def normalize_answer(messages, answer: str) -> str:
 
 
 def create_app(model_id, generate, memory):
-    app = FastAPI(title="DeskDive Grounder")
+    app = FastAPI(title="KDEDive Grounder")
     lock = Lock()
 
     @app.get("/health")

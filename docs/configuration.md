@@ -1,12 +1,12 @@
-# Configuration Guide (`deskdive.toml` v1)
+# Configuration Guide (`kdedive.toml` v1)
 
-DeskDive stores configuration in `~/.config/deskdive/deskdive.toml` (or pass `--config <FILE>` on any command). Secrets never belong in `deskdive.toml`.
+KDEDive stores configuration in `~/.config/kdedive/kdedive.toml` (or pass `--config <FILE>` on any command). Secrets never belong in `kdedive.toml`.
 
-Start with the [annotated template](../deskdive.example.toml) or jump to the [action matrix](#action-matrix), [runtime matrix](#runtime-matrix), [recipes A to G](#operational-recipes) or [DSH setup](./cli-and-tui.md#dsh-official-manual-recipes). The [safety guide](../SECURITY.md#what-can-go-wrong-and-how-to-stop) covers the risks and stop controls for each choice.
+Start with the [annotated template](../kdedive.example.toml) or jump to the [action matrix](#action-matrix), [runtime matrix](#runtime-matrix), [recipes A to G](#operational-recipes) or [DSH setup](./cli-and-tui.md#dsh-official-manual-recipes). The [safety guide](../SECURITY.md#what-can-go-wrong-and-how-to-stop) covers the risks and stop controls for each choice.
 
 ## Options reference
 
-The **Owner** is the process that controls the desktop. A client attached to a daemon uses that daemon's settings. The review and handoff controls below describe DeskDive v0.5.0. Check the Owner's effective settings before allowing input.
+The **Owner** is the process that controls the desktop. A client attached to a daemon uses that daemon's settings. The review and handoff controls below describe KDEDive v0.5.0. Check the Owner's effective settings before allowing input.
 
 Dotted keys name the TOML table and field. For example, `control.review_policy` means `review_policy` under `[control]`. File edits take effect when you restart the Owner. Reconnecting a client or reloading memory does not reread these settings.
 
@@ -55,9 +55,9 @@ App IDs are trimmed. Empty IDs, control characters and bidirectional formatting 
 - **macOS** uses the exact Bundle ID even with an empty exclusion list. A localized display name can change. See [macOS focus checks](./macos.md#focused-text-entry-checks-and-ime).
 - **Linux** uses the exact X11 `WM_CLASS` for windows and the exact desktop ID for an app launch. See [Wayland and X11 coverage](./wayland.md#app-exclusion-coverage-at-spi2-and-hold-disclosure).
 
-DeskDive checks the foreground for keys and text, the hit window for pointer input, the corresponding target for a hold, both drag endpoints, the destination of `focus_window` and the resolved app for `launch_app`. Missing identity under an active app rule blocks the effect. If a target changes mid-drag, movement stops and the button is released.
+KDEDive checks the foreground for keys and text, the hit window for pointer input, the corresponding target for a hold, both drag endpoints, the destination of `focus_window` and the resolved app for `launch_app`. Missing identity under an active app rule blocks the effect. If a target changes mid-drag, movement stops and the button is released.
 
-**Upgrade note for `allowed_apps` users.** Explicit `open_url` now ignores both app lists. DeskDive checks the normalized HTTP or HTTPS hostname against `allowed_url_hosts` without resolving a default browser. Host matches are exact and case-insensitive. Include subdomains separately. Browser navigation, redirects and URLs typed into another app are outside this check. To block explicit URL launches, add `denied_actions = ["open_url"]` under `[policy]` or append `"open_url"` to your existing list.
+**Upgrade note for `allowed_apps` users.** Explicit `open_url` now ignores both app lists. KDEDive checks the normalized HTTP or HTTPS hostname against `allowed_url_hosts` without resolving a default browser. Host matches are exact and case-insensitive. Include subdomains separately. Browser navigation, redirects and URLs typed into another app are outside this check. To block explicit URL launches, add `denied_actions = ["open_url"]` under `[policy]` or append `"open_url"` to your existing list.
 
 [Guarded workflows](./host-protocol.md#guarded-desktop-workflows) are available by default on capable native hosts even when `action_block_enabled = false`. The Owner checks every step and never grants advance approval to the remaining steps.
 
@@ -68,7 +68,7 @@ DeskDive checks the foreground for keys and text, the hit window for pointer inp
 `execution_mode` sets the maximum effect. Restrictions combine in the order `Standard < StepConfirm < DryRun < Guide`. In Standard execution, `review_policy` controls which built-in prompts appear. A stricter mode always wins. For example, a missing credential for a required risk route at host setup forces at least StepConfirm.
 
 - **Standard** is the default. It keeps editing prompts, high-impact prompts and optional risk advice.
-- **Reduced** can come from a user-owned default file in the OS account's home directory, a user-owned file chosen with `--config`, or `--review-policy reduced`. If `HOME` or `USERPROFILE` redirects the default path away from the account directory, DeskDive refuses implicit Reduced there. Standard still works. Choose a trusted file explicitly to use a different path.
+- **Reduced** can come from a user-owned default file in the OS account's home directory, a user-owned file chosen with `--config`, or `--review-policy reduced`. If `HOME` or `USERPROFILE` redirects the default path away from the account directory, KDEDive refuses implicit Reduced there. Standard still works. Choose a trusted file explicitly to use a different path.
 - **Unattended** requires `--review-policy unattended` on the local Owner or an explicit interactive local TUI startup choice. Setting `review_policy = "unattended"` in TOML alone **fails Owner startup**. It never silently selects another policy. Neither app lists nor strict entry are prerequisites.
 
 Pass `--review-policy <standard|reduced|unattended>` at [Owner startup](./cli-and-tui.md#choosing-review-at-owner-startup) with `run`, `daemon run` or standalone `mcp`. `daemon start` forwards the flag only when explicitly supplied. `mcp --print-config` refuses Unattended. Environment variables, project discovery, attached clients, model requests and companion signals cannot relax review.
@@ -110,19 +110,19 @@ Check the effective `ReviewStatus` after startup and after a pause. If `review` 
 | --- | --- | --- | --- | --- |
 | Native + HUD | Local Owner launch | Physical Confirm on a trusted HUD with live intervention | Physical HUD Resume or Owner's local console | HUD, console and `SupervisionStatus` |
 | Native + Headless | Owner with `--headless` on a connected display | No | Owner's local console or restart locally | Startup and supervision status where available |
-| Standalone MCP | `deskdive mcp` owns the session | Only via a trusted local HUD | Local Resume only. Restart locally if headless without an interactive console. | `session_status` and `HostCapabilities` |
+| Standalone MCP | `kdedive mcp` owns the session | Only via a trusted local HUD | Local Resume only. Restart locally if headless without an interactive console. | `session_status` and `HostCapabilities` |
 | Attached MCP | Inherits daemon policy | Only on the Owner's trusted HUD | Owner must resume locally. MCP cannot clear the pause. | Daemon supervision and refreshed `HostCapabilities` |
 | ExternalSurface Capture/Control | Owner binds one adapter. Control requires `allow_control`. | Capture cannot act. Control needs a trusted local surface for review. | Local Owner only. Adapter reports cannot resume. | Owner supervision and host capabilities |
 | Companion | Owner opts in under `[companion]` | Cannot confirm | Cannot resume | Read-only `SecondaryStatus` |
 | No-Display | Linux headless conversation or MCP discovery | No desktop capture, input or Confirm | No desktop control to restore. Start locally with a display for input. | Owner status where available, otherwise unknown |
 
-On physical takeover, DeskDive revokes grants and pending approvals and releases held input. A pause, takeover or loss of the physical input monitor disarms Unattended to Standard and requires local Resume. Tightening execution mode also disarms Unattended for the rest of that session. Relaxing the mode, resetting the session or reconnecting cannot restore it.
+On physical takeover, KDEDive revokes grants and pending approvals and releases held input. A pause, takeover or loss of the physical input monitor disarms Unattended to Standard and requires local Resume. Tightening execution mode also disarms Unattended for the rest of that session. Relaxing the mode, resetting the session or reconnecting cannot restore it.
 
-Only a verified physical HUD click or the Owner's local interactive console can clear a local-only pause. An attached TUI, `deskdive session resume` over IPC and MCP requests cannot. Resume starts with fresh authority and never replays the interrupted step. [Credential handoff](#d-manual-credential-handoff) also requires local Resume, even under Standard or Reduced.
+Only a verified physical HUD click or the Owner's local interactive console can clear a local-only pause. An attached TUI, `kdedive session resume` over IPC and MCP requests cannot. Resume starts with fresh authority and never replays the interrupted step. [Credential handoff](#d-manual-credential-handoff) also requires local Resume, even under Standard or Reduced.
 
 ### Precedence
 
-DeskDive applies these checks in order (`0 -> 8`) to each real effect, including each step in a block. **`Deny > RequireReview > Pass`**. A pass cannot cancel a review, and an approval cannot override a denial.
+KDEDive applies these checks in order (`0 -> 8`) to each real effect, including each step in a block. **`Deny > RequireReview > Pass`**. A pass cannot cancel a review, and an approval cannot override a denial.
 
 0. Handle Stop, Pause, revocation, Release, ReleaseAll and held-input cleanup immediately. They bypass review and the evaluator.
 1. Check execution mode, authority, origin, cancellation, deadline and physical input monitoring.
@@ -136,7 +136,7 @@ DeskDive applies these checks in order (`0 -> 8`) to each real effect, including
 
 ## Operational recipes
 
-Choose one starting point. Merge snippets into the corresponding tables in your config, keeping each header and key only once. Restart the Owner after editing. The `run` examples need a [configured Brain](#why-five-roles-and-why-you-only-need-one-model). If a daemon is already running, check `deskdive daemon status --json` before starting another client.
+Choose one starting point. Merge snippets into the corresponding tables in your config, keeping each header and key only once. Restart the Owner after editing. The `run` examples need a [configured Brain](#why-five-roles-and-why-you-only-need-one-model). If a daemon is already running, check `kdedive daemon status --json` before starting another client.
 
 ### A. Attended daily dev
 
@@ -152,7 +152,7 @@ review_actions = ["launch_app", "open_url"]
 ```
 
 ```sh
-deskdive run --text-only --review-policy standard
+kdedive run --text-only --review-policy standard
 ```
 
 For fewer editing prompts on a later launch, use `--review-policy reduced`. Plain Enter can run a command or submit a form. Plain Delete can remove a file. Both can happen without a prompt under Reduced. Use `step_confirm` if you need to inspect each action.
@@ -175,10 +175,10 @@ require_verified_non_protected_entry = true
 With no resident daemon, use this as the standalone stdio server command in the sandbox.
 
 ```sh
-deskdive mcp --review-policy unattended
+kdedive mcp --review-policy unattended
 ```
 
-Check `session_status` for `review_policy: unattended` and **`app_scope: unrestricted`**. Both app lists are empty, so every reachable app is in scope. Even an allowlist containing only an IDE can expose its integrated terminal. An agent can type commands there, and its own tools operate outside DeskDive. Restrict the sandbox itself. After takeover, [resume locally](#runtime-matrix) into Standard.
+Check `session_status` for `review_policy: unattended` and **`app_scope: unrestricted`**. Both app lists are empty, so every reachable app is in scope. Even an allowlist containing only an IDE can expose its integrated terminal. An agent can type commands there, and its own tools operate outside KDEDive. Restrict the sandbox itself. After takeover, [resume locally](#runtime-matrix) into Standard.
 
 ### C. Shell and password manager
 
@@ -210,7 +210,7 @@ enabled = false
 enabled = false
 ```
 
-1. On `protected_entry`, DeskDive refuses automated entry, pauses, revokes control, releases held input and clears pending sensitive data. Check any partial result before continuing. Missing evidence alone can instead return `entry_evidence_required`.
+1. On `protected_entry`, KDEDive refuses automated entry, pauses, revokes control, releases held input and clears pending sensitive data. Check any partial result before continuing. Missing evidence alone can instead return `entry_evidence_required`.
 2. **Do not type while `HandoffPending`.** Wait for `HandoffReady` (`handoff_ready: true`). Capture, queued frame delivery, Frame Tap, Watch and recording must be quiet. If they cannot stop, keep the session paused, stop recording and shut down the Owner before typing.
 3. Type directly into the app, finish sign-in and move focus away from secrets. Check the screen before a physical HUD Resume or `/resume` in the Owner's own console. Sharing and recording stay off. Handoff takes no automatic screenshot and never replays an interrupted entry.
 
@@ -219,19 +219,19 @@ enabled = false
 Keep a working `DISPLAY` or an explicit [Wayland session](./wayland.md#session-selection). A read-only `/tmp/.X11-unix` can still contain a usable socket. If the display is missing or unreachable and `/tmp/.X11-unix/X0` is a local socket, test it for one command.
 
 ```sh
-DISPLAY=:0 deskdive doctor --session x11
+DISPLAY=:0 kdedive doctor --session x11
 ```
 
 If access is refused, check that you are in the right desktop session and have its X11 authorization. With no usable display, run a text conversation without forcing a display backend.
 
 ```sh
-deskdive run --headless --text-only
+kdedive run --headless --text-only
 ```
 
 On a connected display, `--headless` only hides the HUD and `--text-only` only disables standalone audio. For a separate virtual display test, use the following only on writable Linux with `xvfb-run`, Xvfb and `xauth` installed. The wrapper manages local authorization and cleanup. It does not supply a physical operator or access to the Windows desktop.
 
 ```sh
-xvfb-run -a deskdive doctor
+xvfb-run -a kdedive doctor
 ```
 
 ### F. Windows AppContainer and UAC
@@ -239,7 +239,7 @@ xvfb-run -a deskdive doctor
 Check a running daemon from PowerShell in your regular desktop account.
 
 ```powershell
-deskdive daemon status --json
+kdedive daemon status --json
 $LASTEXITCODE
 ```
 
@@ -248,7 +248,7 @@ $LASTEXITCODE
 
 ### G. Air-gapped local LAN
 
-Use a separate `deskdive.toml` with only local routes. This example assumes a vision-capable Ollama model installed under the tag `local-vision`. Substitute your installed tag and, if needed, the address of a trusted isolated LAN server. Start the Owner with this file. If you attach to a running daemon, its existing routes and budget still apply.
+Use a separate `kdedive.toml` with only local routes. This example assumes a vision-capable Ollama model installed under the tag `local-vision`. Substitute your installed tag and, if needed, the address of a trusted isolated LAN server. Start the Owner with this file. If you attach to a running daemon, its existing routes and budget still apply.
 
 ```toml
 version = 1
@@ -270,10 +270,10 @@ max_session_micro_usd = 0
 ```
 
 ```sh
-deskdive run --config ./deskdive.toml --text-only
+kdedive run --config ./kdedive.toml --text-only
 ```
 
-Any spend limit blocks unpriced cloud calls and stops new billable requests once known spend reaches the limit. At zero, only `FreeLocal` routes remain eligible. DeskDive cannot cap an MCP client's own model calls.
+Any spend limit blocks unpriced cloud calls and stops new billable requests once known spend reaches the limit. At zero, only `FreeLocal` routes remain eligible. KDEDive cannot cap an MCP client's own model calls.
 
 `Local` is a hostname and address heuristic that includes private LAN addresses and `.local` names. It provides no firewall attestation. LAN servers receive screen data. Verify network isolation, proxy settings and the server's own outbound access independently.
 
@@ -307,7 +307,7 @@ macos = "com.microsoft.VSCode"
 
 Profile and app IDs use 1 to 48 ASCII letters, digits, underscores or hyphens. Built-in agents use fixed launch settings. A custom profile uses `kind = "custom"`, an absolute `executable` and an `argv` array. For Agent Client Protocol use `transport = "acp"`. For one-shot text use `transport = "text"` and `desktop = "off"`. Prefer stdin. `input = "argument"` requires one whole `"{prompt}"` element and can expose the prompt in process listings. Keep credentials, environment overrides and shell commands out of profiles.
 
-`desktop = "required"` needs a fresh attachment to the current Owner. `"off"` omits DeskDive desktop access. The agent retains its own local permissions. Replace nonempty legacy `[uplinks]` definitions manually before loading. An empty table is accepted and omitted on save.
+`desktop = "required"` needs a fresh attachment to the current Owner. `"off"` omits KDEDive desktop access. The agent retains its own local permissions. Replace nonempty legacy `[uplinks]` definitions manually before loading. An empty table is accepted and omitted on save.
 
 Built-in foreground `agent_shell` presets (14 named presets plus `custom`):
 
@@ -335,7 +335,7 @@ Only CLI, TUI, local text and positively addressed final speech can trigger alia
 
 ## Why five roles (and why you only need one model)
 
-DeskDive separates desktop automation into five independent roles under `[routing]`:
+KDEDive separates desktop automation into five independent roles under `[routing]`:
 
 | Role | What it does | Built-in default (no model needed) |
 | --- | --- | --- |
@@ -385,18 +385,18 @@ Generic and local provider kinds do **not** silently inject hardcoded legacy mod
 - `cerebras`
 - `sglang-omni`, `openai-grounding`
 
-If `model` is omitted on these kinds, DeskDive returns a configuration error. Official single-protocol endpoints keep aligned defaults: `deepseek-chat` -> `deepseek-chat`, `gemini-live` -> `gemini-4-live`, and `qwen-omni-realtime` -> `qwen3.8-omni-flash-realtime`.
+If `model` is omitted on these kinds, KDEDive returns a configuration error. Official single-protocol endpoints keep aligned defaults: `deepseek-chat` -> `deepseek-chat`, `gemini-live` -> `gemini-4-live`, and `qwen-omni-realtime` -> `qwen3.8-omni-flash-realtime`.
 
 ## Storing API keys privately
 
-Use environment variables (`DEEPSEEK_API_KEY`, `GEMINI_API_KEY`, `DASHSCOPE_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`) or DeskDive's owner-only credentials store (`~/.config/deskdive/env`, `chmod 600`):
+Use environment variables (`DEEPSEEK_API_KEY`, `GEMINI_API_KEY`, `DASHSCOPE_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`) or KDEDive's owner-only credentials store (`~/.config/kdedive/env`, `chmod 600`):
 
 ```sh
 # Preferred: reads one secret from stdin (never appears in process argv)
-printf '%s\n' "$DEEPSEEK_API_KEY" | deskdive credential set work
+printf '%s\n' "$DEEPSEEK_API_KEY" | kdedive credential set work
 
 # Inspect stored key names (values are never printed)
-deskdive credential list
+kdedive credential list
 ```
 
 Local loopback endpoints (`127.0.0.1`, `localhost`) skip API keys unless you explicitly set `api_key_env` or `credential_name`.
@@ -405,7 +405,7 @@ Local loopback endpoints (`127.0.0.1`, `localhost`) skip API keys unless you exp
 
 The [options reference](#options-reference) covers execution mode, review and hold limits. Other `[control]` fields adjust how the desktop reacts.
 
-- `grounding_space` sets the coordinate units for an `openai-grounding` motor. Choose `"pixel"` for zero-based pixels in the image sent to the model, `"normalized"` for values from 0 to 1, or `"norm1000"` for integers from 0 to 1000. Leave it unset to use the adapter's default. DeskDive maps the returned point from the delivered image to the desktop once.
+- `grounding_space` sets the coordinate units for an `openai-grounding` motor. Choose `"pixel"` for zero-based pixels in the image sent to the model, `"normalized"` for values from 0 to 1, or `"norm1000"` for integers from 0 to 1000. Leave it unset to use the adapter's default. KDEDive maps the returned point from the delivered image to the desktop once.
 - `pacing` defaults to `"standard"` for human-readable motion. `"fast"` minimizes the pre-click pause. `"calm"` adds a 300 ms guard before clicking. Moving the pointer past the threshold (3 px observed on 2x macOS) cancels the click.
 - `interrupt_on_external_input` defaults to `false`. When enabled, external injected input may pause or trigger double-Escape. It cannot approve requests, send F8 cues or restore monitor health.
 - `wayland_monitor` defaults to `false`. It enables read-only evdev monitoring for physical interruption tracking on Linux Wayland.
@@ -414,13 +414,13 @@ The [options reference](#options-reference) covers execution mode, review and ho
 
 ### Local `llama-server` grounders
 
-When running a local `llama-server` (`llama.cpp`) vision model behind an `openai-grounding` route, start the server with `--image-min-tokens 1024`. Without a minimum vision-token floor, small UI targets can lose patch resolution on high-DPI desktops: in Windows 11 `2560x1440` (`125%` DPI, RTX 4060 Laptop 8 GB) `deskdive bench` testing with `Qwen3-VL-4B`, adding `--image-min-tokens 1024` lowered mean localization error from `621.74 px` (`2/3` pass) to `5.69 px` (`3/3` pass). On NVIDIA GPUs, prefer CUDA builds of `llama-server` over Vulkan to avoid small-crop stalls (observed as a `9.3 s` stall under default flags). See [#342](https://github.com/lymvista/DeskDive/issues/342) for full benchmark notes.
+When running a local `llama-server` (`llama.cpp`) vision model behind an `openai-grounding` route, start the server with `--image-min-tokens 1024`. Without a minimum vision-token floor, small UI targets can lose patch resolution on high-DPI desktops: in Windows 11 `2560x1440` (`125%` DPI, RTX 4060 Laptop 8 GB) `kdedive bench` testing with `Qwen3-VL-4B`, adding `--image-min-tokens 1024` lowered mean localization error from `621.74 px` (`2/3` pass) to `5.69 px` (`3/3` pass). On NVIDIA GPUs, prefer CUDA builds of `llama-server` over Vulkan to avoid small-crop stalls (observed as a `9.3 s` stall under default flags). See [#342](https://github.com/alanyoshida/KDEDive/issues/342) for full benchmark notes.
 
 ### Voice capture timing and wake words
 
 Under `[control]`, optional voice settings govern local speech segmentation and wake-word gating:
 
-- `microphone` selects an input by its exact ID from `deskdive doctor --list-microphones`. Use a nonempty string with no leading or trailing whitespace or control characters. Spaces inside the ID are allowed. Omit the field for the system default. An unavailable or ambiguous ID fails explicitly. Run `deskdive doctor --test-microphone` to check the configured input locally.
+- `microphone` selects an input by its exact ID from `kdedive doctor --list-microphones`. Use a nonempty string with no leading or trailing whitespace or control characters. Spaces inside the ID are allowed. Omit the field for the system default. An unavailable or ambiguous ID fails explicitly. Run `kdedive doctor --test-microphone` to check the configured input locally.
 - `wake_enabled`: `false` by default. When `true`, spoken commands must start with one of `wake_words` before being forwarded to the Brain, and raw audio passthrough to audio-capable Brains is disabled.
 - `wake_words`: `[]` by default. Required and must be non-empty when `wake_enabled = true`; entries cannot be blank or contain literal credentials.
 - `early_asr_ms`: `250` by default (milliseconds; must be `<= min_silence_ms`). Pause threshold at which a controlled HTTP transcriber (`openai-transcribe`) may send an early preview before the utterance commits.
@@ -433,7 +433,7 @@ Under `[control]`, optional voice settings govern local speech segmentation and 
 - If multiple entries match, the longest wake word wins and the matched prefix plus trailing separators are stripped before execution. Spoken `stop` / `cancel` cues during an active or reviewing turn still work with or without a wake word.
 
 **Local transcription requirement:**
-- When `wake_enabled = true`, DeskDive refuses to stream raw microphone PCM to remote speech endpoints (`"Wake words require local transcription"`). Pair `wake_enabled = true` with a loopback HTTP transcriber (`127.0.0.1`, `::1`, or `localhost`, such as `whisper.cpp`, `faster-whisper`, or `LocalAI` using `kind = "openai-transcribe"`).
+- When `wake_enabled = true`, KDEDive refuses to stream raw microphone PCM to remote speech endpoints (`"Wake words require local transcription"`). Pair `wake_enabled = true` with a loopback HTTP transcriber (`127.0.0.1`, `::1`, or `localhost`, such as `whisper.cpp`, `faster-whisper`, or `LocalAI` using `kind = "openai-transcribe"`).
 - If `[control.speech_eot]` is also configured with `wake_enabled = true`, its `endpoint` must likewise resolve to a loopback host (`127.0.0.1`, `::1`, or `localhost`).
 
 ### HUD and language
@@ -501,8 +501,8 @@ enabled = false
 
 - `[policy.external]` accepts a program and arguments for a supervised local evaluator. See the [host protocol](./host-protocol.md) for decisions, refusal codes and the exclusive external surface contract.
 - `[frame_tap] max_fps` accepts 1 to 30 and defaults to 15. Sharing stops on unverified exclusion, protected entry, review, pause or stop.
-- When events are enabled, run `deskdive events --jsonl --after <sequence>` to read the [Schema 1 event stream](./session-events.md).
-- `[logging]` accepts per-domain levels such as `"warn,control=debug"`, `format` as `"text"` or `"jsonl"` and an optional `file`. Use `--log`, `--log-format` or `--log-file` for one invocation. A valid `RUST_LOG` overrides the level filter. Read rotated logs with `deskdive daemon logs`.
+- When events are enabled, run `kdedive events --jsonl --after <sequence>` to read the [Schema 1 event stream](./session-events.md).
+- `[logging]` accepts per-domain levels such as `"warn,control=debug"`, `format` as `"text"` or `"jsonl"` and an optional `file`. Use `--log`, `--log-format` or `--log-file` for one invocation. A valid `RUST_LOG` overrides the level filter. Read rotated logs with `kdedive daemon logs`.
 - `[companion]` controls companion prompts, voice gating and pointer hints. Physical takeover and F8 always supersede companion hints.
 - `[voice_output]` enables optional `/v1/audio/speech` PCM synthesis for committed final replies. It stays silent when the Brain itself emits audio.
 
@@ -538,10 +538,10 @@ Existing `v0.3` configs (`[profiles.*]` + string `[routing]`) continue to load a
 
 ```sh
 # Preview the exact unified diff without modifying anything
-deskdive config migrate --preview
+kdedive config migrate --preview
 
 # Apply the migration after saving a private backup
-deskdive config migrate --apply
+kdedive config migrate --apply
 ```
 
-Run `deskdive config show --json` afterwards to verify the resolved providers and role bindings.
+Run `kdedive config show --json` afterwards to verify the resolved providers and role bindings.

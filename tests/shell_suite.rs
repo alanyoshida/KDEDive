@@ -3,7 +3,7 @@
 #[path = "control_support.rs"]
 pub mod support;
 
-use deskdive::{
+use kdedive::{
     config::AppConfig,
     control::{CommandOrigin, CommandOutcome, ControlHandle, SessionResetReason, SessionState},
     daemon::{
@@ -27,7 +27,7 @@ use uuid::Uuid;
 // Give real built-in resolution a private PATH, cwd and config tree without
 // changing process-global state in the test runner.
 fn isolated(test: &str) -> Option<PathBuf> {
-    const ROOT: &str = "DESKDIVE_SHELL_FIXTURE_ROOT";
+    const ROOT: &str = "KDEDIVE_SHELL_FIXTURE_ROOT";
     if let Some(path) = std::env::var_os(ROOT) {
         return Some(path.into());
     }
@@ -41,7 +41,7 @@ fn isolated(test: &str) -> Option<PathBuf> {
         .env("HOME", root)
         .env("PATH", format!("{}:/usr/bin:/bin", root.display()))
         .env("OPENAI_API_KEY", "private")
-        .env("DESKDIVE_SHELL_RUN_ID", "stale")
+        .env("KDEDIVE_SHELL_RUN_ID", "stale")
         .env("CODEX_THREAD_ID", "parent")
         .env("OPENCODE_AUTH_CONTENT", "private")
         .env("DSH_PERMISSION_MODE", "parent")
@@ -98,7 +98,7 @@ impl Fixture {
             .tempdir()
             .unwrap();
         let home = dir.path();
-        let endpoint = deskdive::runtime_scope::RuntimePaths::resolve()
+        let endpoint = kdedive::runtime_scope::RuntimePaths::resolve()
             .unwrap()
             .endpoint
             .clone();
@@ -107,7 +107,7 @@ impl Fixture {
             env!("CARGO_MANIFEST_DIR"),
             "/tests/fixtures/shell/foreground.py"
         );
-        let binary = env!("CARGO_BIN_EXE_deskdive");
+        let binary = env!("CARGO_BIN_EXE_kdedive");
         let args = serde_json::json!(["-B", script, home, binary]);
         let custom = if kind == "custom" {
             format!("transport = 'acp'\nexecutable = '/usr/bin/python3'\nargv = {args}")
@@ -196,7 +196,7 @@ desktop = "{desktop}"
     }
 
     fn check_peer(&self) {
-        if let Some(root) = std::env::var_os("DESKDIVE_SHELL_FIXTURE_ROOT")
+        if let Some(root) = std::env::var_os("KDEDIVE_SHELL_FIXTURE_ROOT")
             && let Ok(reason) = fs::read_to_string(PathBuf::from(root).join("failure"))
         {
             panic!("{reason}");
@@ -672,13 +672,13 @@ async fn c6_76_codex_overrides_never_mutate_config_or_retry() {
     fs::create_dir(config.parent().unwrap()).unwrap();
     let exe = std::env::current_exe().unwrap();
     let managed = format!(
-        "# user settings\n[mcp_servers.deskdive]\ncommand = '{}'\nargs = ['mcp']\n",
+        "# user settings\n[mcp_servers.kdedive]\ncommand = '{}'\nargs = ['mcp']\n",
         exe.display()
     );
     for (mode, raw, code) in [
         (
             "custom",
-            "[mcp_servers.deskdive]\ncommand = 'wrapper'\nargs = ['mcp']\n",
+            "[mcp_servers.kdedive]\ncommand = 'wrapper'\nargs = ['mcp']\n",
             "shell_attach_failed",
         ),
         ("missing", managed.as_str(), "shell_mcp_missing"),
@@ -686,7 +686,7 @@ async fn c6_76_codex_overrides_never_mutate_config_or_retry() {
     ] {
         fs::write(&config, raw).unwrap();
         let f = Fixture::agent("codex", "required", json!({})).await;
-        scenario(json!({"mode":mode,"home":f.dir.path(),"binary":env!("CARGO_BIN_EXE_deskdive")}));
+        scenario(json!({"mode":mode,"home":f.dir.path(),"binary":env!("CARGO_BIN_EXE_kdedive")}));
         let (_, text, error) = f.read(f.start(mode).await).await;
         assert_eq!((text, error.as_deref()), (None, Some(code)), "{mode}");
         assert_ne!(f.shell_status().await.attachment, "bound");
@@ -702,10 +702,10 @@ async fn c6_76_codex_overrides_never_mutate_config_or_retry() {
         "missing\ndeprecated\n"
     );
     let mut env_vars = vec![
-        "DESKDIVE_IPC_ENDPOINT",
-        "DESKDIVE_IPC_INSTANCE",
-        "DESKDIVE_SHELL_RUN_ID",
-        "DESKDIVE_SHELL_SESSION_ID",
+        "KDEDIVE_IPC_ENDPOINT",
+        "KDEDIVE_IPC_INSTANCE",
+        "KDEDIVE_SHELL_RUN_ID",
+        "KDEDIVE_SHELL_SESSION_ID",
     ];
     if cfg!(target_os = "linux") {
         env_vars.extend([
@@ -717,14 +717,14 @@ async fn c6_76_codex_overrides_never_mutate_config_or_retry() {
             "XDG_CURRENT_DESKTOP",
             "HYPRLAND_INSTANCE_SIGNATURE",
             "DBUS_SESSION_BUS_ADDRESS",
-            "DESKDIVE_SESSION",
+            "KDEDIVE_SESSION",
         ]);
     }
     let overrides = fs::read_to_string("overrides").unwrap();
     assert_eq!(overrides.lines().count(), 2);
     for line in overrides.lines() {
         let parsed: toml::Value = toml::from_str(line).unwrap();
-        let server = serde_json::to_value(&parsed["mcp_servers"]["deskdive"]).unwrap();
+        let server = serde_json::to_value(&parsed["mcp_servers"]["kdedive"]).unwrap();
         assert_eq!(
             server,
             json!({
@@ -872,7 +872,7 @@ async fn failed_turn_keeps_landed_receipt_and_no_replay() {
         };
         assert!(matches!(
             receipt.outcome,
-            deskdive::host::SubmissionOutcome::Applied { .. }
+            kdedive::host::SubmissionOutcome::Applied { .. }
         ));
         assert!(receipt.observation.is_none());
         assert!(
@@ -1015,7 +1015,7 @@ async fn deadline_is_independent_of_brain_and_ipc() {
 
 #[tokio::test]
 async fn finish_keeps_the_shell_turn_open_and_a_dry_run_stays_planned() {
-    use deskdive::control::ExecutionMode;
+    use kdedive::control::ExecutionMode;
     let f = Fixture::new("required", 10).await;
     f.owner()
         .set_execution_mode(ExecutionMode::DryRun)
@@ -1048,7 +1048,7 @@ async fn finish_keeps_the_shell_turn_open_and_a_dry_run_stays_planned() {
 
 #[tokio::test]
 async fn uncertain_speech_and_continuous_audio_never_open_either_destination() {
-    use deskdive::{
+    use kdedive::{
         control::{ControlRuntime, TranscriptEntry},
         models::{ModelBundle, NoopDecider, SpeechEvent},
     };

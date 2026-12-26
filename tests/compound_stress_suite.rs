@@ -7,7 +7,7 @@ pub mod grounding;
 #[path = "control_support.rs"]
 pub mod support;
 
-use deskdive::{
+use kdedive::{
     control::{ControlHandle, PauseCause, SessionState},
     desktop::{InputEvent, InputKind, InputSource},
 };
@@ -148,7 +148,7 @@ async fn jitter_opposition_expiry_wrap_and_backlog() {
 
 #[tokio::test(start_paused = true)]
 async fn motion_resets_on_pause_resume_and_physical_f8() {
-    use deskdive::{
+    use kdedive::{
         control::start_control,
         desktop::FakeDesktop,
         models::{
@@ -202,7 +202,7 @@ async fn motion_resets_on_pause_resume_and_physical_f8() {
     sender
         .unbounded_send(BrainEvent::FrameDelivery {
             epoch,
-            delivery: deskdive::frame::FrameDelivery::Sent(frame.observation_id),
+            delivery: kdedive::frame::FrameDelivery::Sent(frame.observation_id),
         })
         .unwrap();
     let mut events = owner.events().await.unwrap();
@@ -256,7 +256,7 @@ async fn stall_review_recheck(io: &Harness, id: u64, capture: usize) {
 
 #[tokio::test(start_paused = true)]
 async fn review_allows_motion_until_acceptance_then_both_rechecks_relinquish() {
-    use deskdive::control::{Action, GrantOwner, Update};
+    use kdedive::control::{Action, GrantOwner, Update};
     use std::sync::atomic::Ordering;
     for capture in 1..=2 {
         let io = Arc::new(Harness::default());
@@ -298,7 +298,7 @@ async fn review_allows_motion_until_acceptance_then_both_rechecks_relinquish() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn mid_review_interruptions_settle_once_without_dispatch() {
-    use deskdive::{
+    use kdedive::{
         control::{
             Action, ControlError, DispatchDisposition, ExecutionMode, GrantOwner, HeldInputs,
             PolicyDecision, RefusalCode, ResolvedStep, Update,
@@ -533,7 +533,7 @@ async fn log_write_limit_during_physical_takeover() {
     let flood = std::thread::spawn(move || {
         let start = Wall::now();
         while !stop.load(Ordering::Acquire) && start.elapsed() < fixtures::WAIT {
-            tracing::warn!(name:"disk_full", target:"deskdive::logging", phase="write");
+            tracing::warn!(name:"disk_full", target:"kdedive::logging", phase="write");
             std::thread::yield_now();
         }
     });
@@ -572,7 +572,7 @@ async fn log_write_limit_during_physical_takeover() {
 
 #[tokio::test]
 async fn sigkill_recovery_queue() {
-    use deskdive::{
+    use kdedive::{
         control::{HeldGroup, HeldKeys, HoldSpec},
         daemon::{DaemonIpc, IpcRequest, IpcResponse, LocalIpcClient},
         host::{
@@ -672,23 +672,23 @@ async fn sigkill_recovery_queue() {
     let mut leaks = 0;
     for round in 1..=5 {
         let home = tempfile::tempdir_in("/tmp").unwrap();
-        let config = home.path().join(".config/deskdive");
+        let config = home.path().join(".config/kdedive");
         fs::create_dir_all(&config).unwrap();
         fs::write(
-            config.join("deskdive.toml"),
+            config.join("kdedive.toml"),
             "version=1\n[routing]\nspeech='disabled'\n[control]\nmax_hold_ms=1000\n[logging]\nmax_file_bytes=0\n",
         ).unwrap();
-        let paths = deskdive::runtime_scope::RuntimePaths::for_root(
-            deskdive::runtime_scope::RuntimePaths::resolve()
+        let paths = kdedive::runtime_scope::RuntimePaths::for_root(
+            kdedive::runtime_scope::RuntimePaths::resolve()
                 .unwrap()
                 .root
                 .clone(),
-            deskdive::runtime_scope::RuntimeScope::from_display(&display),
+            kdedive::runtime_scope::RuntimeScope::from_display(&display),
         );
         let socket = paths.endpoint;
         let client = Arc::new(LocalIpcClient::new(&socket));
         let daemon = || {
-            let mut cmd = Command::new(env!("CARGO_BIN_EXE_deskdive"));
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_kdedive"));
             cmd.env_clear()
                 .env("PATH", std::env::var_os("PATH").unwrap())
                 .env("HOME", home.path())
@@ -722,7 +722,7 @@ async fn sigkill_recovery_queue() {
         };
         assert_eq!(state(), clean);
         let (mut process, host, first) = start().await;
-        let lock = fs::File::open(paths.scoped.join("deskdive.sock.lock")).unwrap();
+        let lock = fs::File::open(paths.scoped.join("kdedive.sock.lock")).unwrap();
         let runtime = fs::File::open(paths.scoped.join("runtime.lock")).unwrap();
         let inode = socket.metadata().unwrap().ino();
         for f in [&lock, &runtime] {
@@ -905,7 +905,8 @@ async fn compound_stress_matrix() {
 
 mod compound {
     use super::*;
-    use deskdive::{
+    use fixtures::{Path, Rig, WAIT, app, until};
+    use kdedive::{
         config::AppConfig,
         control::{
             Action, ExecutionMode, ReviewPolicy, ReviewRejection, Update, policy::ActionClass,
@@ -913,7 +914,6 @@ mod compound {
         desktop::FakeDesktop,
         host::{ExternalAction, ExternalReply, RequestState, SubmissionOutcome},
     };
-    use fixtures::{Path, Rig, WAIT, app, until};
     use serde_json::{Value, json};
     use std::sync::atomic::Ordering::SeqCst;
     use tokio::{
@@ -937,7 +937,7 @@ mod compound {
     }
 
     fn desktop() -> Arc<FakeDesktop> {
-        use deskdive::desktop::{MonitorInfo, Rect};
+        use kdedive::desktop::{MonitorInfo, Rect};
         Arc::new(
             FakeDesktop::with_monitors(vec![MonitorInfo {
                 id: "primary".into(),
@@ -956,7 +956,7 @@ mod compound {
     }
 
     async fn queue_hold_wait_cancel_takeover(mut config: AppConfig, load: Load) {
-        use deskdive::{control::start_control, mcp::serve_rw};
+        use kdedive::{control::start_control, mcp::serve_rw};
 
         config.control.max_hold_ms = 1000;
         let io = Arc::new(Harness::default());
@@ -1080,7 +1080,7 @@ mod compound {
     }
 
     async fn review_drift_tighten_replay(mut config: AppConfig, load: Load) {
-        use deskdive::{control::ResultMsg, session_events::SessionFact};
+        use kdedive::{control::ResultMsg, session_events::SessionFact};
 
         // Require review even in Unattended, then change only the focused window.
         config.policy.review_actions.push(ActionClass::Key);
@@ -1153,13 +1153,13 @@ mod compound {
     }
 
     async fn capture_exclusion_tap_hung_helper(mut config: AppConfig, load: Load) {
-        use deskdive::{
+        use fixtures::adapter;
+        use kdedive::{
             config::ExternalPolicy,
             desktop::{DesktopBackend, FocusCandidate},
             overlay::FrameTapState,
             surface::ConnectionScope,
         };
-        use fixtures::adapter;
         use tokio::io::AsyncReadExt;
 
         let dir = tempfile::tempdir().unwrap();
@@ -1186,7 +1186,7 @@ mod compound {
         let mut tap =
             fixtures::tap::connect(rig.client.endpoint(), ConnectionScope::FrameTap).await;
         let bytes = tap.read_u32().await.unwrap() as usize;
-        assert!((1..=deskdive::surface::frame::MAX_PAYLOAD_BYTES).contains(&bytes));
+        assert!((1..=kdedive::surface::frame::MAX_PAYLOAD_BYTES).contains(&bytes));
         tap.read_exact(&mut vec![0; bytes]).await.unwrap();
         // Leave the ACK outstanding while foreground captures continue.
         for _ in 0..load.count() {
@@ -1198,7 +1198,7 @@ mod compound {
         let head = support::envelope(&host.status().await.unwrap());
         let job = tokio::spawn(async move {
             host.submit(
-                Some(deskdive::control::GrantOwner::Mcp),
+                Some(kdedive::control::GrantOwner::Mcp),
                 head,
                 Update::Ready(Action::Key {
                     chord: vec!["Left".into()],
@@ -1283,7 +1283,7 @@ mod compound {
         // Hold the real stderr sink across the abrupt peer loss and shutdown.
         let blocked = std::io::stderr().lock();
         for n in 0..load.count() * 32 {
-            tracing::warn!(name:"stream_drop",target:"deskdive::logging",index=n);
+            tracing::warn!(name:"stream_drop",target:"kdedive::logging",index=n);
         }
         drop(ws);
         let paused = loop {
@@ -1354,7 +1354,8 @@ mod compound {
 
 mod v052_compound {
     use super::*;
-    use deskdive::{
+    use futures::{SinkExt, StreamExt, future::BoxFuture};
+    use kdedive::{
         audio::{AudioBackend, PlaybackPosition},
         config::{AppConfig, BackgroundActionsConfig, BackgroundConfirmMode, EnvFileStore},
         control::*,
@@ -1367,7 +1368,6 @@ mod v052_compound {
         },
         session_events::{SessionEventStream, SessionFact},
     };
-    use futures::{SinkExt, StreamExt, future::BoxFuture};
     use serde_json::{Value, json};
     use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
     use tokio::{
@@ -1748,26 +1748,26 @@ mod v052_compound {
             fn play_24k<'a>(
                 &'a self,
                 _: Pcm,
-            ) -> BoxFuture<'a, Result<(), deskdive::audio::AudioError>> {
+            ) -> BoxFuture<'a, Result<(), kdedive::audio::AudioError>> {
                 Box::pin(async { Ok(()) })
             }
             fn play_keyed_24k<'a>(
                 &'a self,
                 _: PlaybackKey,
                 _: Pcm,
-            ) -> BoxFuture<'a, Result<(), deskdive::audio::AudioError>> {
+            ) -> BoxFuture<'a, Result<(), kdedive::audio::AudioError>> {
                 Box::pin(async { Ok(()) })
             }
             fn interrupted(&self, _: PlaybackPosition) {}
             fn flush_playback<'a>(
                 &'a self,
-            ) -> BoxFuture<'a, Result<(), deskdive::audio::AudioError>> {
+            ) -> BoxFuture<'a, Result<(), kdedive::audio::AudioError>> {
                 self.flushes.fetch_add(1, SeqCst);
                 Box::pin(async { Ok(()) })
             }
             fn capture_16k(
                 &self,
-            ) -> futures::stream::BoxStream<'static, Result<Pcm, deskdive::audio::AudioError>>
+            ) -> futures::stream::BoxStream<'static, Result<Pcm, kdedive::audio::AudioError>>
             {
                 Box::pin(futures::stream::empty())
             }
@@ -1784,8 +1784,8 @@ mod v052_compound {
             false,
             audio.clone(),
             PlaybackKey {
-                epoch: deskdive::models::brain::history::EpochId(1),
-                output_id: deskdive::models::OutputId(9),
+                epoch: kdedive::models::brain::history::EpochId(1),
+                output_id: kdedive::models::OutputId(9),
             },
             false,
         )
@@ -1809,8 +1809,8 @@ mod v052_compound {
                 false,
                 audio,
                 PlaybackKey {
-                    epoch: deskdive::models::brain::history::EpochId(1),
-                    output_id: deskdive::models::OutputId(10),
+                    epoch: kdedive::models::brain::history::EpochId(1),
+                    output_id: kdedive::models::OutputId(10),
                 },
                 true,
             )

@@ -1,4 +1,4 @@
-use deskdive::daemon::*;
+use kdedive::daemon::*;
 #[tokio::test]
 async fn a_late_release_cannot_displace_the_controller_after_pause_and_resume() {
     let dir = tempfile::tempdir().unwrap();
@@ -26,7 +26,7 @@ async fn a_late_release_cannot_displace_the_controller_after_pause_and_resume() 
     let action = IpcRequest::Submit {
         envelope: support::envelope(&control.status().await.unwrap()),
         owner: Some(GrantOwner::Mcp),
-        update: deskdive::control::Update::Ready(deskdive::control::Action::Text("draft".into())),
+        update: kdedive::control::Update::Ready(kdedive::control::Action::Text("draft".into())),
     };
     assert_eq!(
         server.request(action.clone()).await,
@@ -37,19 +37,19 @@ async fn a_late_release_cannot_displace_the_controller_after_pause_and_resume() 
     control.release_grant(second.id).await.unwrap();
     assert!(matches!(
         server.request(action).await,
-        IpcResponse::Submitted(deskdive::host::SubmissionOutcome::Applied { .. })
+        IpcResponse::Submitted(kdedive::host::SubmissionOutcome::Applied { .. })
     ));
 }
 
 // Keep process-global home changes out of the test runner and its other tests.
 fn isolated_home(name: &str) -> bool {
-    if std::env::var("DESKDIVE_HOME_TEST").as_deref() == Ok(name) {
+    if std::env::var("KDEDIVE_HOME_TEST").as_deref() == Ok(name) {
         return true;
     }
     let home = tempfile::tempdir().unwrap();
     let output = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", name, "--test-threads=1", "-q"])
-        .env("DESKDIVE_HOME_TEST", name)
+        .env("KDEDIVE_HOME_TEST", name)
         .env("HOME", home.path())
         .env("USERPROFILE", home.path())
         .output()
@@ -61,7 +61,7 @@ fn isolated_home(name: &str) -> bool {
     false
 }
 
-use deskdive::{
+use kdedive::{
     config::{AppConfig, persist::save_runtime_settings},
     control::{ActionPacing, ExecutionMode},
 };
@@ -92,7 +92,7 @@ fn save_preserves_comments_and_provider_references_and_refuses_secrets() {
 
 #[path = "control_support.rs"]
 pub mod support;
-use deskdive::{
+use kdedive::{
     config::RecordingSettings,
     overlay::{FakeOverlay, panel::PanelAction},
     recording::{FakeRecordingBackend, RecordingController, RecordingState},
@@ -123,7 +123,7 @@ fn recorder(dir: &std::path::Path, backend: FakeRecordingBackend) -> RecordingCo
     )
 }
 
-use deskdive::{
+use kdedive::{
     overlay::panel::QuickPanel,
     tray::{TrayAvailability, TrayHost},
 };
@@ -170,7 +170,7 @@ async fn recording_notifications_reuse_the_panel_until_a_settings_change() {
         let mut expected = panels.borrow_and_update().clone();
         assert!(expected.recording.include_hud);
         // A fresh skin scan would see the new pack on the next watch notification.
-        let skin = deskdive::config::default_config_dir()
+        let skin = kdedive::config::default_config_dir()
             .unwrap()
             .join("skins/testpack");
         std::fs::create_dir_all(&skin).unwrap();
@@ -242,7 +242,7 @@ async fn recording_ipc_and_panel_share_one_optional_controller() {
 
 #[tokio::test]
 async fn recording_requests_pick_up_saved_preferences_without_restarting() {
-    use deskdive::config::persist::save_recording_settings;
+    use kdedive::config::persist::save_recording_settings;
 
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.toml");
@@ -301,7 +301,7 @@ async fn recording_requests_pick_up_saved_preferences_without_restarting() {
 
 #[tokio::test]
 async fn shutdown_revokes_control_and_releases_inputs_before_recording_finishes() {
-    use deskdive::control::SessionState;
+    use kdedive::control::SessionState;
     use std::time::Duration;
     let dir = tempfile::tempdir().unwrap();
     let io = Arc::new(support::Harness::default());
@@ -359,14 +359,14 @@ async fn default_ipc_socket_serves_short_and_long_homes() {
         path::PathBuf,
     };
 
-    if let Some(expected) = env::var_os("DESKDIVE_TEST_SOCKET") {
-        use deskdive::runtime_scope::{RuntimePaths, RuntimeScope};
+    if let Some(expected) = env::var_os("KDEDIVE_TEST_SOCKET") {
+        use kdedive::runtime_scope::{RuntimePaths, RuntimeScope};
         assert_eq!(
             default_ipc_endpoint(),
             RuntimePaths::resolve().unwrap().endpoint
         );
         let endpoint = RuntimePaths::for_root(
-            env::home_dir().unwrap().join(".config/deskdive/run"),
+            env::home_dir().unwrap().join(".config/kdedive/run"),
             RuntimeScope::Global,
         )
         .endpoint;
@@ -403,12 +403,12 @@ async fn default_ipc_socket_serves_short_and_long_homes() {
     fs::create_dir(&public).unwrap();
     fs::set_permissions(&public, fs::Permissions::from_mode(0o777)).unwrap();
 
-    let preferred = long.join(".config/deskdive/run/deskdive.sock");
+    let preferred = long.join(".config/kdedive/run/kdedive.sock");
     let hash = xxhash_rust::xxh3::xxh3_64(preferred.as_os_str().as_encoded_bytes());
     let uid = short.metadata().unwrap().uid();
-    let original = short.join(".config/deskdive/run/deskdive.sock");
-    let xdg = short.join(format!("deskdive-{hash:016x}/daemon.sock"));
-    let fallback = PathBuf::from(format!("/tmp/deskdive-{uid}-{hash:016x}/daemon.sock"));
+    let original = short.join(".config/kdedive/run/kdedive.sock");
+    let xdg = short.join(format!("kdedive-{hash:016x}/daemon.sock"));
+    let fallback = PathBuf::from(format!("/tmp/kdedive-{uid}-{hash:016x}/daemon.sock"));
     let name = "default_ipc_socket_serves_short_and_long_homes";
     for (home, runtime, expected) in [
         (short, Some(short), &original),
@@ -422,7 +422,7 @@ async fn default_ipc_socket_serves_short_and_long_homes() {
         child
             .args(["--exact", name, "--test-threads=1", "-q"])
             .env("HOME", home)
-            .env("DESKDIVE_TEST_SOCKET", expected)
+            .env("KDEDIVE_TEST_SOCKET", expected)
             .env_remove("XDG_RUNTIME_DIR");
         if let Some(runtime) = runtime {
             child.env("XDG_RUNTIME_DIR", runtime);
@@ -450,7 +450,7 @@ async fn private_socket_recovers_dead_instance_and_shuts_down() {
     };
 
     const TEST: &str = "private_socket_recovers_dead_instance_and_shuts_down";
-    const CONTENDER: &str = "DESKDIVE_TEST_BUSY_SOCKET";
+    const CONTENDER: &str = "KDEDIVE_TEST_BUSY_SOCKET";
     if let Some(endpoint) = env::var_os(CONTENDER) {
         let dir = tempfile::tempdir().unwrap();
         let error = spawn_ipc_server(endpoint, resident(dir.path()).await).unwrap_err();
@@ -528,7 +528,7 @@ async fn private_socket_recovers_dead_instance_and_shuts_down() {
     assert_eq!(instance.pid, std::process::id());
     assert_eq!(
         instance.protocol_version,
-        deskdive::host::IPC_PROTOCOL_VERSION
+        kdedive::host::IPC_PROTOCOL_VERSION
     );
     assert_eq!(
         client.request(IpcRequest::Shutdown).await.unwrap(),
@@ -545,7 +545,7 @@ async fn private_socket_recovers_dead_instance_and_shuts_down() {
 
 #[tokio::test]
 async fn missing_risk_credential_floor_survives_mode_changes_and_session_reset() {
-    use deskdive::control::{ControlConfig, SessionResetReason};
+    use kdedive::control::{ControlConfig, SessionResetReason};
 
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.toml");
@@ -627,11 +627,11 @@ async fn settings_are_versioned_and_only_panel_can_relax_mode() {
         server.request(patch(ExecutionMode::Standard)).await,
         IpcResponse::Error { .. }
     ));
-    let runtime = deskdive::runtime_scope::RuntimePaths::resolve()
+    let runtime = kdedive::runtime_scope::RuntimePaths::resolve()
         .unwrap()
         .root
         .clone();
-    let other = deskdive::control::DesktopClaim::try_acquire(&runtime).unwrap();
+    let other = kdedive::control::DesktopClaim::try_acquire(&runtime).unwrap();
     assert!(
         matches!(server.panel_action(PanelAction::SetMode(ExecutionMode::Standard)).await,
         IpcResponse::Error { code, .. } if code == "busy")
@@ -644,7 +644,7 @@ async fn settings_are_versioned_and_only_panel_can_relax_mode() {
             .await,
         IpcResponse::Settings(_)
     ));
-    assert!(deskdive::control::DesktopClaim::try_acquire(&runtime).is_err());
+    assert!(kdedive::control::DesktopClaim::try_acquire(&runtime).is_err());
     assert_eq!(changes.borrow().revision, 2);
     assert_eq!(
         AppConfig::from_file(dir.path().join("config.toml"))
@@ -674,7 +674,7 @@ async fn memory_is_scoped_private_and_rejects_sensitive_lines() {
         panic!()
     };
     assert_eq!(entries, ["Use large text"]);
-    let path = deskdive::config::default_config_dir()
+    let path = kdedive::config::default_config_dir()
         .unwrap()
         .join("memory/default.md");
     assert!(!dir.path().join("memory").exists());
@@ -707,7 +707,7 @@ async fn memory_is_scoped_private_and_rejects_sensitive_lines() {
         server
             .request(IpcRequest::MemoryForget {
                 profile: None,
-                revision: Some(deskdive::config::MemoryRevision(revision.0 + 1)),
+                revision: Some(kdedive::config::MemoryRevision(revision.0 + 1)),
                 index: 0,
             })
             .await,
@@ -763,7 +763,7 @@ async fn stricter_mode_interrupts_a_turn_even_after_client_disconnect() {
         .await;
     assert_eq!(
         control.status().await.unwrap().state,
-        deskdive::control::SessionState::Paused
+        kdedive::control::SessionState::Paused
     );
     tokio::time::timeout(std::time::Duration::from_secs(2), async {
         while server
@@ -794,7 +794,7 @@ async fn stricter_mode_interrupts_a_turn_even_after_client_disconnect() {
 
 #[tokio::test]
 async fn toggle_mute_silences_and_restores_microphone_state() {
-    use deskdive::control::SessionState;
+    use kdedive::control::SessionState;
     let dir = tempfile::tempdir().unwrap();
     let mut harness = support::Harness::default();
     harness.capabilities.speech_input = true;
@@ -825,7 +825,7 @@ async fn toggle_mute_silences_and_restores_microphone_state() {
 
 #[tokio::test]
 async fn mcp_over_ipc_respects_shared_grant_and_readonly_resume() {
-    use deskdive::control::SessionState;
+    use kdedive::control::SessionState;
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     struct ServerIpc(DaemonServer);
     impl DaemonIpc for ServerIpc {
@@ -843,7 +843,7 @@ async fn mcp_over_ipc_respects_shared_grant_and_readonly_resume() {
     let (srv_r, srv_w) = tokio::io::split(server_io);
     let (cli_r, mut cli_w) = tokio::io::split(client_io);
     let ipc: Arc<dyn DaemonIpc> = Arc::new(ServerIpc(server.clone()));
-    let mcp_task = tokio::spawn(deskdive::mcp::serve_rw_over_ipc(
+    let mcp_task = tokio::spawn(kdedive::mcp::serve_rw_over_ipc(
         ipc,
         BufReader::new(srv_r),
         srv_w,
@@ -952,14 +952,14 @@ async fn mcp_over_ipc_respects_shared_grant_and_readonly_resume() {
 
 #[tokio::test]
 async fn priced_turns_persist_individual_costs_and_replayable_click_history() {
-    use deskdive::control::{Action, CommandOrigin, ControlHandle, ControlRuntime, Update};
-    use deskdive::desktop::{MouseButton, NormPoint};
-    use deskdive::models::brain::Usage;
-    use deskdive::models::{
+    use kdedive::control::{Action, CommandOrigin, ControlHandle, ControlRuntime, Update};
+    use kdedive::desktop::{MouseButton, NormPoint};
+    use kdedive::models::brain::Usage;
+    use kdedive::models::{
         Brain, BrainEvent, BrainInput, Ctx, Input, Output, Target,
         routing::{RoutingConfig, build_models},
     };
-    use deskdive::telemetry::{
+    use kdedive::telemetry::{
         TelemetrySink,
         history::{HistoryAction, HistoryDescriptor},
         quote_micro_usd,
@@ -1058,7 +1058,7 @@ async fn priced_turns_persist_individual_costs_and_replayable_click_history() {
             ..Default::default()
         };
         tx.unbounded_send(BrainEvent::Update {
-            envelope: deskdive::control::Envelope {
+            envelope: kdedive::control::Envelope {
                 session_id: ctx.session_id,
                 generation_id: ctx.generation_id,
                 scene_revision: status.scene_revision,
@@ -1144,7 +1144,7 @@ async fn priced_turns_persist_individual_costs_and_replayable_click_history() {
 
 #[tokio::test]
 async fn observe_and_submit_share_the_daemon_session() {
-    use deskdive::control::{Action, Update};
+    use kdedive::control::{Action, Update};
     let dir = tempfile::tempdir().unwrap();
     let server = resident(dir.path()).await;
     let IpcResponse::Observation {
@@ -1182,8 +1182,8 @@ async fn observe_and_submit_share_the_daemon_session() {
     server.control().release_grant(grant.id).await.unwrap();
     assert!(matches!(
         server.request(action).await,
-        IpcResponse::Submitted(deskdive::host::SubmissionOutcome::Applied {
-            verification: deskdive::host::Assessment::NotRequested,
+        IpcResponse::Submitted(kdedive::host::SubmissionOutcome::Applied {
+            verification: kdedive::host::Assessment::NotRequested,
             ..
         })
     ));
@@ -1249,7 +1249,7 @@ async fn ipc_rejects_forged_requests_and_oversized_frames_before_dispatch() {
 
 #[tokio::test]
 async fn dry_run_submit_over_daemon_ipc_preserves_planned_outcome_for_mcp() {
-    use deskdive::control::ExecutionMode;
+    use kdedive::control::ExecutionMode;
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     struct ServerIpc(DaemonServer);
     impl DaemonIpc for ServerIpc {
@@ -1282,7 +1282,7 @@ async fn dry_run_submit_over_daemon_ipc_preserves_planned_outcome_for_mcp() {
     let (srv_r, srv_w) = tokio::io::split(server_io);
     let (cli_r, mut cli_w) = tokio::io::split(client_io);
     let ipc: Arc<dyn DaemonIpc> = Arc::new(ServerIpc(server));
-    let mcp_task = tokio::spawn(deskdive::mcp::serve_rw_over_ipc(
+    let mcp_task = tokio::spawn(kdedive::mcp::serve_rw_over_ipc(
         ipc,
         BufReader::new(srv_r),
         srv_w,
@@ -1342,7 +1342,7 @@ async fn dry_run_submit_over_daemon_ipc_preserves_planned_outcome_for_mcp() {
 
 #[tokio::test]
 async fn ipc_v2_review_is_optional_on_status_and_registration_and_absent_from_settings() {
-    use deskdive::{
+    use kdedive::{
         control::{AppScope, ReviewPolicy, ReviewStatus, SupervisionStatus},
         host::{ExternalReply, ExternalRequest, SurfaceCapabilities},
     };
@@ -1409,7 +1409,7 @@ async fn ipc_v2_review_is_optional_on_status_and_registration_and_absent_from_se
 
 #[tokio::test]
 async fn handoff_closes_a_stalled_observation_response_before_resume() {
-    use deskdive::{
+    use kdedive::{
         control::{Action, Update},
         daemon::ipc::IpcWireRequest,
         desktop::{DesktopBackend, TextEntryEvidence},
@@ -1484,7 +1484,7 @@ async fn handoff_closes_a_stalled_observation_response_before_resume() {
 
 #[tokio::test]
 async fn jpeg_bin_v1_requires_both_peers_and_the_current_listener_nonce() {
-    use deskdive::{
+    use kdedive::{
         daemon::ipc::IpcWireRequest,
         host::{Host, IpcHost},
     };
@@ -1599,7 +1599,7 @@ async fn jpeg_bin_v1_requires_both_peers_and_the_current_listener_nonce() {
 
 #[tokio::test]
 async fn ipc_v2_rejects_v1_mutations_and_keeps_status_compatible() {
-    use deskdive::{daemon::ipc::IpcWireRequest, i18n::Locale};
+    use kdedive::{daemon::ipc::IpcWireRequest, i18n::Locale};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let dir = tempfile::tempdir().unwrap();
     let endpoint = dir.path().join("run/daemon.sock");
@@ -1657,7 +1657,7 @@ async fn ipc_v2_rejects_v1_mutations_and_keeps_status_compatible() {
                 envelope: support::envelope(&before),
                 owner: Some(GrantOwner::Mcp),
                 update: point_move(),
-                options: deskdive::host::SubmitOptions {
+                options: kdedive::host::SubmitOptions {
                     return_observation: true,
                     ..Default::default()
                 },
@@ -1681,8 +1681,8 @@ async fn ipc_v2_rejects_v1_mutations_and_keeps_status_compatible() {
     task.await.unwrap().unwrap();
 }
 
-fn point_move() -> deskdive::control::Update {
-    use deskdive::{
+fn point_move() -> kdedive::control::Update {
+    use kdedive::{
         control::{Action, Update},
         desktop::NormPoint,
         models::Target,
@@ -1694,7 +1694,7 @@ fn point_move() -> deskdive::control::Update {
 
 #[tokio::test]
 async fn status_falls_back_once_when_an_older_v2_daemon_closes_the_stream() {
-    use deskdive::{
+    use kdedive::{
         daemon::ipc::IpcWireRequest,
         host::{Host, HostError, IpcHost, PostAction, SubmissionOutcome, SubmitOptions},
     };
@@ -1782,13 +1782,14 @@ async fn ipc_prompt_does_not_auto_resume_paused_or_terminated_sessions() {
     assert!(matches!(reply, IpcResponse::Error { ref code, .. } if code == "blocked"));
     assert_eq!(
         server.control().status().await.unwrap().state,
-        deskdive::control::SessionState::Paused
+        kdedive::control::SessionState::Paused
     );
 }
 
 #[tokio::test]
 async fn listening_replays_only_the_requested_timestamp_on_the_canvas() {
-    use deskdive::{
+    use futures::{future::BoxFuture, stream::BoxStream};
+    use kdedive::{
         control::SessionState,
         overlay::{Overlay, OverlayError, OverlayEvent, PresentationSlot, Scene},
         telemetry::{
@@ -1798,7 +1799,6 @@ async fn listening_replays_only_the_requested_timestamp_on_the_canvas() {
             },
         },
     };
-    use futures::{future::BoxFuture, stream::BoxStream};
     use std::sync::Mutex;
     #[derive(Default)]
     struct Canvas {
@@ -1890,7 +1890,9 @@ async fn listening_replays_only_the_requested_timestamp_on_the_canvas() {
 
 mod passive_watch {
     use super::*;
-    use deskdive::{
+    use futures::{future::BoxFuture, stream::BoxStream};
+    use image::{Rgba, RgbaImage};
+    use kdedive::{
         daemon::watch::Watcher,
         desktop::{
             self, CaptureRequest, DesktopBackend, DesktopError, FakeDesktop, MonitorInfo,
@@ -1898,8 +1900,6 @@ mod passive_watch {
         },
         models::{decider::Decision, *},
     };
-    use futures::{future::BoxFuture, stream::BoxStream};
-    use image::{Rgba, RgbaImage};
     use std::{sync::Mutex, time::Duration};
 
     #[derive(Default)]
@@ -2057,7 +2057,7 @@ mod passive_watch {
             let decider = Arc::new(Conditions::default());
             let (tx, panels) = watch::channel(QuickPanel::default());
             let plan = RoutePlan::resolve(&app, &Catalog::builtin()).unwrap();
-            let control = deskdive::control::start_control(
+            let control = kdedive::control::start_control(
                 support::config(),
                 desktop.clone(),
                 overlay.clone(),
@@ -2160,7 +2160,7 @@ mod passive_watch {
 
     #[tokio::test]
     async fn handoff_waits_for_passive_workers_after_the_capture_future_is_dropped() {
-        use deskdive::control::{Action, ResultMsg, ReviewPolicy, SessionState, Update};
+        use kdedive::control::{Action, ResultMsg, ReviewPolicy, SessionState, Update};
         for (watch, tap) in [(false, false), (true, false), (false, true)] {
             let dir = tempfile::tempdir().unwrap();
             let mut app = config("ollama");
@@ -2352,10 +2352,7 @@ mod passive_watch {
             .unwrap();
         let status = f.wait(WatchState::Matched, 2).await;
         assert!(status.watch.last_match_ms.is_some());
-        assert_eq!(
-            status.session.state,
-            deskdive::control::SessionState::Paused
-        );
+        assert_eq!(status.session.state, kdedive::control::SessionState::Paused);
         assert_eq!(f.desktop.observation_metadata().len(), 1);
         assert_eq!(
             f.desktop
@@ -2478,8 +2475,8 @@ mod passive_watch {
 
 #[tokio::test]
 async fn visible_hud_without_capture_exclusion_cannot_offer_frame_tap() {
-    use deskdive::{control::start_control, desktop::*, models::routing::build_models};
     use futures::{future::BoxFuture, stream::BoxStream};
+    use kdedive::{control::start_control, desktop::*, models::routing::build_models};
     use tokio_util::sync::CancellationToken;
 
     struct CaptureOnly(FakeDesktop);
@@ -2546,8 +2543,8 @@ async fn visible_hud_without_capture_exclusion_cannot_offer_frame_tap() {
 
 #[tokio::test]
 async fn status_reports_live_voice_device_recovery_and_degraded_states() {
-    use deskdive::audio::{AudioBackend, AudioError, MockAudio, Pcm, VoiceDeviceState};
     use futures::{future::BoxFuture, stream::BoxStream};
+    use kdedive::audio::{AudioBackend, AudioError, MockAudio, Pcm, VoiceDeviceState};
     use std::sync::Mutex;
 
     struct StatefulAudio {
@@ -2605,7 +2602,7 @@ async fn status_reports_live_voice_device_recovery_and_degraded_states() {
 
 mod v05_ipc {
     use super::*;
-    use deskdive::{
+    use kdedive::{
         control::{
             ControlStatus, InterventionKind, PauseCause, ProposalOrigin, RefusalCode, SessionState,
         },
@@ -2751,7 +2748,7 @@ mod v05_ipc {
 
     #[tokio::test]
     async fn isolated_get_result_returns_cached_receipt_without_inline_image() {
-        use deskdive::{
+        use kdedive::{
             control::{Action, Update},
             desktop::TextEntryEvidence,
             host::SubmitOptions,
@@ -2823,7 +2820,7 @@ mod v05_ipc {
 
     #[tokio::test]
     async fn ipc_tightening_and_session_reset_preserve_the_execution_ceiling() {
-        use deskdive::control::{ReviewPolicy, SessionResetOutcome, SessionResetReason};
+        use kdedive::control::{ReviewPolicy, SessionResetOutcome, SessionResetReason};
         let mut app = AppConfig::default();
         app.control.review_policy = ReviewPolicy::Unattended;
         let f = Fixture::start(&app).await;
@@ -2927,7 +2924,7 @@ mod v05_ipc {
 
     #[tokio::test]
     async fn inactive_short_lived_companion_disappears_from_status() {
-        use deskdive::host::CompanionSignal;
+        use kdedive::host::CompanionSignal;
         let mut app = AppConfig::default();
         app.companion.enabled = true;
         let fixture = Fixture::start(&app).await;
@@ -2982,7 +2979,7 @@ mod v05_ipc {
                 let (binding, stream) = timeout(Duration::from_secs(3), async {
                     let mut stream = UnixStream::connect(&endpoint).await.unwrap();
                     let len = stream.read_u32().await.unwrap() as usize;
-                    assert!((1..=deskdive::surface::frame::MAX_METADATA_BYTES).contains(&len));
+                    assert!((1..=kdedive::surface::frame::MAX_METADATA_BYTES).contains(&len));
                     let mut bytes = vec![0; len];
                     stream.read_exact(&mut bytes).await.unwrap();
                     let binding: ConnectionBinding = rmp_serde::from_slice(&bytes).unwrap();
@@ -3180,7 +3177,7 @@ mod v05_ipc {
 
     #[tokio::test]
     async fn legacy_ipc_timeout_remains_fifteen_seconds_without_mutation_retry() {
-        use deskdive::daemon::ipc::{IPC_CLIENT_TIMEOUT, IpcWireRequest};
+        use kdedive::daemon::ipc::{IPC_CLIENT_TIMEOUT, IpcWireRequest};
         use std::io::ErrorKind;
 
         assert_eq!(IPC_CLIENT_TIMEOUT, Duration::from_secs(15));
@@ -3233,7 +3230,7 @@ mod v05_ipc {
 
 #[tokio::test]
 async fn legacy_daemon_rejects_semantic_only_without_any_image_fallback() {
-    use deskdive::{
+    use kdedive::{
         host::{ExternalRequest, IpcHost},
         mcp::Dispatcher,
     };
@@ -3324,7 +3321,7 @@ async fn legacy_daemon_rejects_semantic_only_without_any_image_fallback() {
 
 #[tokio::test]
 async fn resident_daemon_stays_alive_on_stop_and_resumes_for_local_operator() {
-    use deskdive::control::{Action, SessionState, Update};
+    use kdedive::control::{Action, SessionState, Update};
     use std::time::Duration;
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     use tokio::time::timeout;
@@ -3346,7 +3343,7 @@ async fn resident_daemon_stays_alive_on_stop_and_resumes_for_local_operator() {
     let (client_io, server_io) = tokio::io::duplex(16 * 1024);
     let (srv_r, srv_w) = tokio::io::split(server_io);
     let (cli_r, mut cli_w) = tokio::io::split(client_io);
-    let mcp = tokio::spawn(deskdive::mcp::serve_rw_over_ipc(
+    let mcp = tokio::spawn(kdedive::mcp::serve_rw_over_ipc(
         Arc::new(ServerIpc(server.clone())),
         BufReader::new(srv_r),
         srv_w,
@@ -3413,7 +3410,7 @@ async fn resident_daemon_stays_alive_on_stop_and_resumes_for_local_operator() {
                 update: Update::Ready(Action::Text("after-resume".into())),
             })
             .await,
-        IpcResponse::Submitted(deskdive::host::SubmissionOutcome::Applied { .. })
+        IpcResponse::Submitted(kdedive::host::SubmissionOutcome::Applied { .. })
     ));
 
     cli_w.shutdown().await.unwrap();

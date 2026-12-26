@@ -100,7 +100,7 @@ fn spawn(sink: impl Write + Send + 'static, format: LogFormat) -> io::Result<(Qu
     // Intentionally detach. A blocked OS write cannot hold up execution cleanup.
     #[allow(unused_variables)]
     let thread = thread::Builder::new()
-        .name("deskdive-log".into())
+        .name("kdedive-log".into())
         .spawn(move || {
             if !state.closing.load(Ordering::Acquire) {
                 lower_priority();
@@ -588,7 +588,7 @@ mod tests {
     impl Write for Stalled {
         fn write(&mut self, line: &[u8]) -> io::Result<usize> {
             if let Some(entered) = self.entered.take() {
-                assert_eq!(thread::current().name(), Some("deskdive-log"));
+                assert_eq!(thread::current().name(), Some("kdedive-log"));
                 entered.send(()).unwrap();
                 self.resume.recv_timeout(Duration::from_secs(5)).unwrap();
             }

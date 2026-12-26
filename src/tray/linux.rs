@@ -49,7 +49,7 @@ impl From<&QuickPanel> for Snapshot {
             menu.push((id, label, action));
         }
         Self {
-            title: format!("DeskDive · {}", panel.status_label()),
+            title: format!("KDEDive · {}", panel.status_label()),
             tooltip: panel.tray_tooltip(),
             status: if pending { "NeedsAttention" } else { "Active" },
             replay: panel.replay_action(),
@@ -87,7 +87,7 @@ impl Item {
     }
     #[zbus(property)]
     fn id(&self) -> &str {
-        "deskdive"
+        "kdedive"
     }
     #[zbus(property)]
     fn title(&self) -> &str {
@@ -331,7 +331,7 @@ fn start_on(builder: Builder<'static>) -> Arc<dyn TrayHost> {
         _shutdown: shutdown,
     });
     let _ = std::thread::Builder::new()
-        .name("deskdive-tray".into())
+        .name("kdedive-tray".into())
         .spawn(move || {
             let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
@@ -614,7 +614,7 @@ mod tests {
         let mut properties: HashMap<String, OwnedVariant> = reply.body().deserialize().unwrap();
         for (key, value) in [
             ("Category", "ApplicationStatus"),
-            ("Id", "deskdive"),
+            ("Id", "kdedive"),
             (
                 "Title",
                 Snapshot::from(&QuickPanel::default()).title.as_str(),

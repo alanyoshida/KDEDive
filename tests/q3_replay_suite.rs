@@ -11,7 +11,9 @@ use std::{
     time::{Duration, Instant as WallInstant},
 };
 
-use deskdive::{
+use futures::StreamExt;
+use image::RgbaImage;
+use kdedive::{
     audio::{AudioBackend, MockAudio, PlaybackPosition},
     config::{MemoryProfileId, MemoryStore},
     control::{
@@ -32,8 +34,6 @@ use deskdive::{
     },
     telemetry::quote_micro_usd,
 };
-use futures::StreamExt;
-use image::RgbaImage;
 use serde_json::{Value, json};
 use support::{Harness, config, envelope, query_click};
 use tokio::time::{Instant, timeout};
@@ -54,7 +54,7 @@ fn record_q3_section(section: &str, payload: Value) {
     let map = REPORT.get_or_init(|| Mutex::new(serde_json::Map::new()));
     let mut guard = map.lock().unwrap();
     guard.insert(section.to_owned(), payload.clone());
-    if let Ok(path) = std::env::var("DESKDIVE_Q3_REPORT_PATH")
+    if let Ok(path) = std::env::var("KDEDIVE_Q3_REPORT_PATH")
         && !path.trim().is_empty()
     {
         if let Some(parent) = Path::new(&path).parent() {
@@ -303,7 +303,7 @@ fn synth_observation(
         active_window: Some(WindowInfo {
             id: focus.into(),
             title: focus.into(),
-            app: Some("deskdive-test".into()),
+            app: Some("kdedive-test".into()),
             editable: None,
             bounds: Some(Rect {
                 x: 0,
@@ -775,7 +775,7 @@ struct MeteredBrain {
 
 impl Brain for MeteredBrain {
     fn open(&self, ctx: Ctx, input: Input<BrainInput>) -> Output<BrainEvent> {
-        deskdive::models::Brain::open(&*self.harness, ctx, input)
+        kdedive::models::Brain::open(&*self.harness, ctx, input)
     }
 
     fn usage(&self) -> Usage {

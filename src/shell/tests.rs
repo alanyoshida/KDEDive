@@ -588,7 +588,7 @@ cat
     // Install test CLI names only in an isolated test process, never changing
     // the environment of the shared multithreaded harness.
     fn isolated(name: &str) -> Option<PathBuf> {
-        if let Some(root) = std::env::var_os("DESKDIVE_AGENT_TEST_ROOT") {
+        if let Some(root) = std::env::var_os("KDEDIVE_AGENT_TEST_ROOT") {
             return Some(root.into());
         }
         let temp = tempfile::tempdir().unwrap();
@@ -596,7 +596,7 @@ cat
         let status = std::process::Command::new(std::env::current_exe().unwrap())
             .env_clear()
             .current_dir(root)
-            .env("DESKDIVE_AGENT_TEST_ROOT", root)
+            .env("KDEDIVE_AGENT_TEST_ROOT", root)
             .env("HOME", root)
             .env(
                 "PATH",
@@ -622,8 +622,8 @@ cat
             .env("ANTHROPIC_API_KEY", "fake")
             .env("OPENAI_API_KEY", "fake")
             .env("CODEX_THREAD_ID", "parent")
-            .env("DESKDIVE_SHELL_RUN_ID", "stale")
-            .env("DESKDIVE_SESSION", "x11")
+            .env("KDEDIVE_SHELL_RUN_ID", "stale")
+            .env("KDEDIVE_SESSION", "x11")
             .env("XDG_SESSION_TYPE", "tty")
             .env("OPENCODE_AUTH_CONTENT", "secret")
             .env("COPILOT_ALLOW_ALL", "parent")
@@ -681,7 +681,7 @@ cat
                 "OPENCODE_AUTH_CONTENT",
                 "COPILOT_ALLOW_ALL",
                 "DSH_PERMISSION_MODE",
-                "DESKDIVE_AGENT_TEST_ROOT",
+                "KDEDIVE_AGENT_TEST_ROOT",
             ] {
                 assert_eq!(env(key), None, "{} inherited {key}", d.id);
             }
@@ -715,7 +715,7 @@ cat
                 );
             }
             assert_eq!(
-                env("DESKDIVE_SHELL_RUN_ID").is_some(),
+                env("KDEDIVE_SHELL_RUN_ID").is_some(),
                 d.kind == ShellKind::Codex
             );
             if d.kind == ShellKind::Dsh {
@@ -767,7 +767,7 @@ printf '%s\n' '{"type":"thread.started","thread_id":"thread-1"}' '{"type":"turn.
         fs::create_dir_all(config.parent().unwrap()).unwrap();
         let binary = std::env::current_exe().unwrap();
         let managed = format!(
-            "[mcp_servers.deskdive]\ncommand='{}'\nargs=['mcp']\n",
+            "[mcp_servers.kdedive]\ncommand='{}'\nargs=['mcp']\n",
             binary.display()
         );
         for incompatible in [
@@ -793,7 +793,7 @@ printf '%s\n' '{"type":"thread.started","thread_id":"thread-1"}' '{"type":"turn.
         assert_eq!(&args[..2], ["exec", "-c"]);
         assert_eq!(&args[3..], ["--json", "resume", "thread-1", "-"]);
         let parsed: toml::Value = toml::from_str(args[2]).unwrap();
-        let server = &parsed["mcp_servers"]["deskdive"];
+        let server = &parsed["mcp_servers"]["kdedive"];
         assert_eq!(
             server["command"].as_str(),
             binary.canonicalize().unwrap().to_str()
@@ -806,7 +806,7 @@ printf '%s\n' '{"type":"thread.started","thread_id":"thread-1"}' '{"type":"turn.
         );
         // An X11 Owner's endpoint is scoped by these variables.
         let names = server["env_vars"].as_array().unwrap();
-        for name in ["DISPLAY", "XDG_SESSION_TYPE", "DESKDIVE_SESSION"] {
+        for name in ["DISPLAY", "XDG_SESSION_TYPE", "KDEDIVE_SESSION"] {
             assert_eq!(names.contains(&name.into()), cfg!(target_os = "linux"));
         }
         assert_eq!(
@@ -816,7 +816,7 @@ printf '%s\n' '{"type":"thread.started","thread_id":"thread-1"}' '{"type":"turn.
         assert_eq!(
             spec.env
                 .iter()
-                .filter(|(key, _)| key.to_str().unwrap().starts_with("DESKDIVE_"))
+                .filter(|(key, _)| key.to_str().unwrap().starts_with("KDEDIVE_"))
                 .count(),
             if cfg!(target_os = "linux") { 5 } else { 4 }
         );
@@ -835,24 +835,24 @@ printf '%s\n' '{"type":"thread.started","thread_id":"thread-1"}' '{"type":"turn.
         assert!(
             off.args
                 .iter()
-                .any(|a| a == "mcp_servers.deskdive.enabled=false")
+                .any(|a| a == "mcp_servers.kdedive.enabled=false")
         );
         assert!(
             !off.env
                 .iter()
-                .any(|(k, _)| k.to_str().unwrap().starts_with("DESKDIVE_"))
+                .any(|(k, _)| k.to_str().unwrap().starts_with("KDEDIVE_"))
         );
         assert_eq!(fs::read_to_string(config).unwrap(), managed);
     }
 
     #[test]
-    fn deskdive_session_reaches_only_linux_agents_with_a_desktop_binding() {
+    fn kdedive_session_reaches_only_linux_agents_with_a_desktop_binding() {
         let Some(root) =
-            isolated("deskdive_session_reaches_only_linux_agents_with_a_desktop_binding")
+            isolated("kdedive_session_reaches_only_linux_agents_with_a_desktop_binding")
         else {
             return;
         };
-        assert_eq!(std::env::var("DESKDIVE_SESSION").unwrap(), "x11");
+        assert_eq!(std::env::var("KDEDIVE_SESSION").unwrap(), "x11");
         let linux = cfg!(target_os = "linux");
         for kind in ["codex", "opencode"] {
             script(&root, kind, "");
@@ -867,7 +867,7 @@ printf '%s\n' '{"type":"thread.started","thread_id":"thread-1"}' '{"type":"turn.
                     value
                 };
                 assert_eq!(
-                    value("DESKDIVE_SESSION"),
+                    value("KDEDIVE_SESSION"),
                     (linux && desktop).then_some("x11"),
                     "{kind} {desktop}"
                 );
@@ -877,7 +877,7 @@ printf '%s\n' '{"type":"thread.started","thread_id":"thread-1"}' '{"type":"turn.
                         !spec
                             .env
                             .iter()
-                            .any(|(key, _)| key.to_str().unwrap().starts_with("DESKDIVE_"))
+                            .any(|(key, _)| key.to_str().unwrap().starts_with("KDEDIVE_"))
                     );
                 }
             }
@@ -916,10 +916,10 @@ printf '%s\n' '{"type":"system","subtype":"init","session_id":"session-Y"}' \
             let file = crate::private_fs::open_private(&path).unwrap();
             assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);
             let json: Value = serde_json::from_reader(file).unwrap();
-            let entry = &json["mcpServers"]["deskdive"];
+            let entry = &json["mcpServers"]["kdedive"];
             assert_eq!(entry["args"], json!(["mcp", "--attach-only"]));
             assert_eq!(entry["env"].as_object().unwrap().len(), 4);
-            assert_eq!(entry["env"]["DESKDIVE_SHELL_RUN_ID"], run_id);
+            assert_eq!(entry["env"]["KDEDIVE_SHELL_RUN_ID"], run_id);
             let prompt: Value =
                 serde_json::from_str(&fs::read_to_string(root.join("prompt")).unwrap()).unwrap();
             assert_eq!(prompt["message"]["content"], "one prompt");
@@ -948,7 +948,7 @@ printf '%s\n' '{"type":"system","subtype":"init","session_id":"session-Y"}' \
             let _ = fs::remove_file(root.join("proceed"));
         }
         let ambient = root.join(".claude.json");
-        let managed=json!({"mcpServers":{"deskdive":{"command":std::env::current_exe().unwrap(),"args":["mcp"]}}}).to_string();
+        let managed=json!({"mcpServers":{"kdedive":{"command":std::env::current_exe().unwrap(),"args":["mcp"]}}}).to_string();
         fs::write(&ambient, &managed).unwrap();
         let result = Turn::start(invocation(&root, false), profile("claude", false), LIMIT)
             .result()
@@ -972,7 +972,7 @@ printf '%s\n' '{"type":"system","subtype":"init","session_id":"session-Y"}' \
         assert!(
             !off.env
                 .iter()
-                .any(|(key, _)| key.to_str().unwrap().starts_with("DESKDIVE_"))
+                .any(|(key, _)| key.to_str().unwrap().starts_with("KDEDIVE_"))
         );
     }
 }

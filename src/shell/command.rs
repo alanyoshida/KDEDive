@@ -22,10 +22,10 @@ use std::{
 use uuid::Uuid;
 
 const BINDING_KEYS: [&str; 4] = [
-    "DESKDIVE_IPC_ENDPOINT",
-    "DESKDIVE_IPC_INSTANCE",
-    "DESKDIVE_SHELL_RUN_ID",
-    "DESKDIVE_SHELL_SESSION_ID",
+    "KDEDIVE_IPC_ENDPOINT",
+    "KDEDIVE_IPC_INSTANCE",
+    "KDEDIVE_SHELL_RUN_ID",
+    "KDEDIVE_SHELL_SESSION_ID",
 ];
 
 impl McpBinding {
@@ -55,7 +55,7 @@ impl McpBinding {
             .map(|(name, value)| json!({"name":name, "value":value}))
             .collect();
         Ok(
-            json!({"name":"deskdive", "command":self.command()?, "args":["mcp","--attach-only"], "env":env}),
+            json!({"name":"kdedive", "command":self.command()?, "args":["mcp","--attach-only"], "env":env}),
         )
     }
 
@@ -83,7 +83,7 @@ impl McpBinding {
         );
         table.insert("required", true.into());
         table.insert("startup_readiness", "connection".into());
-        Ok(format!("mcp_servers.deskdive={table}").into())
+        Ok(format!("mcp_servers.kdedive={table}").into())
     }
 
     fn claude_config(&self) -> Result<PrivateConfig, ShellError> {
@@ -92,8 +92,8 @@ impl McpBinding {
             .into_iter()
             .map(|(k, v)| (k.to_owned(), v.into()))
             .collect();
-        let body = json!({"mcpServers":{"deskdive":{"command":self.command()?, "args":["mcp","--attach-only"], "env":env}}});
-        let path = env::temp_dir().join(format!("deskdive-{}.json", Uuid::new_v4()));
+        let body = json!({"mcpServers":{"kdedive":{"command":self.command()?, "args":["mcp","--attach-only"], "env":env}}});
+        let path = env::temp_dir().join(format!("kdedive-{}.json", Uuid::new_v4()));
         let mut file = private_fs::create_private(&path).map_err(|_| ShellAttachFailed)?;
         let guard = PrivateConfig(path);
         file.write_all(body.to_string().as_bytes())
@@ -240,9 +240,9 @@ fn codex_ambient(home: &Path, cwd: &Path, use_env_home: bool) -> Result<bool, Sh
 
 fn has_registration(value: &Value) -> bool {
     [
-        "/mcpServers/deskdive",
-        "/mcp/servers/deskdive",
-        "/mcp/deskdive",
+        "/mcpServers/kdedive",
+        "/mcp/servers/kdedive",
+        "/mcp/kdedive",
     ]
     .iter()
     .any(|key| value.pointer(key).is_some())
@@ -335,12 +335,12 @@ pub(super) fn prepare(
     }
     let mut env = environment(d);
     // The callback needs the Owner's session to derive the same endpoint.
-    // Without a binding no DESKDIVE_* variable may reach the agent.
+    // Without a binding no KDEDIVE_* variable may reach the agent.
     if cfg!(target_os = "linux")
         && run.mcp.is_some()
-        && let Some(session) = env::var_os("DESKDIVE_SESSION")
+        && let Some(session) = env::var_os("KDEDIVE_SESSION")
     {
-        env.push(("DESKDIVE_SESSION".into(), session));
+        env.push(("KDEDIVE_SESSION".into(), session));
     }
     let mut args = Vec::new();
     let home = env::home_dir().ok_or(ShellAttachFailed)?;
@@ -357,7 +357,7 @@ pub(super) fn prepare(
                         .map(|(k, v)| (k.into(), v.into())),
                 );
             } else if managed {
-                args.extend(["-c".into(), "mcp_servers.deskdive.enabled=false".into()]);
+                args.extend(["-c".into(), "mcp_servers.kdedive.enabled=false".into()]);
             }
             args.push("--json".into());
             if let Some(handle) = &run.resume {
@@ -432,7 +432,7 @@ pub(super) fn check_handle(id: &str) -> Result<(), ShellError> {
 fn custom_codex_off_checks_the_child_home() {
     use crate::control::{ExecutionEpoch, ProposalOrigin, SurfaceBindingRef};
     // Keep HOME out of the project's ancestors so that scan cannot find it.
-    if env::var_os("DESKDIVE_CODEX_HOME_TEST").is_none() {
+    if env::var_os("KDEDIVE_CODEX_HOME_TEST").is_none() {
         let root = tempfile::tempdir().unwrap();
         let home = root.path().join("home");
         let clean = root.path().join("clean");
@@ -442,7 +442,7 @@ fn custom_codex_off_checks_the_child_home() {
         fs::write(
             home.join(".codex/config.toml"),
             format!(
-                "[mcp_servers.deskdive]\ncommand='{}'\nargs=['mcp']\n",
+                "[mcp_servers.kdedive]\ncommand='{}'\nargs=['mcp']\n",
                 exe.display()
             ),
         )
@@ -451,7 +451,7 @@ fn custom_codex_off_checks_the_child_home() {
         let result = std::process::Command::new(exe)
             .current_dir(root.path())
             .env_clear()
-            .env("DESKDIVE_CODEX_HOME_TEST", "1")
+            .env("KDEDIVE_CODEX_HOME_TEST", "1")
             .env("HOME", home)
             .env("CODEX_HOME", clean)
             .args([
