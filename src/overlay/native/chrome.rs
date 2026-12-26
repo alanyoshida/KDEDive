@@ -164,6 +164,7 @@ impl Chrome {
             Some(
                 PanelAction::SetMode(_)
                     | PanelAction::SetPacing(_)
+                    | PanelAction::SelectSpeechModel(_)
                     | PanelAction::SetLocale(_)
                     | PanelAction::SelectSkin(_)
             ) | None

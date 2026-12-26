@@ -64,6 +64,9 @@ impl Transcriber {
         let model = profile
             .model_id()
             .ok_or_else(|| ModelError::Config("Transcription requires a model".into()))?;
+        if let Some(path) = model.strip_prefix(super::local::PREFIX) {
+            super::local::select(path.into());
+        }
         Ok(Self {
             billing,
             timeout_secs: profile.timeout_secs,
@@ -86,6 +89,12 @@ impl Transcriber {
     ) -> Result<String, ModelError> {
         let try_stream = self.streaming.load(Ordering::Relaxed);
         let language = super::transcription_language(&self.billing);
+        if self.model.starts_with(super::local::PREFIX) {
+            if !can_upload() {
+                return Err(ModelError::Cancelled);
+            }
+            return super::local::transcribe(pcm, language.map(str::to_owned)).await;
+        }
         let send = async |stream| {
             let boundary = Uuid::new_v4().simple().to_string();
             let request = self

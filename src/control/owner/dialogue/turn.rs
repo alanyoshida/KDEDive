@@ -1148,7 +1148,11 @@ impl Owner {
         // One revision while it is spoken, one once all audio was submitted.
         let revision = self.voice_revision + 1;
         self.voice_revision += 2;
-        let reply = text.clone();
+        // What was asked stays readable above the answer. It is not read aloud.
+        let reply = match self.heard.take() {
+            Some((turn, command)) if turn == self.turn_id => format!("🎤 {command}\n\n{text}"),
+            _ => text.clone(),
+        };
         let announce = move |revision, stage, lasts: Duration| {
             *speaking.lock().unwrap() = Some(Instant::now() + lasts);
             let line = crate::overlay::VoiceLine::reply(generation, revision, stage, &reply, lasts);
@@ -1410,6 +1414,9 @@ impl Owner {
             command,
             Duration::from_secs(20),
         );
+        self.heard = Some((self.turn_id, command.to_owned()));
+        // Long enough to read before noise from the microphone may clear it.
+        *self.speaking.lock().unwrap() = Some(Instant::now() + Duration::from_secs(8));
         self.feedback().send(HudCueKind::Voice(Some(line)));
     }
 

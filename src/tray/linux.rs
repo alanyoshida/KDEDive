@@ -48,6 +48,8 @@ impl From<&QuickPanel> for Snapshot {
             };
             menu.push((id, label, action));
         }
+        // Stop only ends the current task; this closes the application.
+        menu.push((4, catalog.text(MsgKey::PanelQuit), PanelAction::Quit));
         Self {
             title: format!("KDEDive · {}", panel.status_label()),
             tooltip: panel.tray_tooltip(),
@@ -782,10 +784,10 @@ mod tests {
                 .await
                 .unwrap();
             let (_, (_, _, children)): (u32, Node) = reply.body().deserialize().unwrap();
-            assert_eq!(children.len(), 1 + usize::from(expected.is_some()));
+            assert_eq!(children.len(), 2 + usize::from(expected.is_some()));
             if expected.is_some() {
                 let (id, properties, _) =
-                    Node::try_from(children.into_iter().last().unwrap()).unwrap();
+                    Node::try_from(children.into_iter().nth(1).unwrap()).unwrap();
                 assert_eq!(
                     <&str>::try_from(&properties["label"]).unwrap(),
                     panel.recording_action().unwrap().0

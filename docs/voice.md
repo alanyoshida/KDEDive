@@ -9,6 +9,34 @@ O KDEDive usa dois serviços separados, que podem rodar na sua máquina:
 
 Você precisa de microfone, alto-falante, `alsa-utils` e Docker.
 
+## Transcrição dentro do KDEDive (recomendado)
+
+O KDEDive pode transcrever sozinho, na placa de vídeo, sem Docker, usando o
+[transcribe.cpp](https://github.com/handy-computer/transcribe.cpp). Escreva o modelo
+como `gguf:` seguido do caminho do arquivo:
+
+```toml
+[providers.local-voz]
+kind = "openai-transcribe"
+# Não é usado com um modelo gguf:, mas o campo é obrigatório.
+endpoint = "http://127.0.0.1:9/v1"
+model = "gguf:/home/SEU_USUARIO/.local/share/kdedive/models/parakeet-ultra-Q8_0.gguf"
+transcription_language = "pt"
+
+[routing]
+speech = "local-voz"
+```
+
+Se você usa o Handy, o modelo que ele baixou aparece na lista sem baixar de novo.
+Com esse provedor configurado, o menu do painel ganha a linha **Modelo de voz**:
+escolha um modelo instalado ou um para baixar (o progresso aparece ao reabrir o menu).
+
+Compilar exige `cmake libvulkan-dev glslc spirv-headers`. Sem placa compatível com
+Vulkan, o modelo roda no processador. Para compilar sem este recurso:
+`cargo build --no-default-features --features tray`.
+
+As respostas faladas continuam vindo do servidor Kokoro descrito abaixo.
+
 ## 1. Subir os servidores
 
 ```bash

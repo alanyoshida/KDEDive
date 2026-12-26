@@ -34,7 +34,7 @@ ask() {
 [ "$(uname -s)" = Linux ] || fail "Somente Linux com KDE Plasma é suportado."
 
 # 1. Pacotes do sistema
-packages="build-essential pkg-config curl git wmctrl alsa-utils libgtk-3-bin xdg-utils x11-xkb-utils fonts-noto-core kde-spectacle"
+packages="build-essential pkg-config curl git cmake libvulkan-dev glslc spirv-headers wmctrl alsa-utils libgtk-3-bin xdg-utils x11-xkb-utils fonts-noto-core kde-spectacle"
 missing=""
 if command -v dpkg >/dev/null 2>&1; then
     for p in $packages; do

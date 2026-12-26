@@ -1,5 +1,6 @@
 mod eot;
 mod keyword;
+pub mod local;
 mod openai;
 
 pub use eot::with_eot;

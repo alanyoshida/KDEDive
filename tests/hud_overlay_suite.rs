@@ -891,6 +891,19 @@ async fn an_understood_command_opens_the_box_with_its_words() {
         })
     })
     .await;
+    until(|| !hud.io.brains.lock().unwrap().is_empty()).await;
+    let brain = hud.io.brains.lock().unwrap()[0].1.clone();
+    brain
+        .unbounded_send(BrainEvent::TextDelta("Two new messages.".into()))
+        .unwrap();
+    brain.unbounded_send(BrainEvent::Finished).unwrap();
+    until(|| {
+        hud.cues.lock().unwrap().iter().any(|cue| {
+            matches!(&cue.kind, HudCueKind::Voice(Some(line))
+                if line.body() == Some("🎤 check the inbox\n\nTwo new messages."))
+        })
+    })
+    .await;
     control.stop().await.unwrap();
 }
 

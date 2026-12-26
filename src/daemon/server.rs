@@ -544,6 +544,7 @@ impl DaemonServer {
                 watch: s.watch,
                 spoken_replies: crate::models::voice_output::spoken_replies(),
                 talk: crate::audio::ptt::settings(),
+                speech_models: crate::models::speech::local::entries(),
             }));
         }
     }
@@ -916,6 +917,33 @@ impl DaemonServer {
             SetLocale(v) => patch.locale = Some(v),
             SetHudStyle(v) => patch.hud_style = Some(v),
             SetHudAnchor(v) => patch.hud_anchor = Some(v),
+            SelectSpeechModel(id) => {
+                use crate::models::speech::local;
+                if let Some(file) = local::find(&id) {
+                    self.use_speech_model(file).await;
+                    return IpcResponse::Accepted;
+                }
+                let server = self.clone();
+                tokio::spawn(async move {
+                    let mut download = std::pin::pin!(local::download(&id));
+                    let mut tick = tokio::time::interval(std::time::Duration::from_secs(1));
+                    // The list shows the progress while the file arrives.
+                    let result = loop {
+                        tokio::select! {
+                            result = &mut download => break result,
+                            _ = tick.tick() => server.refresh_panel().await,
+                        }
+                    };
+                    match result {
+                        Ok(file) => server.use_speech_model(file).await,
+                        Err(_) => {
+                            tracing::warn!("speech_model_download_failed");
+                            server.refresh_panel().await;
+                        }
+                    }
+                });
+                return IpcResponse::Accepted;
+            }
             ToggleTalkMode => {
                 use crate::audio::ptt;
                 let Some(mut talk) = ptt::settings() else {
@@ -977,6 +1005,21 @@ impl DaemonServer {
         self.update_settings(patch, true, false)
             .await
             .unwrap_or_else(Into::into)
+    }
+
+    async fn use_speech_model(&self, file: PathBuf) {
+        use crate::models::speech::local;
+        let value = format!("{}{}", local::PREFIX, file.display());
+        local::select(file);
+        let path = self.0.config.clone();
+        let saved = tokio::task::spawn_blocking(move || {
+            crate::config::persist::save_speech_model(&path, &value)
+        })
+        .await;
+        if !matches!(saved, Ok(Ok(()))) {
+            tracing::warn!("speech_model_not_saved");
+        }
+        self.refresh_panel().await;
     }
 
     async fn update_settings(

@@ -21,6 +21,7 @@ pub enum PanelAction {
     ToggleSpeech,
     ToggleTalkMode,
     ChangeTalkKey,
+    SelectSpeechModel(String),
     ResetSession,
     SelectSkin(SkinId),
     SetLocale(Locale),
@@ -53,6 +54,8 @@ pub struct QuickPanel {
     pub spoken_replies: Option<bool>,
     /// `None` hides the push-to-talk rows.
     pub talk: Option<crate::audio::ptt::Settings>,
+    /// `None` unless recognition runs in this process.
+    pub speech_models: Option<Vec<crate::models::speech::local::Entry>>,
 }
 
 impl QuickPanel {
@@ -126,6 +129,7 @@ pub enum PanelTarget {
     Pacing,
     Language,
     Skin,
+    SpeechModel,
     Back,
     Action(PanelAction),
 }

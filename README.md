@@ -31,6 +31,7 @@ Por enquanto o foco é somente o KDE Plasma:
 - Colar com Ctrl+V no campo de texto do painel.
 - Botão no menu para ligar e desligar a resposta falada.
 - Push-to-talk com atalho configurável pelo menu.
+- Transcrição dentro do programa (transcribe.cpp, Vulkan), com escolha e download de modelos no menu.
 - Onda do microfone ao lado de "Ouvindo", balão com o comando e histórico em `voice.log`.
 - Transcrição vazia (ruído) não desliga mais o microfone.
 
@@ -56,6 +57,8 @@ Para instalar à mão (Ubuntu, Kubuntu, Debian):
 ```bash
 # compilar
 sudo apt install build-essential pkg-config curl git
+# transcrição local na placa de vídeo
+sudo apt install cmake libvulkan-dev glslc spirv-headers
 # usar no KDE: janelas, áudio, abrir apps, teclado, fontes e captura
 sudo apt install wmctrl alsa-utils libgtk-3-bin xdg-utils x11-xkb-utils fonts-noto-core kde-spectacle
 # Rust 1.89 ou mais novo (https://rustup.rs)
@@ -66,7 +69,7 @@ cargo install --path . --locked --root ~/.local
 
 | Opcional | Para quê |
 |---|---|
-| Docker (`sudo apt install docker.io`) | [voz local](docs/voice.md): transcrição e fala |
+| Docker (`sudo apt install docker.io`) | [respostas faladas](docs/voice.md) e, se quiser, transcrição em servidor |
 | [LM Studio](https://lmstudio.ai) ou outro servidor compatível | modelo local |
 | Chave de um provedor (ex.: Anthropic) | modelo na nuvem, com `kdedive credential set` |
 

@@ -461,6 +461,16 @@ impl Sheet<'_> {
             false,
             model.recording.ui_notice().map(|key| l.text(key)),
         );
+        if let Some(models) = &model.speech_models {
+            let current = models.iter().find(|m| m.selected).map(|m| m.id.as_str());
+            self.row(
+                l.text(MsgKey::PanelSpeechModel),
+                current,
+                Some(SpeechModel),
+                false,
+                None,
+            );
+        }
         if let Some(talk) = &model.talk {
             self.row(
                 l.text(MsgKey::PanelTalkMode),
@@ -610,6 +620,27 @@ impl Sheet<'_> {
                         Some(Action(SelectSkin(skin.clone()))),
                         skin == &settings.skin,
                         None,
+                    );
+                }
+            }
+            SpeechModel => {
+                for entry in model.speech_models.iter().flatten() {
+                    let state = if let Some(percent) = entry.progress {
+                        format!("{} {percent}%", l.text(MsgKey::PanelModelDownloading))
+                    } else if entry.failed {
+                        l.text(MsgKey::PanelModelFailed).to_owned()
+                    } else if entry.installed {
+                        l.text(MsgKey::PanelModelInstalled).to_owned()
+                    } else {
+                        let size = entry.megabytes;
+                        format!("{} · {size} MB", l.text(MsgKey::PanelModelDownload))
+                    };
+                    self.row(
+                        &entry.id,
+                        None,
+                        Some(Action(SelectSpeechModel(entry.id.clone()))),
+                        entry.selected,
+                        Some(&state),
                     );
                 }
             }

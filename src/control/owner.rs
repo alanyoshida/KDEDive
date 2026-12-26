@@ -412,6 +412,8 @@ pub(super) struct Owner {
     has_partial: bool,
     voice_revision: u64,
     voice_active: bool,
+    /// The spoken command and its turn, repeated above the reply.
+    heard: Option<(u64, String)>,
     // Deadline of the HUD line announcing the spoken reply.
     speaking: Arc<std::sync::Mutex<Option<Instant>>>,
     foreground: (
@@ -633,6 +635,7 @@ impl Owner {
             has_partial: false,
             voice_revision: 0,
             voice_active: false,
+            heard: None,
             speaking: Default::default(),
             foreground: mpsc::channel(1),
             review_observation: None,
@@ -1449,6 +1452,7 @@ impl Owner {
             settings,
             spoken_replies: crate::models::voice_output::spoken_replies(),
             talk: crate::audio::ptt::settings(),
+            speech_models: crate::models::speech::local::entries(),
             ..Default::default()
         };
         if let Some(tray) = &self.runtime.tray {
@@ -1475,6 +1479,12 @@ impl Owner {
             }
             Stop | Quit => {
                 let _ = self.interrupt(Terminated).await;
+            }
+            SelectSpeechModel(id) => {
+                use crate::models::speech::local;
+                if let Some(file) = local::find(&id) {
+                    local::select(file);
+                }
             }
             ToggleTalkMode => {
                 crate::audio::ptt::update(|s| s.enabled = !s.enabled);

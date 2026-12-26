@@ -9,7 +9,9 @@ homepage = "https://github.com/alanyoshida/KDEDive"
 license = "MIT OR Apache-2.0"
 
 [features]
-default = ["tray"]
+default = ["tray", "local-stt"]
+# Transcription inside the process, on the GPU through Vulkan.
+local-stt = ["dep:transcribe-cpp"]
 tray = ["dep:zbus", "zbus/service"]
 wayland = [
     "dep:bitflags",
@@ -57,6 +59,7 @@ libc = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 bitflags = { version = "2", optional = true }
+transcribe-cpp = { version = "0.6", default-features = false, optional = true }
 wayland-backend = { version = "0.3", optional = true }
 wayland-client = { version = "0.31", optional = true }
 wayland-protocols = { version = "0.32", optional = true, features = ["client", "unstable"] }
