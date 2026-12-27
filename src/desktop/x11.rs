@@ -314,7 +314,7 @@ impl X11Desktop {
             capture_exclusion: true, // redirected sources or a synchronized hide
             input_injection: input.is_some(),
             physical_input_monitoring: monitoring,
-            keyboard_confirmation: false,
+            keyboard_confirmation: true,
             intervention: monitoring.then_some(crate::desktop::InterventionCapability {
                 source: crate::desktop::InterventionSource::XInput2,
                 relinquishment_bound: std::time::Duration::from_millis(100),

@@ -135,6 +135,9 @@ struct Hotkeys {
     // The matching up can arrive after a layout change or from a different
     // master. Only the original slave and keycode can end this hold.
     down: Option<(u16, u32)>,
+    /// Keycode to unshifted keysym, and the modifiers held right now.
+    symbols: std::collections::HashMap<u32, u32>,
+    held: std::collections::HashMap<u32, u16>,
 }
 
 impl Hotkeys {
@@ -163,8 +166,26 @@ impl Hotkeys {
         if repeat {
             return None;
         }
+        let sym = self.symbols.get(&e.detail).copied().unwrap_or_default();
+        let modifier = modifier_bit(sym);
+        if let Some(bit) = modifier
+            && source == InputSource::Physical
+        {
+            if pressed {
+                self.held.insert(e.detail, bit);
+            } else {
+                self.held.remove(&e.detail);
+            }
+        }
+        let mask = self.held.values().fold(0, |mask, bit| mask | bit);
         let key = if e.detail == u32::from(self.escape) {
             "Escape"
+        } else if source == InputSource::Physical && crate::shortcuts::claims(sym, mask) {
+            "Shortcut"
+        } else if matches!(sym, 0xff0d | 0xff8d) {
+            "Enter"
+        } else if modifier.is_some() {
+            "Modifier"
         } else {
             "Key"
         };
@@ -173,6 +194,31 @@ impl Hotkeys {
             pressed,
         })
     }
+}
+
+/// The X modifier a keysym is, if it is one.
+fn modifier_bit(keysym: u32) -> Option<u16> {
+    match keysym {
+        0xffe1 | 0xffe2 => Some(1),
+        0xffe3 | 0xffe4 => Some(1 << 2),
+        0xffe7..=0xffea => Some(1 << 3),
+        0xffeb | 0xffec => Some(1 << 6),
+        // AltGr and the lock keys change no shortcut.
+        0xfe03 | 0xffe5 | 0xffe6 => Some(0),
+        _ => None,
+    }
+}
+
+fn symbols(conn: &RustConnection) -> XResult<std::collections::HashMap<u32, u32>> {
+    let setup = conn.setup();
+    let (first, last) = (setup.min_keycode, setup.max_keycode);
+    let reply = conn
+        .get_keyboard_mapping(first, last - first + 1)?
+        .reply()?;
+    Ok((u32::from(first)..=u32::from(last))
+        .zip(reply.keysyms.chunks(usize::from(reply.keysyms_per_keycode)))
+        .map(|(code, syms)| (code, syms[0]))
+        .collect())
 }
 
 struct Subscription {
@@ -227,6 +273,7 @@ impl Subscription {
             }],
         )?
         .check()?;
+        let symbols = symbols(&conn)?;
         Ok(Self {
             conn,
             root,
@@ -236,6 +283,7 @@ impl Subscription {
             keys: Hotkeys {
                 escape,
                 f8,
+                symbols,
                 ..Default::default()
             },
             pill_atom,
@@ -331,6 +379,7 @@ impl Subscription {
                         }
                         self.keys.escape = next.escape;
                         self.keys.f8 = next.f8;
+                        self.keys.symbols = symbols(&self.conn)?;
                         self.layout = next;
                     }
                     continue;

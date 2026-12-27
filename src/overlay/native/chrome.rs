@@ -170,6 +170,8 @@ impl Chrome {
                     // The row asks for the key and then shows it.
                     | PanelAction::ChangeTalkKey
                     | PanelAction::ToggleTalkMode
+                    | PanelAction::ToggleSpeechConfirm
+                    | PanelAction::SelectShortcutModifiers(_)
                     | PanelAction::SetLocale(_)
                     | PanelAction::SelectSkin(_)
             ) | None

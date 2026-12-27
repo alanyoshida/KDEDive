@@ -143,6 +143,36 @@ pub fn save_push_to_talk(path: &Path, enabled: bool, key: &str) -> io::Result<()
     save_document(path, doc, io::ErrorKind::InvalidData).map(drop)
 }
 
+pub fn save_shortcut_modifiers(path: &Path, modifiers: &str) -> io::Result<()> {
+    let _guard = credentials::lock(path)?;
+    let source = fs::read_to_string(path)?;
+    let mut doc = source
+        .parse::<DocumentMut>()
+        .map_err(|_| io::ErrorKind::InvalidData)?;
+    field(&mut doc, "control", "shortcut_modifiers", modifiers)?;
+    save_document(path, doc, io::ErrorKind::InvalidData).map(drop)
+}
+
+pub fn save_review_policy(path: &Path, policy: &str) -> io::Result<()> {
+    let _guard = credentials::lock(path)?;
+    let source = fs::read_to_string(path)?;
+    let mut doc = source
+        .parse::<DocumentMut>()
+        .map_err(|_| io::ErrorKind::InvalidData)?;
+    field(&mut doc, "control", "review_policy", policy)?;
+    save_document(path, doc, io::ErrorKind::InvalidData).map(drop)
+}
+
+pub fn save_confirm_speech(path: &Path, on: bool) -> io::Result<()> {
+    let _guard = credentials::lock(path)?;
+    let source = fs::read_to_string(path)?;
+    let mut doc = source
+        .parse::<DocumentMut>()
+        .map_err(|_| io::ErrorKind::InvalidData)?;
+    field(&mut doc, "control", "confirm_speech", on)?;
+    save_document(path, doc, io::ErrorKind::InvalidData).map(drop)
+}
+
 /// Persist the panel's spoken replies switch.
 pub fn save_silent_replies(path: &Path, silent: bool) -> io::Result<()> {
     let _guard = credentials::lock(path)?;

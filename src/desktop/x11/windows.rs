@@ -241,7 +241,7 @@ impl X11Desktop {
                 .since
                 .is_some_and(|since| meta.captured_at < since)
         {
-            return Ok(Changed);
+            return Ok(changed("screen_layout_changed"));
         }
         let pin = &target.evidence;
         let Some(foreground) = &pin.foreground else {
@@ -250,20 +250,20 @@ impl X11Desktop {
         let expected: Window = foreground.id.parse()?;
         let windows = self.windows();
         let Some(mut focus) = windows.focus_id()? else {
-            return Ok(Changed);
+            return Ok(changed("focus_gone"));
         };
         // Focus often belongs to a child widget. Check only its ancestors,
         // without enumerating clients, titles or accessibility properties.
         while focus != expected {
             focus = self.conn.query_tree(focus)?.reply()?.parent;
             if focus == self.root || focus == x11rb::NONE {
-                return Ok(Changed);
+                return Ok(changed("focus_moved_to_another_window"));
             }
         }
         let attrs = self.conn.get_window_attributes(focus)?;
         let foreground = windows.identity(focus)?;
         if attrs.reply()?.map_state != MapState::VIEWABLE {
-            return Ok(Changed);
+            return Ok(changed("window_not_visible"));
         }
         let geometry = WindowGeometry {
             outer_bounds: windows.window_bounds(focus)?,
@@ -281,11 +281,11 @@ impl X11Desktop {
             let (x, y) = point.anchor;
             if !meta.bounds.contains(x, y) || !meta.monitors.iter().any(|m| m.bounds.contains(x, y))
             {
-                return Ok(Changed);
+                return Ok(changed("point_outside_screen"));
             }
             hit = self.window_at(point.anchor, &foreground)?;
             if hit.is_none() {
-                return Ok(Changed);
+                return Ok(changed("no_window_under_point"));
             }
         }
         let binding = self.binding();
@@ -298,7 +298,19 @@ impl X11Desktop {
             geometry: Some(geometry),
             hit,
         };
-        Ok(target.check(binding.kind, None, &live, sample.as_ref()))
+        let result = target.check(binding.kind, None, &live, sample.as_ref());
+        if result == Changed {
+            changed(if live.foreground != pin.foreground {
+                "focused_window_differs"
+            } else if live.geometry != pin.geometry {
+                "window_moved_or_resized"
+            } else if live.hit != pin.hit {
+                "different_window_under_point"
+            } else {
+                "captured_pixels_outdated"
+            });
+        }
+        Ok(result)
     }
 
     pub(super) fn coverage(&self, source: Rect, excluded: &[String]) -> XResult<AppCoverage> {
@@ -380,4 +392,10 @@ impl X11Desktop {
         }
         Ok(result)
     }
+}
+
+/// Say in the log what made a target stale; no titles or coordinates.
+fn changed(detail: &'static str) -> CheckResult {
+    tracing::warn!(detail, "target_changed");
+    CheckResult::Changed
 }

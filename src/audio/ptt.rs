@@ -10,6 +10,7 @@ use futures::StreamExt as _;
 
 mod x11;
 pub use x11::start;
+pub(crate) use x11::{modifier_mask, parse};
 
 use crate::models::{Input, Pcm};
 
@@ -20,6 +21,16 @@ pub const PAUSE_MS: u64 = 4_000;
 const TAIL: usize = (PAUSE_MS as usize + 200) * 16;
 
 static HELD: AtomicBool = AtomicBool::new(false);
+static CONFIRM: AtomicBool = AtomicBool::new(false);
+
+/// Whether what was recognised is shown for approval before it is acted on.
+pub fn confirms_speech() -> bool {
+    CONFIRM.load(Ordering::Relaxed)
+}
+
+pub fn set_confirms_speech(on: bool) {
+    CONFIRM.store(on, Ordering::Relaxed);
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
@@ -63,15 +74,29 @@ pub fn passing() -> bool {
 #[derive(Default)]
 struct Gate {
     open: bool,
+    samples: usize,
+    peak: u16,
 }
 
 impl Gate {
     fn step(&mut self, enabled: bool, held: bool, chunk: Pcm) -> Option<Pcm> {
         if !enabled || held {
             self.open = enabled;
+            if enabled {
+                self.samples += chunk.len();
+                self.peak = chunk.iter().fold(self.peak, |p, s| p.max(s.unsigned_abs()));
+            }
             return Some(chunk);
         }
-        std::mem::take(&mut self.open).then(|| vec![0; TAIL])
+        std::mem::take(&mut self.open).then(|| {
+            // Tells a silent or closed microphone from a failed transcription.
+            tracing::warn!(
+                held_ms = std::mem::take(&mut self.samples) / 16,
+                peak = std::mem::take(&mut self.peak),
+                "push_to_talk_captured"
+            );
+            vec![0; TAIL]
+        })
     }
 }
 

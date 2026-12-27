@@ -125,7 +125,7 @@ impl Owner {
         let shown = self.stream_reply.take();
         self.retire_dialogue();
         self.stream_reply = shown;
-        self.stream_speech = speech.filter(|_| self.report.outcome.is_success());
+        self.stream_speech = speech.filter(|_| self.report.outcome.delivers_answer());
         let was_running = self.status.state == Running;
         if was_running {
             if self.speech.is_some() {
@@ -509,6 +509,8 @@ impl Owner {
     }
 
     pub(super) async fn pause_for(&mut self, cause: PauseCause) -> Result<(), ControlError> {
+        #[cfg(unix)]
+        crate::debug_trace::note("pausa", &format!("{cause:?}"));
         self.status.pause_cause = Some(cause);
         self.status.error_pause = false;
         self.interrupt(Paused).await
@@ -558,6 +560,9 @@ impl Owner {
         cause: ControlError,
     ) -> Result<(), ControlError> {
         self.shell.revoke();
+        if state != Editing {
+            self.speech_draft = None;
+        }
         // Entry can change while a review is being watched, without a new job.
         if self.attempt.as_ref().is_some_and(|a| {
             a.progress.lock().unwrap().refusal == Some(RefusalCode::ProtectedEntry)
@@ -1018,7 +1023,11 @@ impl Owner {
                     &t.heard
                 };
                 self.context.commit_turn(self.turn_id, &user, history);
-                if !cancelled && self.report.outcome.is_success() && !blocked(self.status.state) {
+                if !cancelled
+                    && self.report.outcome.delivers_answer()
+                    && self.report.failure.is_none()
+                    && !blocked(self.status.state)
+                {
                     if let Some(mut speech) = self.stream_speech.take() {
                         if !self.stream_speech_closed {
                             let samples = speech.submitted_samples();
@@ -1031,6 +1040,9 @@ impl Owner {
                     } else if !self.stream_speech_closed {
                         self.speak_final(&t.answer);
                     }
+                } else {
+                    // Never leave a half-written answer on screen.
+                    self.close_streamed_reply();
                 }
                 if !cancelled
                     && self.report.outcome == CommandOutcome::Completed

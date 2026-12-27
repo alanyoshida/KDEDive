@@ -24,6 +24,23 @@ Por enquanto o foco é somente o KDE Plasma:
 | Plasma Wayland | compilação opcional (`--features wayland`), com limitações |
 | macOS e Windows | removidos deste fork |
 
+## Gravação para depuração
+
+Com `debug_captures = true` na seção `[control]` do `kdedive.toml`, o KDEDive guarda em
+`~/.config/kdedive/debug/` as capturas enviadas ao modelo e uma linha do tempo com o
+pedido, o resumo do raciocínio, o que o modelo disse, as ações pedidas e os resultados.
+
+As capturas mostram **tudo o que estava na tela**, inclusive senhas visíveis e mensagens.
+Os arquivos só podem ser lidos pelo seu usuário, ficam no máximo 24 horas (até 300
+capturas) e não são enviados a lugar nenhum. O padrão é desligado.
+
+## Instruções para o agente (AGENTS.md)
+
+O arquivo `~/.config/kdedive/AGENTS.md` entra no system prompt de cada pedido. Ele é
+criado com um texto inicial na primeira execução com voz; edite com o que quiser que o
+agente faça sempre. A mudança vale no próximo pedido. Ele orienta o modelo, mas não
+desliga confirmações nem bloqueios.
+
 ## Diferenças em relação ao original
 
 - Correções para KDE X11: confirmação de cliques, espera por menus e janelas.

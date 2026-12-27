@@ -32,6 +32,8 @@ pub use memory::{
 };
 pub use policy::{ExternalPolicy, PolicySettings};
 
+pub mod agents;
+
 pub fn default_config_dir() -> Option<PathBuf> {
     std::env::home_dir().as_deref().map(config_dir)
 }
@@ -490,6 +492,12 @@ pub struct ControlSettings {
     /// Such as "F9" or "Ctrl+Space". Empty means F9.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub push_to_talk_key: String,
+    /// Held with each button's letter, such as "Ctrl+Alt". Empty means that.
+    pub shortcut_modifiers: String,
+    /// Show the recognised speech and wait for Enter before acting on it.
+    pub confirm_speech: bool,
+    /// Keep screenshots and a timeline for a day, to explain what the agent did.
+    pub debug_captures: bool,
     pub early_asr_ms: u64,
     pub min_silence_ms: u64,
     pub min_speech_ms: u64,
@@ -545,6 +553,9 @@ impl Default for ControlSettings {
             wake_words: Vec::new(),
             push_to_talk: false,
             push_to_talk_key: String::new(),
+            shortcut_modifiers: String::new(),
+            confirm_speech: false,
+            debug_captures: false,
             early_asr_ms: 250,
             min_silence_ms: 600,
             min_speech_ms: 100,

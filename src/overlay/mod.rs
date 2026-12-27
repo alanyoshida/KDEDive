@@ -223,6 +223,8 @@ pub struct HudContext {
     pub notice: Option<crate::i18n::MsgKey>,
     pub generation_id: u64,
     pub command: Option<std::sync::Arc<str>>,
+    /// Text the editor opens with, such as recognised speech to approve.
+    pub draft: Option<std::sync::Arc<str>>,
     pub voice_line: Option<VoiceLine>,
     pub foreground: Option<Foreground>,
     pub presentation: HudPresentation,

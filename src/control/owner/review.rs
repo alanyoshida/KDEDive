@@ -143,8 +143,23 @@ impl Work {
         nodes: Option<&Update>,
     ) -> Result<Observation, ControlError> {
         let frame = self.capture(self.capture_request.clone()).await?;
+        let checked = self.check_review(before, &frame, pin, nodes).await;
+        #[cfg(unix)]
+        if let Err(error) = &checked {
+            crate::debug_trace::rejected(&error.to_string(), before, &frame);
+        }
+        checked.map(|()| frame)
+    }
+
+    async fn check_review(
+        &mut self,
+        before: &Observation,
+        frame: &Observation,
+        pin: &ReviewPin,
+        nodes: Option<&Update>,
+    ) -> Result<(), ControlError> {
         match pin {
-            ReviewPin::Desktop(pin) => gate::recheck(self.desktop.as_ref(), before, &frame, pin)
+            ReviewPin::Desktop(pin) => gate::recheck(self.desktop.as_ref(), before, frame, pin)
                 .map_err(ControlError::ReviewRejected)?,
             ReviewPin::Button { .. } => {
                 self.recheck_button()
@@ -153,7 +168,7 @@ impl Work {
             }
         }
         if let Some(update) = nodes {
-            self.check_nodes(update, &frame).await.map_err(|code| {
+            self.check_nodes(update, frame).await.map_err(|code| {
                 self.attempt.as_ref().unwrap().refuse(code);
                 ControlError::ReviewRejected(if code == RefusalCode::ProtectedEntry {
                     ReviewRejection::EntryBlocked
@@ -162,8 +177,7 @@ impl Work {
                 })
             })?;
         }
-        self.recheck_policy_target(&frame).await?;
-        Ok(frame)
+        self.recheck_policy_target(frame).await
     }
 
     async fn recheck_entry(

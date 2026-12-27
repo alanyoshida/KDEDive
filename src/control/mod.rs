@@ -413,6 +413,12 @@ impl CommandOutcome {
     pub fn is_success(self) -> bool {
         self == Self::Completed
     }
+
+    /// Whether the model's answer is still shown and spoken. A step the screen
+    /// could not confirm does not take the answer away from the user.
+    pub(crate) fn delivers_answer(self) -> bool {
+        matches!(self, Self::Completed | Self::AppliedUnverified)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1173,6 +1179,10 @@ type ClientStatus = (
 
 enum Control {
     SwapBrain(Box<BrainSwap>, Reply<bool>),
+    /// Show text the app itself wrote in the box replies use.
+    ShowText(String, Reply<()>),
+    /// From the trusted panel only.
+    SetReducedReview(bool, Reply<()>),
     Shell(
         crate::daemon::ShellRequest,
         Reply<crate::daemon::IpcResponse>,
@@ -1538,6 +1548,14 @@ impl ControlHandle {
     pub(crate) async fn swap_brain(&self, swap: BrainSwap) -> Result<bool, ControlError> {
         let swap = Box::new(swap);
         ask(&self.controls, |tx| Control::SwapBrain(swap, tx)).await
+    }
+
+    pub async fn set_reduced_review(&self, reduced: bool) -> Result<(), ControlError> {
+        ask(&self.controls, |tx| Control::SetReducedReview(reduced, tx)).await
+    }
+
+    pub async fn show_text(&self, text: String) -> Result<(), ControlError> {
+        ask(&self.controls, |tx| Control::ShowText(text, tx)).await
     }
 
     pub async fn reset_session(

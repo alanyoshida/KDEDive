@@ -385,6 +385,9 @@ pub(super) struct Owner {
     hint_repaint: Option<BoxFuture<'static, Result<(), OverlayError>>>,
     f8_down: bool,
     review_ctrl: bool,
+    /// The card on screen and since when, and the card Enter went down on.
+    review_shown: Option<(u64, Instant)>,
+    review_enter: Option<u64>,
     status: ControlStatus,
     events: broadcast::Sender<SessionEvent>,
     job: Option<Job>,
@@ -447,6 +450,8 @@ pub(super) struct Owner {
     stream_speech_closed: bool,
     /// The reply box that grows while the answer is written and spoken.
     stream_reply: Option<StreamReply>,
+    /// Recognised speech waiting in the editor for Enter.
+    speech_draft: Option<String>,
     heard_revision: u64,
     runtime: ControlRuntime,
     muted: bool,
@@ -599,6 +604,8 @@ impl Owner {
             hint_repaint: None,
             f8_down: false,
             review_ctrl: false,
+            review_shown: None,
+            review_enter: None,
             events,
             status: ControlStatus {
                 supervision: None,
@@ -667,6 +674,7 @@ impl Owner {
             stream_speech: None,
             stream_speech_closed: false,
             stream_reply: None,
+            speech_draft: None,
             heard_revision: 0,
             runtime,
             muted: false,
@@ -741,6 +749,7 @@ impl Owner {
                 );
             }
             let presented = self.presented_state();
+            self.track_review_card();
             let review = (self.review_status(), self.handoff_stop_failed);
             let changed = review != previous_review;
             if changed {
@@ -1311,6 +1320,14 @@ impl Owner {
                 self.submit(envelope, update, destination).await;
             }
             Control::Command(origin, text, reply) => self.command(origin, text, Some(reply)).await,
+            Control::SetReducedReview(reduced, reply) => {
+                self.set_reduced_review(reduced).await;
+                let _ = reply.send(Ok(()));
+            }
+            Control::ShowText(text, reply) => {
+                self.show_text(text);
+                let _ = reply.send(Ok(()));
+            }
             Control::SwapBrain(swap, reply) => {
                 let _ = reply.send(Ok(self.swap_brain(*swap).await));
             }
@@ -1372,7 +1389,83 @@ impl Owner {
         }
     }
 
+    /// Enter and Esc are taken from other windows only while a card is up.
+    fn track_review_card(&mut self) {
+        let card = self
+            .pending
+            .as_ref()
+            .filter(|p| p.pin.is_some() && self.status.state == Reviewing)
+            .map(|p| p.prompt.presentation_id);
+        if card != self.review_shown.map(|(id, _)| id) {
+            self.review_shown = card.map(|id| (id, Instant::now()));
+            self.review_enter = None;
+            #[cfg(unix)]
+            crate::debug_trace::note("cartão", if card.is_some() { "aberto" } else { "fechado" });
+        }
+        crate::shortcuts::set_review_open(card.is_some());
+    }
+
+    async fn set_reduced_review(&mut self, reduced: bool) {
+        self.config.review_policy = if reduced {
+            ReviewPolicy::Reduced
+        } else {
+            ReviewPolicy::Standard
+        };
+        if let Err(error) = self.present().await {
+            self.report_error(error);
+        }
+    }
+
+    /// Hold recognised speech in the editor until the user approves it.
+    async fn confirm_speech(&mut self, text: String) {
+        self.speech_draft = Some(text);
+        // Nothing is acted on that the user could not see.
+        if let Err(error) = self.begin_edit().await {
+            self.speech_draft = None;
+            self.report_error(error);
+        }
+    }
+
+    async fn send_speech(&mut self, text: String) {
+        self.speech_draft = None;
+        if self.status.state != Editing {
+            return;
+        }
+        if let Err(error) = self.resume(ResumeOrigin::Ipc).await {
+            self.report_error(error);
+            return;
+        }
+        let heard = text.clone();
+        if matches!(
+            self.remote.edit_destination,
+            crate::host::CommandDestination::External(_)
+        ) {
+            if let Err(error) = self
+                .remote
+                .registry
+                .handoff(self.remote.edit_destination, text)
+            {
+                self.report_error(error);
+            }
+        } else {
+            self.command(CommandOrigin::LocalText, text, None).await;
+        }
+        self.understood(&heard);
+    }
+
+    /// Drop the draft and listen again.
+    async fn discard_speech(&mut self) {
+        self.speech_draft = None;
+        if self.status.state == Editing
+            && let Err(error) = self.resume(ResumeOrigin::Ipc).await
+        {
+            self.report_error(error);
+        }
+    }
+
     async fn stop_button(&mut self) {
+        #[cfg(unix)]
+        crate::debug_trace::note("pausa", "botão ou atalho Parar");
         if !self.runtime.stop_interrupts {
             let _ = self.interrupt(Terminated).await;
         } else if self.status.state != Terminated {
@@ -1391,7 +1484,9 @@ impl Owner {
                 let _ = self.begin_edit().await;
             }
             OverlayEvent::CancelEdit => {
-                if self.status.state == Editing {
+                if self.speech_draft.is_some() {
+                    self.discard_speech().await;
+                } else if self.status.state == Editing {
                     let _ = self.interrupt(Paused).await;
                 }
             }
@@ -1428,6 +1523,9 @@ impl Owner {
             }
             OverlayEvent::CancelClicked(id) => {
                 let _ = self.cancel_review(id).await;
+            }
+            OverlayEvent::SubmitCommand(text) if self.speech_draft.is_some() => {
+                self.send_speech(text).await;
             }
             OverlayEvent::SubmitCommand(text) => {
                 // Only an explicit commit from the local editor can resume editing.
@@ -1477,6 +1575,9 @@ impl Owner {
             speech_models: crate::models::speech::local::entries(),
             voices: crate::models::local_voice::entries(),
             brains: None,
+            shortcuts: crate::shortcuts::settings(),
+            confirm_speech: crate::audio::ptt::settings()
+                .map(|_| crate::audio::ptt::confirms_speech()),
             ..Default::default()
         };
         if let Some(tray) = &self.runtime.tray {
@@ -1526,6 +1627,12 @@ impl Owner {
                 }
             }
             ChangeTalkKey => crate::audio::ptt::change_key(),
+            ToggleSpeechConfirm => {
+                use crate::audio::ptt;
+                ptt::set_confirms_speech(!ptt::confirms_speech());
+            }
+            ShowShortcuts => {}
+            SelectShortcutModifiers(modifiers) => crate::shortcuts::set_modifiers(&modifiers),
             ToggleSpeech => {
                 use crate::models::voice_output::{set_spoken_replies, spoken_replies};
                 set_spoken_replies(spoken_replies().map(|on| !on));
@@ -1535,6 +1642,10 @@ impl Owner {
             }
             SetMode(mode) => {
                 let _ = self.apply_execution_mode(mode).await;
+            }
+            SetReducedReview(reduced) => {
+                self.set_reduced_review(reduced).await;
+                let _ = self.apply_execution_mode(ExecutionMode::Standard).await;
             }
             SetPacing(pacing) => {
                 self.config.pacing = pacing;
@@ -1581,6 +1692,7 @@ impl Owner {
             annotations: self.annotations.clone(),
             generation_id: self.status.generation_id,
             command: self.hud_command.clone(),
+            draft: self.speech_draft.as_deref().map(Into::into),
             pause_cause: self.status.pause_cause,
             error_pause: self.status.error_pause,
             pointer_hint: self
@@ -1787,6 +1899,8 @@ impl Owner {
                     }
                 });
                 if let Err(error) = &result {
+                    #[cfg(unix)]
+                    crate::debug_trace::note("pausa", &format!("cartão não abriu: {error}"));
                     self.status.pause_cause = Some(PauseCause::Review(match error {
                         ControlError::ReviewRejected(reason) => *reason,
                         _ => ReviewRejection::EvidenceUnavailable,
@@ -2880,6 +2994,17 @@ impl Owner {
             }
             if !fragment {
                 cues.send(HudCueKind::ActionFinished);
+            }
+            // The model saw the screen as it was; show it what is there now.
+            let stale = work.attempt.as_ref().is_some_and(|a| {
+                a.progress.lock().unwrap().refusal == Some(RefusalCode::StaleTarget)
+            });
+            if stale
+                && reply.tool.is_some()
+                && approval.is_none()
+                && work.capture(work.capture_request.clone()).await.is_err()
+            {
+                tracing::warn!("screen_not_captured_after_refusal");
             }
             (
                 work,

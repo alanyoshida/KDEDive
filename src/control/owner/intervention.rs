@@ -3,6 +3,8 @@ use super::*;
 use crate::desktop::F8Edge;
 use crate::models::BrainVisual;
 
+const REVIEW_ENTER_DELAY: Duration = Duration::from_millis(500);
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum InputUse {
     Free,
@@ -141,6 +143,9 @@ impl Owner {
         input_class: &'static str,
         active_control: bool,
     ) {
+        // The kind of input only; never which key or where.
+        #[cfg(unix)]
+        crate::debug_trace::note("entrada", &format!("{input_class} {source:?}"));
         let held_before = if let Some(attempt) = &self.holding {
             attempt
                 .phase
@@ -475,6 +480,39 @@ impl Owner {
             return;
         }
         let physical = event.source == InputSource::Physical;
+        // The app's own shortcuts do what they say instead of taking over, so
+        // the modifiers that start one cannot take over by themselves either.
+        // Any other key or click still does. The trusted card reads its own.
+        if physical
+            && self.status.state != Reviewing
+            && matches!(&event.kind, InputKind::Key { key, .. }
+                if key == "Shortcut" || key == "Modifier")
+        {
+            return;
+        }
+        // Escape in the speech editor discards the draft, which the editor
+        // itself reports. It still counts towards pressing it twice to stop.
+        if self.speech_draft.is_some()
+            && self.status.state == Editing
+            && event.is_interrupting_escape(self.config.interrupt_on_external_input)
+        {
+            self.last_escape = Some(event);
+            return;
+        }
+        // Esc answers a confirmation card with no. Twice still stops.
+        if physical
+            && self.status.state == Reviewing
+            && event.is_interrupting_escape(self.config.interrupt_on_external_input)
+            && self.desktop.capabilities().keyboard_confirmation
+            && !self.last_escape.as_ref().is_some_and(|last| {
+                event.at.saturating_duration_since(last.at) <= DOUBLE_ESCAPE_WINDOW
+            })
+            && let Some(id) = self.status.review_id
+        {
+            self.last_escape = Some(event);
+            let _ = self.cancel_review(id).await;
+            return;
+        }
         if physical && self.input_use != InputUse::Actuating && self.pointing_input(&event).await {
             self.motion.clear();
             return;
@@ -544,6 +582,27 @@ impl Owner {
                             event.at,
                         )
                         .await;
+                        return;
+                    }
+                    // Enter answers yes on release, so the key is up again
+                    // before anything is typed. A card that has just appeared
+                    // ignores it: the user was typing into something else.
+                    "enter" | "return" if self.desktop.capabilities().keyboard_confirmation => {
+                        let settled = self
+                            .review_shown
+                            .filter(|(_, since)| {
+                                event.at.saturating_duration_since(*since) >= REVIEW_ENTER_DELAY
+                            })
+                            .map(|(card, _)| card);
+                        if pressed {
+                            self.review_enter = settled;
+                        } else if self.review_enter.take().is_some_and(|card| {
+                            Some(card) == self.review_shown.map(|(shown, _)| shown)
+                        }) && let Some(id) = self.status.review_id
+                        {
+                            self.activate_review(id, ReviewOrigin::PhysicalShortcut, event.at)
+                                .await;
+                        }
                         return;
                     }
                     _ => pressed,

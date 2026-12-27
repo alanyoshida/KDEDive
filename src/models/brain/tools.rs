@@ -206,9 +206,10 @@ pub(in crate::models) fn declarations(motor: super::MotorMode) -> Vec<Value> {
         function("clear", &drawing("Clear the annotations."), json!({}), &[]),
         function(
             "semantic_action",
-            "Request a native action such as focus_window, launch_app, open_url or clipboard_paste. Use click or key to minimize or close a window.",
+            "Act without the mouse: launch_app starts a program by name, focus_window brings an open window forward, open_url opens a link, clipboard_paste pastes text. Prefer launch_app to typing a command in a terminal. Use click or key to minimize or close a window.",
             json!({
-                "intent":string,
+                "intent":{"type":"string","enum":["focus_window","launch_app","open_url","clipboard_paste"],
+                    "description":"The kind of action, exactly one of these words; never a sentence."},
                 "target":{"type":"string","description":"Plain text such as a window title, application name, URL or paste content."},
                 "expected_effect":{"type":"string","description":"Describe the expected change for verification."}
             }),

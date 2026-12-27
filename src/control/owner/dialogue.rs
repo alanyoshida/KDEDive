@@ -628,6 +628,8 @@ impl Dialogue {
         }
         if let Some(observation) = latest {
             self.frames.offer(observation, revision);
+            #[cfg(unix)]
+            crate::debug_trace::capture(observation);
             let visual = BrainVisual {
                 source: observation,
                 scene_revision: revision,

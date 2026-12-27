@@ -228,6 +228,12 @@ fn bind_runtime(
             "" => kdedive::audio::ptt::DEFAULT_KEY,
             key => key,
         };
+        kdedive::config::agents::install(&dir);
+        #[cfg(unix)]
+        if app.control.debug_captures {
+            kdedive::debug_trace::enable(dir.join("debug"));
+        }
+        kdedive::audio::ptt::set_confirms_speech(app.control.confirm_speech);
         kdedive::audio::ptt::start(app.control.push_to_talk, key, dir.join("kdedive.toml"));
     }
     kdedive::models::voice_output::set_spoken_replies(
@@ -530,6 +536,9 @@ async fn launch(
     )?;
     if let Some(factory) = brain_factory {
         server = server.with_brain_factory(factory);
+    }
+    if resident && !headless {
+        server = server.with_shortcuts(app.control.shortcut_modifiers.clone());
     }
     if let Some(recording) = recording {
         server = server.with_recording(recording);

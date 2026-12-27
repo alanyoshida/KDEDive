@@ -25,12 +25,17 @@ pub enum PanelAction {
     SelectVoice(String),
     /// Provider and model.
     SelectBrain(String, String),
+    ShowShortcuts,
+    ToggleSpeechConfirm,
+    SelectShortcutModifiers(String),
     ResetSession,
     SelectSkin(SkinId),
     SetLocale(Locale),
     SetHudStyle(HudStyle),
     SetHudAnchor(HudAnchor),
     SetMode(ExecutionMode),
+    /// Standard mode, with or without the confirmations Reduced drops.
+    SetReducedReview(bool),
     SetPacing(ActionPacing),
     StartRecording,
     StopRecording,
@@ -57,6 +62,8 @@ pub struct QuickPanel {
     pub spoken_replies: Option<bool>,
     /// `None` hides the push-to-talk rows.
     pub talk: Option<crate::audio::ptt::Settings>,
+    pub shortcuts: Option<crate::shortcuts::Settings>,
+    pub confirm_speech: Option<bool>,
     /// `None` unless recognition runs in this process.
     pub speech_models: Option<Vec<crate::models::speech::local::Entry>>,
     /// `None` unless replies are spoken in this process.
@@ -140,6 +147,7 @@ pub enum PanelTarget {
     ReplyVoice,
     Brain,
     TalkMode,
+    Shortcuts,
     Back,
     Action(PanelAction),
 }
@@ -408,6 +416,7 @@ mod tests {
                     SetMode(ExecutionMode::DryRun),
                     SetMode(ExecutionMode::StepConfirm),
                     SetMode(ExecutionMode::Standard),
+                    SetReducedReview(true),
                 ],
             ),
             (

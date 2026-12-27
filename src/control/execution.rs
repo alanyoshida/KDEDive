@@ -15,11 +15,17 @@ use crate::desktop::{
     WindowIdentity,
 };
 
+fn log_refusal(reason: &str) {
+    let detail: String = reason.chars().take(120).collect();
+    tracing::warn!(detail = detail.as_str(), "tool_refused");
+}
+
 pub(super) const EXTERNAL_EVIDENCE_MAX_AGE: Duration = Duration::from_millis(250);
 
 impl ResultMsg {
     /// Settle a complete model response once, after all sibling calls have
-    /// returned. An inconclusive dispatch has its own verification budget.
+    /// returned. Any input that goes out ends the run of refusals; an
+    /// inconclusive one still has its own verification budget.
     pub fn check_refused_batch<'a>(
         streak: &mut u8,
         calls: impl IntoIterator<Item = (&'a Update, &'a Self)>,
@@ -31,6 +37,12 @@ impl ResultMsg {
                 || matches!(update, Update::Block(block) if block.steps().iter().all(|s| matches!(s, ActionBlockStep::Wait { .. })))
             {
                 continue;
+            }
+            // Say why in the log, or giving up later cannot be explained.
+            match result {
+                Self::Nack { reason, .. } | Self::Failed(reason) => log_refusal(reason),
+                Self::Block(BlockOutcome::Aborted { reason, .. }) => log_refusal(reason),
+                _ => {}
             }
             match result {
                 Self::Nack { .. } | Self::Failed(_) => refused = true,
@@ -60,7 +72,9 @@ impl ResultMsg {
                 _ => dispatched = true,
             }
         }
-        if refused && !dispatched {
+        if dispatched {
+            *streak = 0;
+        } else if refused {
             *streak = streak.saturating_add(1);
             if *streak >= 3 {
                 return Err(ModelError::NoProgress(
@@ -910,5 +924,29 @@ impl ResolvedAction {
             ResolvedStep::Text(t) => SurfaceGesture::Text(t.clone()),
             _ => return None,
         })
+    }
+}
+
+#[cfg(test)]
+mod refused_streak_tests {
+    use super::*;
+
+    #[test]
+    fn only_refusals_in_a_row_give_up() {
+        let click = Update::Ready(Action::Text("x".into()));
+        let refused = ResultMsg::Failed("no".into());
+        let sent = ResultMsg::AppliedUnverified {
+            receipt: Receipt {
+                observation_id: 1,
+                started_at: Instant::now(),
+                completed_at: Instant::now(),
+            },
+            reason: "unconfirmed".into(),
+        };
+        let mut streak = 0;
+        for result in [&refused, &refused, &sent, &refused, &refused] {
+            ResultMsg::check_refused_batch(&mut streak, [(&click, result)]).unwrap();
+        }
+        assert!(ResultMsg::check_refused_batch(&mut streak, [(&click, &refused)]).is_err());
     }
 }

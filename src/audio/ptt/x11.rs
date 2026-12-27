@@ -53,7 +53,16 @@ fn keysym(name_: &str) -> Option<u32> {
 }
 
 /// "Ctrl+Space" into its modifier mask and keysym.
-fn parse(shortcut: &str) -> Option<(u16, u32)> {
+pub(crate) fn modifier_mask(modifiers: &str) -> Option<u16> {
+    modifiers.split('+').try_fold(0, |mask, part| {
+        MODIFIERS
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(part.trim()))
+            .map(|(_, bit)| mask | bit)
+    })
+}
+
+pub(crate) fn parse(shortcut: &str) -> Option<(u16, u32)> {
     let mut parts: Vec<&str> = shortcut.split('+').map(str::trim).collect();
     let key = keysym(parts.pop()?)?;
     let mut mask = 0;

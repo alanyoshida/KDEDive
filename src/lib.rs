@@ -6,6 +6,8 @@ pub mod connect;
 pub mod context;
 pub mod control;
 pub mod daemon;
+#[cfg(unix)]
+pub mod debug_trace;
 mod decimal;
 pub mod desktop;
 pub mod diagnostics;
@@ -24,6 +26,7 @@ pub mod screenshots;
 pub mod session;
 pub mod session_events;
 mod shell;
+pub mod shortcuts;
 pub mod subprocess;
 pub mod surface;
 pub mod telemetry;

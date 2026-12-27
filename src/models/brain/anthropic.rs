@@ -69,6 +69,21 @@ pub(super) fn request(
             "block_binding": {"prefix_mismatch_behavior": "drop_block"},
         });
     }
+    // The timeline wants a summary of the reasoning, which these models
+    // leave out unless asked. It changes neither the reply nor the bill.
+    let model = body["model"].as_str().unwrap_or_default();
+    let summarize = cfg!(unix)
+        && matches!(thinking, Thinking::Default)
+        && ["claude-sonnet-5", "claude-opus-5", "claude-fable-5"]
+            .iter()
+            .any(|family| model.starts_with(family))
+        && crate::debug_trace::enabled();
+    if summarize {
+        if !drop_stale {
+            body["thinking"] = json!({"type": "adaptive"});
+        }
+        body["thinking"]["display"] = json!("summarized");
+    }
     match thinking {
         Thinking::Default => {}
         Thinking::Disabled => body["thinking"] = json!({"type": "disabled"}),
@@ -227,6 +242,16 @@ pub(super) fn absorb(reply: &mut Reply, record: &Value) -> Result<bool, ModelErr
             _ => {}
         },
         Some("content_block_stop") => {
+            #[cfg(unix)]
+            match reply.blocks.get(&index) {
+                Some(Block::Thinking { thinking, .. }) if !thinking.is_empty() => {
+                    crate::debug_trace::note("pensou", thinking);
+                }
+                Some(Block::Text(text)) if !text.is_empty() => {
+                    crate::debug_trace::note("disse", text);
+                }
+                _ => {}
+            }
             if matches!(reply.blocks.get(&index), Some(Block::Thinking { signature, .. }) if signature.is_empty())
             {
                 reply.protocol_error = Some("Incomplete Anthropic thinking block".into());

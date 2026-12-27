@@ -686,10 +686,11 @@ async fn only_physical_shortcuts_can_confirm_a_trusted_review() {
                     key: "Enter".into(),
                     pressed: true,
                 });
-                assert_eq!(
-                    owner.status().await.unwrap().pause_cause,
-                    Some(PauseCause::PhysicalTakeover)
-                );
+                // Enter answers the card, but not one that has only just
+                // appeared; it no longer counts as taking over either.
+                let status = owner.status().await.unwrap();
+                assert_eq!(status.state, SessionState::Reviewing);
+                assert_eq!(status.pause_cause, None);
             }
         }
         assert_eq!(desktop.recorded().is_empty(), source != Physical);

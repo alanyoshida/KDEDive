@@ -1718,6 +1718,13 @@ impl<S: Surfaces> Hud<S> {
             self.canvas_presentation = self.context.presentation.clone();
         }
         if authoritative {
+            if scene.pill == PillState::Editing
+                && !self.desired_editing
+                && let Some(draft) = &self.context.draft
+            {
+                self.command = draft.to_string();
+                self.windows.editor_draft(&self.command, None);
+            }
             self.desired_editing = scene.pill == PillState::Editing;
             if !self.desired_editing {
                 self.command.clear();

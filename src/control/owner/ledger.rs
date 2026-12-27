@@ -435,7 +435,22 @@ impl Owner {
                             && self.reference(frame.observation_id) != evidence.dispatched_against
                     })
             });
-        let needs_observation = pending.needs_observation() && !refreshed;
+        // A verdict is reached on a sample taken after the input, so that sample
+        // already is the new baseline. Without this an "uncertain" verdict shuts
+        // out every later click, because a refused one captures nothing.
+        let judged_after = self.held.clear()
+            && self.holding.is_none()
+            && self.desktop.binding() == self.binding
+            && p.dispatch == DispatchDisposition::Dispatched
+            && evidence.dispatched_against.is_some()
+            && matches!(result, Ok(ResultMsg::Verified(e))
+                if self.reference(e.observation_id) != evidence.dispatched_against
+                    && self
+                        .client_observation
+                        .as_ref()
+                        .or(self.last.as_ref())
+                        .is_some_and(|frame| frame.observation_id == e.observation_id));
+        let needs_observation = pending.needs_observation() && !refreshed && !judged_after;
         if needs_observation {
             self.reconcile_after = Some(completed.unwrap_or_else(Instant::now));
         }

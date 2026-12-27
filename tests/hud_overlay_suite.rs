@@ -2856,3 +2856,40 @@ async fn the_reply_box_closes_soon_after_its_audio_ends() {
     .await;
     control.stop().await.unwrap();
 }
+
+/// A step the screen could not confirm, such as opening a program, must not
+/// leave the answer unspoken and cut off.
+#[tokio::test(flavor = "current_thread")]
+async fn an_answer_is_still_spoken_after_an_unconfirmed_step() {
+    let hud = Recorder::listening(false);
+    hud.io
+        .unsure
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    let control = hud.start_speaking(Arc::new(Spoken)).await;
+    hud.recognition
+        .push(Ok(SpeechEvent::Final("open the inbox".into())));
+    until(|| !hud.io.brains.lock().unwrap().is_empty()).await;
+    let brain = hud.io.brains.lock().unwrap()[0].1.clone();
+    let envelope = envelope(&control.status().await.unwrap());
+    brain
+        .unbounded_send(BrainEvent::Update {
+            envelope,
+            update: click("Inbox"),
+        })
+        .unwrap();
+    until(|| hud.io.brain_inputs.lock().unwrap().len() >= 2).await;
+    brain
+        .unbounded_send(BrainEvent::TextDelta("Two new messages. ".repeat(40)))
+        .unwrap();
+    brain.unbounded_send(BrainEvent::Finished).unwrap();
+    until(|| {
+        hud.cues.lock().unwrap().iter().any(|cue| {
+            matches!(&cue.kind, HudCueKind::Voice(Some(line))
+                if line.body().is_some_and(|b| b.contains("Two new messages."))
+                    && line.expires_at.saturating_duration_since(std::time::Instant::now().into())
+                        <= Duration::from_secs(3))
+        })
+    })
+    .await;
+    control.stop().await.unwrap();
+}

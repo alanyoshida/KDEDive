@@ -384,6 +384,23 @@ impl Work {
             }
         }
         let mut frame = capture().await?;
+        // Keep looking while it is still being drawn, up to a limit: a spinner or
+        // a video never stops, and the model can then judge what it sees.
+        if !settle.is_zero() {
+            let limit = tokio::time::Instant::now() + STILL_LIMIT;
+            while tokio::time::Instant::now() < limit {
+                tokio::select! {
+                    () = tokio::time::sleep(STILL_INTERVAL) => {}
+                    () = self.ctx.cancellation_token.cancelled() => break,
+                }
+                let next = capture().await?;
+                let still = stopped_changing(&frame.frame, &next.frame);
+                frame = next;
+                if still {
+                    break;
+                }
+            }
+        }
         // A capture already in flight at dispatch cannot verify the action.
         // Allow one more sample, with no change to idle capture cadence.
         if frame.captured_at < receipt.completed_at && self.attempt.is_some() {
@@ -1320,5 +1337,41 @@ mod tests {
                 assert_eq!(progress.dispatch, expected);
             }
         }
+    }
+}
+
+const STILL_INTERVAL: Duration = Duration::from_millis(300);
+const STILL_LIMIT: Duration = Duration::from_secs(4);
+
+/// Nearly identical: a blinking caret or a clock digit must not hold us up.
+fn stopped_changing(before: &image::RgbaImage, after: &image::RgbaImage) -> bool {
+    if before.dimensions() != after.dimensions() {
+        return false;
+    }
+    let allowed = (before.width() as usize * before.height() as usize) / 2_000;
+    before
+        .pixels()
+        .zip(after.pixels())
+        .filter(|(a, b)| a != b)
+        .nth(allowed)
+        .is_none()
+}
+
+#[cfg(test)]
+mod settle_tests {
+    use super::stopped_changing;
+    use image::{Rgba, RgbaImage};
+
+    #[test]
+    fn small_changes_are_still_and_a_new_window_is_not() {
+        let before = RgbaImage::new(200, 100);
+        let mut after = before.clone();
+        for y in 0..10 {
+            after.put_pixel(0, y, Rgba([1, 1, 1, 1]));
+        }
+        assert!(stopped_changing(&before, &after));
+        after.put_pixel(1, 0, Rgba([1, 1, 1, 1]));
+        assert!(!stopped_changing(&before, &after));
+        assert!(!stopped_changing(&before, &RgbaImage::new(100, 100)));
     }
 }

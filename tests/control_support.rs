@@ -60,6 +60,8 @@ pub struct Harness {
     pub probes: Mutex<Vec<Option<(i32, i32)>>>,
     pub preview_surface: FakeOverlay,
     pub retain_card: AtomicBool,
+    pub keyboard_confirmation: AtomicBool,
+    pub unsure: AtomicBool,
     pub input: Events<InputEvent>,
     pub review_scroll: AtomicU64,
     pub hud: Events<OverlayEvent>,
@@ -314,7 +316,7 @@ impl DesktopBackend for Harness {
             capture_exclusion: true,
             input_injection: !self.capture_only.load(Ordering::Relaxed),
             physical_input_monitoring: true,
-            keyboard_confirmation: false,
+            keyboard_confirmation: self.keyboard_confirmation.load(Ordering::Relaxed),
             intervention: Some(kdedive::desktop::InterventionCapability {
                 source: kdedive::desktop::InterventionSource::Fake,
                 relinquishment_bound: std::time::Duration::from_millis(50),
@@ -570,9 +572,16 @@ impl Verify for Harness {
     fn assess(&self, _: Ctx, check: Check) -> BoxFuture<'static, Result<Verdict, ModelError>> {
         self.log("verify");
         self.checks.lock().unwrap().push(check);
-        Box::pin(async {
-            Ok(Verdict::Confirmed {
-                reason: "matched".into(),
+        let unsure = self.unsure.load(Ordering::Relaxed);
+        Box::pin(async move {
+            Ok(if unsure {
+                Verdict::Uncertain {
+                    reason: "unclear".into(),
+                }
+            } else {
+                Verdict::Confirmed {
+                    reason: "matched".into(),
+                }
             })
         })
     }

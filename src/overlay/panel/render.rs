@@ -336,6 +336,7 @@ impl Sheet<'_> {
                     | PanelTarget::ReplyVoice
                     | PanelTarget::Brain
                     | PanelTarget::TalkMode
+                    | PanelTarget::Shortcuts
             )
         );
         let x = if back { 44. } else { 24. };
@@ -420,12 +421,33 @@ impl Sheet<'_> {
         let settings = &model.settings;
         self.divider();
         self.row(
-            l.text(MsgKey::PanelMode),
-            Some(l.text(settings.mode.label())),
+            l.text(MsgKey::PanelPermissionMode),
+            Some(
+                l.text(
+                    if settings.mode == ExecutionMode::Standard
+                        && model.review.is_some_and(|r| {
+                            r.review_policy == crate::control::ReviewPolicy::Reduced
+                        })
+                    {
+                        MsgKey::ReviewPolicyReduced
+                    } else {
+                        settings.mode.label()
+                    },
+                ),
+            ),
             Some(Mode),
             false,
             None,
         );
+        if let Some(on) = model.confirm_speech {
+            self.row(
+                l.text(MsgKey::PanelSpeechConfirm),
+                Some(l.text(if on { MsgKey::TuiOn } else { MsgKey::TuiOff })),
+                Some(Action(PanelAction::ToggleSpeechConfirm)),
+                false,
+                None,
+            );
+        }
         self.row(
             l.text(MsgKey::PanelPacing),
             Some(l.text(pacing_label(settings.pacing))),
@@ -503,6 +525,22 @@ impl Sheet<'_> {
                 talk.taken.then(|| l.text(MsgKey::PanelTalkTaken)),
             );
         }
+        if let Some(shortcuts) = &model.shortcuts {
+            self.row(
+                l.text(MsgKey::PanelShowShortcuts),
+                None,
+                Some(Action(PanelAction::ShowShortcuts)),
+                false,
+                None,
+            );
+            self.row(
+                l.text(MsgKey::PanelShortcutKeys),
+                Some(&shortcuts.modifiers),
+                Some(PanelTarget::Shortcuts),
+                false,
+                (!shortcuts.taken.is_empty()).then(|| l.text(MsgKey::ShortcutTaken)),
+            );
+        }
         if let Some(on) = model.spoken_replies {
             self.row(
                 l.text(MsgKey::PanelSpokenReplies),
@@ -567,20 +605,36 @@ impl Sheet<'_> {
         let settings = &model.settings;
         match picker {
             Mode => {
+                let reduced = model
+                    .review
+                    .is_some_and(|r| r.review_policy == crate::control::ReviewPolicy::Reduced);
                 for (mode, desc) in [
                     (ExecutionMode::Guide, MsgKey::ModeGuideDesc),
                     (ExecutionMode::DryRun, MsgKey::ModeDryRunDesc),
                     (ExecutionMode::StepConfirm, MsgKey::ModeStepDesc),
                     (ExecutionMode::Standard, MsgKey::ModeStdDesc),
                 ] {
+                    let standard = mode == ExecutionMode::Standard;
+                    let action = if standard && reduced {
+                        SetReducedReview(false)
+                    } else {
+                        SetMode(mode)
+                    };
                     self.row(
                         l.text(mode.label()),
                         None,
-                        Some(Action(SetMode(mode))),
-                        mode == settings.mode,
+                        Some(Action(action)),
+                        mode == settings.mode && !(standard && reduced),
                         Some(l.text(desc)),
                     );
                 }
+                self.row(
+                    l.text(MsgKey::ReviewPolicyReduced),
+                    None,
+                    Some(Action(SetReducedReview(true))),
+                    reduced && settings.mode == ExecutionMode::Standard,
+                    Some(l.text(MsgKey::ModeReducedDesc)),
+                );
             }
             Pacing => {
                 for pacing in [
@@ -649,6 +703,22 @@ impl Sheet<'_> {
                         entry.selected,
                         Some(&state),
                     );
+                }
+            }
+            Shortcuts => {
+                if let Some(shortcuts) = &model.shortcuts {
+                    for choice in crate::shortcuts::CHOICES {
+                        let selected = shortcuts.modifiers == choice;
+                        self.row(
+                            choice,
+                            None,
+                            (!selected).then(|| {
+                                Action(PanelAction::SelectShortcutModifiers(choice.into()))
+                            }),
+                            selected,
+                            None,
+                        );
+                    }
                 }
             }
             TalkMode => {

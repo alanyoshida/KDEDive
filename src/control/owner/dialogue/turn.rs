@@ -322,6 +322,10 @@ impl Owner {
         input: BrainInput,
         reply: Option<Reply<()>>,
     ) {
+        #[cfg(unix)]
+        if let BrainInput::Text(text) = &input {
+            crate::debug_trace::note("pedido", text);
+        }
         self.hud_command = match &input {
             BrainInput::Text(text)
                 if self.command_origin != Some(CommandOrigin::CommittedSpeech) =>
@@ -660,9 +664,14 @@ impl Owner {
             let result = match &result {
                 Ok(msg @ ResultMsg::StillExported { .. }) => msg.clone(),
                 _ if reply.still => ResultMsg::Failed(STILL_EXPORT_UNAVAILABLE.into()),
+                Ok(ResultMsg::Failed(reason)) if reason == "stale_target" => {
+                    ResultMsg::Failed(STALE_GUIDANCE.into())
+                }
                 Ok(msg) => msg.clone(),
                 Err(error) => ResultMsg::Failed(error.to_string()),
             };
+            #[cfg(unix)]
+            crate::debug_trace::note("resultado", &result.wire_payload().to_string());
             let frame = self.last.as_ref().filter(|_| {
                 !reply.still
                     && !reply.discovery
@@ -700,6 +709,8 @@ impl Owner {
     }
 
     async fn brain_error(&mut self, error: DialogueError) {
+        #[cfg(unix)]
+        crate::debug_trace::note("erro", &error.to_string());
         let detail = match &error {
             DialogueError::Model(e) => FailureDetail::from_model(e),
             DialogueError::Limit(_) => {
@@ -923,6 +934,16 @@ impl Owner {
                 }
             }
             BrainEvent::Update { envelope, update } => {
+                #[cfg(unix)]
+                if crate::debug_trace::enabled()
+                    && matches!(
+                        update,
+                        Update::Ready(_) | Update::SemanticAction { .. } | Update::Block(_)
+                    )
+                    && let Ok(action) = serde_json::to_string(&update)
+                {
+                    crate::debug_trace::note("pediu", &action);
+                }
                 if !matches!(update, Update::Cancelled(_))
                     && (self.stream_speech.is_some() || !self.stream_speech_closed)
                     && self
@@ -1225,6 +1246,15 @@ impl Owner {
             let line = crate::overlay::VoiceLine::reply(generation, revision, stage, &body, lasts);
             hud.send(HudCueKind::Voice(Some(line)));
         }
+    }
+
+    pub(in crate::control::owner) fn show_text(&mut self, text: String) {
+        let revision = self.next_revisions();
+        self.reply_announcer(text)(
+            revision,
+            crate::overlay::ReplyStage::Text,
+            Duration::from_secs(300),
+        );
     }
 
     /// Grow the reply box as the answer arrives, while it is already spoken.
@@ -1543,7 +1573,7 @@ impl Owner {
 
     /// Log the accepted command and show it in the box under the panel. Only
     /// speech that passed the wake word reaches here.
-    fn understood(&mut self, command: &str) {
+    pub(in crate::control::owner) fn understood(&mut self, command: &str) {
         if let Some(emit) = &self.runtime.transcript {
             emit(TranscriptEntry::Command(command));
         }
@@ -1689,6 +1719,11 @@ impl Owner {
                     return;
                 }
                 mic.check = None;
+                // Words that stop or pause must not wait for approval.
+                if crate::audio::ptt::confirms_speech() && !gate::local_command(&text) {
+                    self.confirm_speech(text).await;
+                    return;
+                }
                 let show = self.config.voice_transcript
                     && positive
                     && !alias
@@ -1803,7 +1838,9 @@ impl Owner {
                 let command = addressed(&self.config, &text)
                     .unwrap_or_default()
                     .to_owned();
-                if RememberIntent::parse(&command).is_some() || dictation(&command).is_some() {
+                if (RememberIntent::parse(&command).is_some() || dictation(&command).is_some())
+                    && !crate::audio::ptt::confirms_speech()
+                {
                     self.record_heard_prefix();
                     let heard = command.clone();
                     self.command(CommandOrigin::CommittedSpeech, command, None)
@@ -1928,6 +1965,11 @@ impl Owner {
         self.prepare_brain(prompt, None);
     }
 }
+
+/// What the model is told when an input was withheld because the screen moved.
+const STALE_GUIDANCE: &str = "stale_target: nothing was done because the screen changed \
+after your screenshot. A new screenshot follows. Read it first: the step you wanted may \
+already be done. Do not repeat the same input without checking.";
 
 fn boxed(command: Option<&str>, text: &str) -> String {
     match command {
@@ -2314,5 +2356,52 @@ mod tests {
             owner.stop_button().await;
             assert_eq!(owner.status.state, expected);
         }
+    }
+
+    #[tokio::test]
+    async fn the_apps_own_keys_do_not_interrupt_a_turn() {
+        for (name, expected) in [
+            ("Modifier", Running),
+            ("Shortcut", Running),
+            ("Key", Paused),
+        ] {
+            let (mut owner, _) = speaking_owner("First.", true);
+            owner.status.state = Running;
+            owner
+                .input(InputEvent {
+                    at: Instant::now(),
+                    server_time_ms: None,
+                    source: InputSource::Physical,
+                    kind: InputKind::Key {
+                        key: name.into(),
+                        pressed: true,
+                    },
+                })
+                .await;
+            assert_eq!(owner.status.state, expected, "{name}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_menu_switches_between_standard_and_reduced_confirmations() {
+        let (mut owner, _) = speaking_owner("First.", true);
+        for (reduced, expected) in [
+            (true, crate::control::ReviewPolicy::Reduced),
+            (false, crate::control::ReviewPolicy::Standard),
+        ] {
+            owner.set_reduced_review(reduced).await;
+            assert_eq!(owner.config.review_policy, expected);
+        }
+    }
+
+    #[tokio::test]
+    async fn confirmed_speech_waits_in_the_editor_and_escape_discards_it() {
+        let (mut owner, _) = speaking_owner("First.", true);
+        owner.confirm_speech("open the calculator".into()).await;
+        assert_eq!(owner.speech_draft.as_deref(), Some("open the calculator"));
+        assert_eq!(owner.status.state, Editing);
+        owner.discard_speech().await;
+        assert_eq!(owner.speech_draft, None);
+        assert_ne!(owner.status.state, Editing);
     }
 }

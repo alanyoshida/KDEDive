@@ -11428,3 +11428,91 @@ async fn brain_no_progress_preserves_the_pause_cause() {
     assert_eq!(status.pause_cause, Some(PauseCause::NoProgress));
     assert!(!status.error_pause);
 }
+
+#[tokio::test(start_paused = true)]
+async fn enter_confirms_the_card_and_escape_cancels_it() {
+    for (name, confirmed) in [("Enter", true), ("Escape", false)] {
+        let io = Arc::new(Harness::default());
+        io.keyboard_confirmation.store(true, Ordering::Relaxed);
+        let control = io.start().await;
+        review(&control, delete()).await;
+        let release = InputKind::Key {
+            key: name.into(),
+            pressed: false,
+        };
+        // An Enter already on its way when the card appears is not an answer.
+        if confirmed {
+            io.physical(key(name));
+            io.physical(release.clone());
+            tokio::time::advance(Duration::from_millis(50)).await;
+            assert_eq!(
+                control.status().await.unwrap().state,
+                SessionState::Reviewing
+            );
+            tokio::time::advance(Duration::from_secs(1)).await;
+        }
+        io.physical(key(name));
+        io.physical(release);
+        let mut state = SessionState::Reviewing;
+        for _ in 0..200 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            state = control.status().await.unwrap().state;
+            if state != SessionState::Reviewing {
+                break;
+            }
+        }
+        if confirmed {
+            assert!(
+                matches!(state, SessionState::Running | SessionState::Ready),
+                "{state:?}"
+            );
+        } else {
+            // The same as the Cancel button, not a physical takeover.
+            let status = control.status().await.unwrap();
+            assert_eq!(status.pause_cause, Some(PauseCause::Operator));
+        }
+        let applied = !io.applied.lock().unwrap().is_empty();
+        assert_eq!(applied, confirmed, "{name}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_uncertain_result_does_not_lock_out_the_next_click() {
+    let io = Arc::new(Harness::default());
+    io.unsure.store(true, Ordering::Relaxed);
+    let c = io.start().await;
+    let before = io.observe(Default::default()).await.unwrap();
+    let mut after = before.clone();
+    // Something changes far from the click, so the verdict is "uncertain".
+    after.observation_id += 1;
+    let frame = Arc::make_mut(&mut after.frame);
+    for y in 40..48 {
+        for x in 56..64 {
+            frame.put_pixel(x, y, image::Rgba([255, 255, 255, 255]));
+        }
+    }
+    io.observations.lock().unwrap().extend([before, after]);
+    let click = || {
+        Update::Ready(Action::Click {
+            target: Target::Point(NormPoint { x: 0.1, y: 0.1 }),
+            button: MouseButton::Left,
+            count: 1,
+        })
+    };
+    let first = submit(&c, click()).await.unwrap();
+    assert!(
+        matches!(
+            first,
+            ResultMsg::Verified(Evidence {
+                verdict: Verdict::Uncertain { .. },
+                ..
+            })
+        ),
+        "{first:?}"
+    );
+    let second = submit(&c, click()).await;
+    assert!(
+        matches!(&second, Ok(r) if !matches!(r, ResultMsg::Failed(_))),
+        "{second:?}"
+    );
+}

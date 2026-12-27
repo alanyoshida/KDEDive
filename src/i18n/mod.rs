@@ -183,6 +183,9 @@ msg_keys! {
     ModeStepConfirm,
     ModeDryRun,
     ModeStdDesc,
+    PanelSpeechConfirm,
+    PanelPermissionMode,
+    ModeReducedDesc,
     SetupTitle,
     SetupStep1,
     SetupStep2,
@@ -223,6 +226,11 @@ msg_keys! {
     PanelModelFailed,
     PanelVoice,
     PanelBrain,
+    PanelShowShortcuts,
+    PanelShortcutKeys,
+    ShortcutMenu,
+    ShortcutMicrophone,
+    ShortcutTaken,
     PanelMicOn,
     PanelMicOff,
     PanelMicUnmute,
@@ -703,9 +711,9 @@ mod tests {
     }
 
     #[test]
-    fn all_499_keys_have_clean_translations_and_ascii_fallbacks() {
+    fn all_keys_have_clean_translations_and_ascii_fallbacks() {
         assert_eq!(Locale::ALL.len(), 9);
-        assert_eq!(MsgKey::ALL.len(), 492);
+        assert_eq!(MsgKey::ALL.len(), 500);
         for &key in MsgKey::ALL {
             let expected_slots = slots(I18nCatalog::new(Locale::En).text(key));
             for locale in Locale::ALL {

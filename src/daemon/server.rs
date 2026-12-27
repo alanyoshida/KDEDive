@@ -35,6 +35,7 @@ struct Resident {
     root: PathBuf,
     active_route: std::sync::Mutex<Option<String>>,
     brain_factory: Option<crate::control::BrainFactory>,
+    shortcut_modifiers: Option<String>,
     overlay: Arc<dyn Overlay>,
     ledger: Arc<JsonlLedger>,
     config: PathBuf,
@@ -234,6 +235,7 @@ impl DaemonServer {
             root,
             active_route: std::sync::Mutex::new(active_route),
             brain_factory: None,
+            shortcut_modifiers: None,
             overlay,
             config,
             config_explicit: false,
@@ -289,6 +291,14 @@ impl DaemonServer {
         Arc::get_mut(&mut self.0)
             .expect("attach the factory before sharing the server")
             .brain_factory = Some(factory);
+        self
+    }
+
+    /// Grab the global shortcuts once the server runs.
+    pub fn with_shortcuts(mut self, modifiers: String) -> Self {
+        Arc::get_mut(&mut self.0)
+            .expect("choose shortcuts before sharing the server")
+            .shortcut_modifiers = Some(modifiers);
         self
     }
 
@@ -406,6 +416,12 @@ impl DaemonServer {
                 tokio::spawn(async move { watcher.run(cancel).await })
             });
             server.refresh_panel().await;
+            let (pressed, mut shortcuts) = tokio::sync::mpsc::unbounded_channel();
+            if let Some(modifiers) = server.0.shortcut_modifiers.clone() {
+                crate::shortcuts::start(&modifiers, pressed);
+                server.refresh_panel().await;
+            }
+            let mut paused_at: Option<std::time::Instant> = None;
             loop {
                 tokio::select! {
                     biased;
@@ -415,6 +431,11 @@ impl DaemonServer {
                             let target = server.clone();
                             tokio::spawn(async move { target.stop_for_handoff().await });
                         }
+                    }
+                    Some(shortcut) = shortcuts.recv() => {
+                        let just_paused = paused_at
+                            .is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(1500));
+                        server.shortcut(shortcut, just_paused).await;
                     }
                     Some(action) = actions.next() => {
                         let urgent = matches!(action, PanelAction::Stop | PanelAction::Pause | PanelAction::Quit | PanelAction::TogglePanel);
@@ -447,7 +468,9 @@ impl DaemonServer {
                         server.publish_panel(None);
                     }
                     change = changes.recv() => match change {
-                        Ok(crate::control::SessionEvent::State(_)) => {
+                        Ok(crate::control::SessionEvent::State(state)) => {
+                            paused_at = (state == crate::control::SessionState::Paused)
+                                .then(std::time::Instant::now);
                             server.refresh_panel().await;
                         }
                         Err(tokio::sync::broadcast::error::RecvError::Closed) => server.0.cancel.cancel(),
@@ -564,6 +587,9 @@ impl DaemonServer {
                 speech_models: crate::models::speech::local::entries(),
                 voices: crate::models::local_voice::entries(),
                 brains: crate::models::brain_menu::entries(),
+                shortcuts: crate::shortcuts::settings(),
+                confirm_speech: crate::audio::ptt::settings()
+                    .map(|_| crate::audio::ptt::confirms_speech()),
             }));
         }
     }
@@ -932,6 +958,21 @@ impl DaemonServer {
                 };
             }
             SetMode(v) => patch.mode = Some(v),
+            SetReducedReview(reduced) => {
+                if self.control().set_reduced_review(reduced).await.is_err() {
+                    return Failure::Invalid("review_policy_not_changed").into();
+                }
+                let path = self.0.config.clone();
+                let policy = if reduced { "reduced" } else { "standard" };
+                let saved = tokio::task::spawn_blocking(move || {
+                    crate::config::persist::save_review_policy(&path, policy)
+                })
+                .await;
+                if !matches!(saved, Ok(Ok(()))) {
+                    tracing::warn!("review_policy_not_saved");
+                }
+                patch.mode = Some(crate::control::ExecutionMode::Standard);
+            }
             SetPacing(v) => patch.pacing = Some(v),
             SelectSkin(v) => patch.skin = Some(v),
             SetLocale(v) => patch.locale = Some(v),
@@ -997,6 +1038,44 @@ impl DaemonServer {
                     {
                         tracing::warn!("microphone_not_reopened");
                     }
+                }
+                self.refresh_panel().await;
+                return IpcResponse::Accepted;
+            }
+            ShowShortcuts => {
+                let text = shortcuts_text(self.0.settings.borrow().locale);
+                if self.control().show_text(text).await.is_err() {
+                    tracing::warn!("shortcuts_not_shown");
+                }
+                return IpcResponse::Accepted;
+            }
+            SelectShortcutModifiers(modifiers) => {
+                crate::shortcuts::set_modifiers(&modifiers);
+                let path = self.0.config.clone();
+                let chosen = crate::shortcuts::valid_modifiers(&modifiers);
+                let saved = tokio::task::spawn_blocking(move || {
+                    crate::config::persist::save_shortcut_modifiers(&path, chosen)
+                })
+                .await;
+                if !matches!(saved, Ok(Ok(()))) {
+                    tracing::warn!("shortcut_modifiers_not_saved");
+                }
+                // The watcher grabs the new combinations on its next pass.
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                self.refresh_panel().await;
+                return IpcResponse::Accepted;
+            }
+            ToggleSpeechConfirm => {
+                use crate::audio::ptt;
+                let on = !ptt::confirms_speech();
+                ptt::set_confirms_speech(on);
+                let path = self.0.config.clone();
+                let saved = tokio::task::spawn_blocking(move || {
+                    crate::config::persist::save_confirm_speech(&path, on)
+                })
+                .await;
+                if !matches!(saved, Ok(Ok(()))) {
+                    tracing::warn!("confirm_speech_not_saved");
                 }
                 self.refresh_panel().await;
                 return IpcResponse::Accepted;
@@ -1067,6 +1146,34 @@ impl DaemonServer {
             tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         }
         self.refresh_panel().await;
+    }
+
+    /// The panel button a global shortcut stands for. `just_paused` is when the
+    /// shortcut's own modifiers interrupted a turn, so it must not resume it.
+    async fn shortcut(&self, shortcut: crate::shortcuts::Shortcut, just_paused: bool) {
+        use crate::shortcuts::Shortcut;
+        let action = match shortcut {
+            Shortcut::Menu => PanelAction::TogglePanel,
+            Shortcut::StopResume => {
+                let paused = matches!(
+                    self.control().status().await,
+                    Ok(status) if status.state == crate::control::SessionState::Paused
+                );
+                match (paused, just_paused) {
+                    (true, true) => return,
+                    (true, false) => PanelAction::Resume,
+                    (false, _) => PanelAction::Stop,
+                }
+            }
+            Shortcut::Microphone => PanelAction::ToggleMute,
+            Shortcut::TalkMode => PanelAction::ToggleTalkMode,
+            Shortcut::Reset => PanelAction::ResetSession,
+            Shortcut::Console => PanelAction::OpenConsole,
+            Shortcut::Quit => PanelAction::Quit,
+        };
+        if let IpcResponse::Error { code, .. } = self.panel_action(action).await {
+            tracing::warn!(%code, "Shortcut failed");
+        }
     }
 
     /// Save the choice, rebuild and swap; put the old one back on failure.
@@ -1511,4 +1618,41 @@ mod tests {
         server.cancellation_token().cancel();
         task.await.unwrap().unwrap();
     }
+}
+
+/// The list shown by "Show shortcuts".
+fn shortcuts_text(locale: crate::i18n::Locale) -> String {
+    use crate::{i18n::MsgKey, shortcuts::Shortcut};
+    let l = crate::i18n::I18nCatalog::new(locale);
+    let mut lines = vec![
+        l.text(MsgKey::PanelShowShortcuts).to_string(),
+        String::new(),
+    ];
+    if let Some(settings) = crate::shortcuts::settings() {
+        for shortcut in Shortcut::ALL {
+            let action = match shortcut {
+                Shortcut::Menu => l.text(MsgKey::ShortcutMenu).to_string(),
+                Shortcut::StopResume => format!(
+                    "{} / {}",
+                    l.text(MsgKey::BtnStop),
+                    l.text(MsgKey::BtnResume)
+                ),
+                Shortcut::Microphone => l.text(MsgKey::ShortcutMicrophone).to_string(),
+                Shortcut::TalkMode => l.text(MsgKey::PanelTalkMode).to_string(),
+                Shortcut::Reset => l.text(MsgKey::PanelResetSession).to_string(),
+                Shortcut::Console => l.text(MsgKey::PanelOpenConsole).to_string(),
+                Shortcut::Quit => l.text(MsgKey::PanelQuit).to_string(),
+            };
+            let mut line = format!("{}: {action}", settings.keys(shortcut));
+            if settings.taken.contains(&shortcut) {
+                line.push_str(&format!(" ({})", l.text(MsgKey::ShortcutTaken)));
+            }
+            lines.push(line);
+        }
+    }
+    if let Some(talk) = crate::audio::ptt::settings() {
+        lines.push(format!("{}: {}", talk.key, l.text(MsgKey::PanelTalkKey)));
+    }
+    lines.push(l.text(MsgKey::HintDoubleEsc).to_string());
+    lines.join("\n")
 }
