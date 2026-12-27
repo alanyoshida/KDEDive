@@ -143,10 +143,10 @@ impl Label {
 #[derive(Clone, Copy)]
 enum Symbol {
     Status(SessionState),
-    Pause,
     Resume,
     Mic(bool),
     Stop,
+    Close,
     Check,
     Forward,
     Back,
@@ -183,13 +183,15 @@ fn pacing_label(pacing: ActionPacing) -> MsgKey {
     }
 }
 
+/// Stop or listen again, then close; the microphone has the second row.
 fn strip(panel: &QuickPanel) -> [(MsgKey, Symbol, PanelAction); 3] {
     [
         if panel.state() == SessionState::Paused {
             (MsgKey::BtnResume, Symbol::Resume, PanelAction::Resume)
         } else {
-            (MsgKey::BtnPause, Symbol::Pause, PanelAction::Pause)
+            (MsgKey::BtnStop, Symbol::Stop, PanelAction::Stop)
         },
+        (MsgKey::PanelQuit, Symbol::Close, PanelAction::Quit),
         (
             if panel.settings.muted {
                 MsgKey::PanelMicOff
@@ -199,7 +201,6 @@ fn strip(panel: &QuickPanel) -> [(MsgKey, Symbol, PanelAction); 3] {
             Symbol::Mic(panel.settings.muted),
             PanelAction::ToggleMute,
         ),
-        (MsgKey::BtnStop, Symbol::Stop, PanelAction::Stop),
     ]
 }
 
@@ -260,26 +261,19 @@ impl Sheet<'_> {
     }
 
     fn immediate(&mut self, panel: &QuickPanel, labels: [Label; 3]) {
-        let room = self.width - 48.;
-        let required = labels.each_ref().map(|l| l.width + 32.);
-        let spare = room - required.iter().sum::<f32>();
-        let even = required.iter().all(|w| *w <= room / 3.);
+        let half = (self.width - 40.) / 2.;
         let mut height = 40_f32;
         let mut left = 16.;
-        for (mut label, (key, icon, action)) in labels.into_iter().zip(strip(panel)) {
+        for (index, (mut label, (key, icon, action))) in
+            labels.into_iter().zip(strip(panel)).enumerate()
+        {
             let stop = action == PanelAction::Stop;
-            let width = if even {
-                room / 3.
-            } else if spare >= 0. {
-                label.width + 32. + spare / 3.
-            } else if stop {
+            let width = if index < 2 { half } else { self.width - 32. };
+            if index == 2 {
                 left = 16.;
                 self.y += height + 4.;
                 height = 40.;
-                self.width - 32.
-            } else {
-                (self.width - 40.) / 2.
-            };
+            }
             if action == PanelAction::Resume
                 && panel.review.is_some_and(|r| r.local_resume_required)
             {
@@ -338,6 +332,10 @@ impl Sheet<'_> {
                     | PanelTarget::Skin
                     | PanelTarget::Destination
                     | PanelTarget::Assistant
+                    | PanelTarget::SpeechModel
+                    | PanelTarget::ReplyVoice
+                    | PanelTarget::Brain
+                    | PanelTarget::TalkMode
             )
         );
         let x = if back { 44. } else { 24. };
@@ -401,29 +399,18 @@ impl Sheet<'_> {
     }
 
     fn footer(&mut self) {
-        let quit = self.label(
-            self.locale.text(MsgKey::PanelQuit),
-            Type::Value,
-            self.right * 0.4,
-        );
-        let quit_left = self.right - quit.width - 16.;
         let console = self.label(
             self.locale.text(MsgKey::PanelOpenConsole),
             Type::Value,
-            quit_left - 44.,
+            self.right - 28.,
         );
-        let h = (console.height.max(quit.height) + 12.).max(40.);
-        for (label, x, action) in [
-            (console, 16., PanelAction::OpenConsole),
-            (quit, quit_left, PanelAction::Quit),
-        ] {
-            self.add(
-                [x, self.y, label.width + 16., h],
-                Content::Target(PanelTarget::Action(action), false),
-            );
-            let top = self.y + (h - label.height) / 2.;
-            self.text(label, x + 8., top, INK);
-        }
+        let h = (console.height + 12.).max(40.);
+        self.add(
+            [16., self.y, console.width + 16., h],
+            Content::Target(PanelTarget::Action(PanelAction::OpenConsole), false),
+        );
+        let top = self.y + (h - console.height) / 2.;
+        self.text(console, 24., top, INK);
         self.y += h;
     }
 
@@ -471,6 +458,16 @@ impl Sheet<'_> {
                 None,
             );
         }
+        if let Some(brains) = &model.brains {
+            let current = brains.iter().find(|b| b.selected);
+            self.row(
+                l.text(MsgKey::PanelBrain),
+                current.map(|b| b.model.as_str()),
+                Some(Brain),
+                false,
+                None,
+            );
+        }
         if let Some(voices) = &model.voices {
             let current = voices.iter().find(|v| v.voice && v.selected);
             self.row(
@@ -489,7 +486,7 @@ impl Sheet<'_> {
                 } else {
                     MsgKey::PanelTalkOpen
                 })),
-                Some(Action(PanelAction::ToggleTalkMode)),
+                Some(TalkMode),
                 false,
                 None,
             );
@@ -651,6 +648,35 @@ impl Sheet<'_> {
                         Some(Action(SelectSpeechModel(entry.id.clone()))),
                         entry.selected,
                         Some(&state),
+                    );
+                }
+            }
+            TalkMode => {
+                if let Some(talk) = &model.talk {
+                    for (hold, label) in [
+                        (false, MsgKey::PanelTalkOpen),
+                        (true, MsgKey::PanelTalkHold),
+                    ] {
+                        let selected = talk.enabled == hold;
+                        self.row(
+                            l.text(label),
+                            None,
+                            (!selected).then_some(Action(PanelAction::ToggleTalkMode)),
+                            selected,
+                            None,
+                        );
+                    }
+                }
+            }
+            Brain => {
+                for entry in model.brains.iter().flatten() {
+                    let action = SelectBrain(entry.provider.clone(), entry.model.clone());
+                    self.row(
+                        &entry.model,
+                        None,
+                        Some(Action(action)),
+                        entry.selected,
+                        Some(&entry.provider),
                     );
                 }
             }
@@ -1034,7 +1060,7 @@ impl Symbol {
         };
         let circle = |r| PathBuilder::from_circle(x + 8. * s, y + 8. * s, r * s).unwrap();
         match self {
-            Self::Status(SessionState::Paused) | Self::Pause => {
+            Self::Status(SessionState::Paused) => {
                 for x in [5., 11.] {
                     line(dst, &[(x, 3.), (x, 13.)], PAUSE, 2.8);
                 }
@@ -1067,6 +1093,10 @@ impl Symbol {
             Self::Resume => line(dst, &[(4., 2.), (13., 8.), (4., 14.), (4., 2.)], INK, 1.8),
             Self::Forward => line(dst, &[(6., 4.), (10., 8.), (6., 12.)], SECONDARY, 1.6),
             Self::Back => line(dst, &[(10., 4.), (6., 8.), (10., 12.)], SECONDARY, 1.6),
+            Self::Close => {
+                line(dst, &[(4., 4.), (12., 12.)], INK, 2.);
+                line(dst, &[(12., 4.), (4., 12.)], INK, 2.);
+            }
             Self::Check => line(dst, &[(2., 8.), (6., 12.), (14., 4.)], INK, 2.),
             Self::Mic(muted) => {
                 line(dst, &[(8., 3.), (8., 7.)], INK, 4.);

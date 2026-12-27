@@ -28,6 +28,12 @@ pub trait VoiceOutput: Send + Sync {
         false
     }
 
+    /// An engine that is given the next sentence while the current one plays,
+    /// and that removes markdown itself.
+    fn prefetches(&self) -> bool {
+        false
+    }
+
     /// Mono signed PCM at play_keyed_24k's source rate. Reject incompatible
     /// formats before playback and leave the committed text intact.
     fn synthesize<'a>(&'a self, final_reply: &'a str) -> BoxFuture<'a, Result<Pcm, ModelError>>;
@@ -533,6 +539,85 @@ fn sentence(text: &str, finished: bool) -> Option<&str> {
     (finished && !text.trim().is_empty()).then_some(text)
 }
 
+/// Like `sentence`, for an engine that cleans markup itself: every part of the
+/// reply is spoken, and a line break ends a sentence too.
+fn spoken_sentence(text: &str, finished: bool) -> Option<&str> {
+    for (index, c) in text.char_indices() {
+        let end = index + c.len_utf8();
+        match c {
+            '\n' => return Some(&text[..end]),
+            // "1." opens a list item, it does not end a sentence.
+            '.' if !text[..index].trim().is_empty()
+                && text[..index].trim().chars().all(|c| c.is_ascii_digit()) => {}
+            '.' | '!' | '?' => match text[end..].chars().next() {
+                Some(next) if next.is_whitespace() => return Some(&text[..end]),
+                Some(_) => {}
+                None => return finished.then_some(text),
+            },
+            '。' | '！' | '？' => return Some(&text[..end]),
+            _ => {}
+        }
+    }
+    (finished && !text.is_empty()).then_some(text)
+}
+
+/// Make each sentence while the one before it plays. Dropping the future stops
+/// both.
+async fn pipeline<'a>(
+    output: &dyn VoiceOutput,
+    mut parts: mpsc::Receiver<String>,
+    mut play: impl FnMut(Pcm) -> BoxFuture<'a, Result<(), ModelError>>,
+    mut done: impl FnMut(String, usize),
+) -> Result<(), ModelError> {
+    let (ready, mut queue) = mpsc::channel::<(String, Pcm)>(2);
+    let make = async move {
+        while let Some(part) = parts.recv().await {
+            let pcm = output.synthesize(part.trim()).await?;
+            if !pcm.is_empty() && ready.send((part, pcm)).await.is_err() {
+                break;
+            }
+        }
+        Ok::<_, ModelError>(())
+    };
+    let speak = async move {
+        while let Some((part, pcm)) = queue.recv().await {
+            let samples = pcm.len();
+            play(pcm).await?;
+            done(part, samples);
+        }
+        Ok(())
+    };
+    tokio::try_join!(make, speak).map(drop)
+}
+
+fn playing<'a>(
+    audio: &'a dyn AudioBackend,
+    key: PlaybackKey,
+) -> impl Fn(Pcm) -> BoxFuture<'a, Result<(), ModelError>> {
+    move |pcm| Box::pin(async move { play(audio, key, &pcm).await })
+}
+
+/// Speak sentences that are all known, returning the samples submitted.
+pub(super) async fn play_parts(
+    output: &dyn VoiceOutput,
+    parts: Vec<String>,
+    audio: &dyn AudioBackend,
+    key: PlaybackKey,
+) -> Result<usize, ModelError> {
+    let (tx, rx) = mpsc::channel(parts.len().max(1));
+    for part in parts {
+        // The channel holds them all.
+        let _ = tx.try_send(part);
+    }
+    drop(tx);
+    let mut total = 0;
+    pipeline(output, rx, playing(audio, key), |_, samples| {
+        total += samples
+    })
+    .await?;
+    Ok(total)
+}
+
 /// One immutable settlement for both conversation history and provider replay.
 #[derive(Clone)]
 pub struct HeardPrefix {
@@ -586,6 +671,7 @@ pub struct SentenceSpeech {
     worker: Option<JoinHandle<Result<(), ModelError>>>,
     worker_abort: Option<tokio::task::AbortHandle>,
     settled: Option<HeardPrefix>,
+    first_audio: Option<Box<dyn FnOnce() + Send>>,
 }
 
 /// A disabled route or a Brain with native audio retains its normal final path.
@@ -615,18 +701,78 @@ pub fn stream_sentences(
         worker: None,
         worker_abort: None,
         settled: None,
+        first_audio: None,
     }))
 }
 
 impl SentenceSpeech {
+    /// Reads how many samples were submitted so far, also after `finish_future`.
+    pub fn submitted_samples(&self) -> impl Fn() -> usize + Send + 'static {
+        let cursor = self.cursor.clone();
+        move || cursor.lock().unwrap().submitted()
+    }
+
+    /// Run once, when the first audio is about to play.
+    pub fn on_first_audio(&mut self, then: impl FnOnce() + Send + 'static) {
+        self.first_audio = Some(Box::new(then));
+    }
+
+    /// The next sentence to speak. Parts with nothing to say are passed over.
+    fn next_part(&mut self, text: &str, finished: bool) -> Option<String> {
+        loop {
+            let rest = text.get(self.offset..)?;
+            if !self.output.prefetches() {
+                return sentence(rest, finished).map(str::to_owned);
+            }
+            let part = spoken_sentence(rest, finished)?;
+            if part.chars().any(char::is_alphanumeric) {
+                return Some(part.to_owned());
+            }
+            self.offset += part.len();
+        }
+    }
+
+    fn readable<'a>(&self, text: &'a str) -> Cow<'a, str> {
+        if self.output.prefetches() {
+            visible_answer(text)
+        } else {
+            speech_text(text)
+        }
+    }
+
     fn start(&mut self, first: String) {
-        let (tx, mut rx) = mpsc::channel(1);
-        self.next = Some(tx);
+        let ahead = self.output.prefetches();
+        let (tx, mut rx) = mpsc::channel(if ahead { 64 } else { 1 });
+        self.next = Some(tx.clone());
+        if ahead {
+            let _ = tx.try_send(first.clone());
+        }
+        drop(tx);
+        let mut first_audio = self.first_audio.take();
         let output = self.output.clone();
         let audio = self.audio.clone();
         let key = self.key;
         let cursor = self.cursor.clone();
         let worker = tokio::spawn(async move {
+            if ahead {
+                let play = playing(audio.as_ref(), key);
+                return pipeline(
+                    output.as_ref(),
+                    rx,
+                    |pcm| {
+                        if let Some(then) = first_audio.take() {
+                            then();
+                        }
+                        play(pcm)
+                    },
+                    |part, samples| {
+                        let mut cursor = cursor.lock().unwrap();
+                        let end = cursor.submitted() + samples;
+                        cursor.ends.push((end, part));
+                    },
+                )
+                .await;
+            }
             let mut part = first;
             loop {
                 let count = output.play_stream(part.trim(), audio.as_ref(), key).await?;
@@ -654,13 +800,13 @@ impl SentenceSpeech {
         if self.closed || self.next.as_ref().is_some_and(|tx| tx.capacity() == 0) {
             return;
         }
-        let text = speech_text(text);
-        while let Some(part) = text.get(self.offset..).and_then(|s| sentence(s, false)) {
+        let text = self.readable(text);
+        while let Some(part) = self.next_part(&text, false) {
             if let Some(next) = &self.next {
                 let Ok(slot) = next.try_reserve() else { break };
-                slot.send(part.to_owned());
+                slot.send(part.clone());
             } else {
-                self.start(part.to_owned());
+                self.start(part.clone());
             }
             self.offset += part.len();
         }
@@ -672,15 +818,15 @@ impl SentenceSpeech {
             return Ok(());
         }
         self.closed = true;
-        let text = speech_text(text);
-        while let Some(part) = text.get(self.offset..).and_then(|s| sentence(s, true)) {
+        let text = self.readable(text);
+        while let Some(part) = self.next_part(&text, true) {
             if let Some(next) = &self.next {
                 let Ok(slot) = next.reserve().await else {
                     break;
                 };
-                slot.send(part.to_owned());
+                slot.send(part.clone());
             } else {
-                self.start(part.to_owned());
+                self.start(part.clone());
             }
             self.offset += part.len();
         }
@@ -703,11 +849,11 @@ impl SentenceSpeech {
             return None;
         }
         self.closed = true;
-        let text = speech_text(text);
+        let text = self.readable(text);
         let mut pending = Vec::new();
-        while let Some(part) = text.get(self.offset..).and_then(|s| sentence(s, true)) {
-            pending.push(part.to_owned());
+        while let Some(part) = self.next_part(&text, true) {
             self.offset += part.len();
+            pending.push(part);
         }
         if pending.is_empty() && self.worker.is_none() {
             return None;
@@ -825,6 +971,51 @@ mod tests {
         output_id: OutputId(4),
     };
     const REPLY: &str = "Committed reply 你好";
+
+    #[derive(Default)]
+    struct Recorded(Mutex<Vec<String>>);
+
+    impl VoiceOutput for Recorded {
+        fn synthesize<'a>(&'a self, text: &'a str) -> BoxFuture<'a, Result<Pcm, ModelError>> {
+            self.0.lock().unwrap().push(text.to_owned());
+            Box::pin(async { Ok(vec![1; 8]) })
+        }
+    }
+
+    #[tokio::test]
+    async fn the_next_sentence_is_made_while_the_first_still_plays() {
+        let output = Recorded::default();
+        let (tx, rx) = mpsc::channel(4);
+        for part in ["One.", "Two."] {
+            tx.send(part.to_owned()).await.unwrap();
+        }
+        drop(tx);
+        // Playback never ends.
+        let speaking = pipeline(&output, rx, |_| Box::pin(std::future::pending()), |_, _| {});
+        assert!(timeout(Duration::from_millis(200), speaking).await.is_err());
+        assert_eq!(*output.0.lock().unwrap(), ["One.", "Two."]);
+    }
+
+    #[test]
+    fn a_local_engine_is_given_every_part_of_a_reply() {
+        let mut rest = "1. Use `ls`. Versão 3.5 é nova!\n- **Leve** e rápido";
+        let mut parts = Vec::new();
+        while let Some(part) = spoken_sentence(rest, true) {
+            parts.push(part.trim());
+            rest = &rest[part.len()..];
+        }
+        assert_eq!(
+            parts,
+            [
+                "1. Use `ls`.",
+                "Versão 3.5 é nova!",
+                "",
+                "- **Leve** e rápido"
+            ]
+        );
+        // A full stop at the end of a partial reply may still be a decimal.
+        assert_eq!(spoken_sentence("Versão 3.", false), None);
+    }
 
     async fn endpoint() -> (TcpListener, VoiceOutputSettings) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

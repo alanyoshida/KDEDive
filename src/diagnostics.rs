@@ -463,6 +463,53 @@ pub async fn probe_routed(
     })
 }
 
+/// The model ids a provider offers. Empty when it has no catalog or cannot be
+/// reached; no inference, redirects or retries.
+pub async fn list_models(provider: &ProviderConfig, store: &dyn CredentialsStore) -> Vec<String> {
+    let listed = async {
+        let provider = provider.resolved_access().ok()?;
+        let profile = provider.profile();
+        let url = profile.probe_url().ok()?;
+        if matches!(url.scheme(), "ws" | "wss") {
+            return None;
+        }
+        let (key, _) = store.resolve(&provider).ok()?;
+        let mut catalog = models_url(&url, Some(&profile.adapter));
+        if profile.adapter.contains("anthropic") {
+            catalog.set_query(Some("limit=1000"));
+        }
+        let response = routing::Transport::catalog_request(
+            &catalog,
+            key.as_ref().map(SecretValue::expose),
+            &profile.adapter,
+            &provider.http_headers,
+        )
+        .ok()?
+        .timeout(PROBE_TIMEOUT)
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?;
+        let body: serde_json::Value = response.json().await.ok()?;
+        Some(model_ids(&body))
+    };
+    listed.await.unwrap_or_default()
+}
+
+/// OpenAI and Anthropic answer `data[].id`; Ollama and Gemini `models[].name`.
+fn model_ids(body: &serde_json::Value) -> Vec<String> {
+    let list = body["data"]
+        .as_array()
+        .or_else(|| body["models"].as_array());
+    list.into_iter()
+        .flatten()
+        .filter_map(|m| m["id"].as_str().or_else(|| m["name"].as_str()))
+        .map(|id| id.strip_prefix("models/").unwrap_or(id).to_owned())
+        .filter(|id| !id.is_empty() && id.len() <= 200 && !id.contains(char::is_control))
+        .collect()
+}
+
 async fn catalog_evidence(
     mut response: reqwest::Response,
     model: Option<&str>,

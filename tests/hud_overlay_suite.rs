@@ -2523,7 +2523,7 @@ async fn idle_recording_has_no_extra_surface_or_popover_height() {
     let anchor = PillLayout::new(&scene, scene.bounds).bounds;
     let mut fonts = cosmic_text::FontSystem::new();
     let view = panel::render(&idle, Locale::En, anchor, scene.bounds, 1., &mut fonts).unwrap();
-    assert_eq!((view.bounds.width, view.bounds.height), (336, 424));
+    assert_eq!((view.bounds.width, view.bounds.height), (336, 468));
 }
 
 #[tokio::test]
@@ -2730,7 +2730,7 @@ async fn standalone_pill_keeps_the_sheet_during_an_ordinary_refresh() {
     assert!(
         hud.panel_targets()
             .iter()
-            .any(|(_, target)| *target == panel::PanelTarget::Action(PanelAction::Pause))
+            .any(|(_, target)| *target == panel::PanelTarget::Action(PanelAction::Stop))
     );
     hud.toggle_quick_panel();
     assert!(hud.panel_targets().is_empty());

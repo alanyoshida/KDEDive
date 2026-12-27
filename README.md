@@ -40,8 +40,8 @@ Por enquanto o foco é somente o KDE Plasma:
 
 | Item | Requisito |
 |---|---|
-| Sistema | Linux x86_64. Desenvolvido e testado no Ubuntu 26.04 |
-| Ambiente gráfico | KDE Plasma em sessão **X11** |
+| Sistema | Linux x86_64. Desenvolvido e testado no Ubuntu 26.04.1 LTS |
+| Ambiente gráfico | KDE Plasma em sessão **X11**. Testado no Plasma 6.6.7 (KWin X11 6.6.4, Qt 6.10.2) |
 | Placa de vídeo | recomendada uma com Vulkan (testado: NVIDIA RTX 2080 SUPER). Sem ela, voz e transcrição usam o processador e ficam bem mais lentas |
 | Memória de vídeo | cerca de 1,3 GB livres para transcrição e voz locais |
 | Disco | alguns GB para compilar, mais os modelos: 706 MB (Parakeet Ultra) e 135 MB (voz) |

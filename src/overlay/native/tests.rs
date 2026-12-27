@@ -2579,7 +2579,7 @@ fn paused_sheet_replaces_the_reason_without_displacing_narrow_controls() {
             .as_ref()
             .unwrap()
             .targets()
-            .any(|(_, t)| *t == panel::PanelTarget::Action(PanelAction::Pause))
+            .any(|(_, t)| *t == panel::PanelTarget::Action(PanelAction::Stop))
     );
 }
 

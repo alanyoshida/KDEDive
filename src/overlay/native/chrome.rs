@@ -166,6 +166,10 @@ impl Chrome {
                     | PanelAction::SetPacing(_)
                     | PanelAction::SelectSpeechModel(_)
                     | PanelAction::SelectVoice(_)
+                    | PanelAction::SelectBrain(..)
+                    // The row asks for the key and then shows it.
+                    | PanelAction::ChangeTalkKey
+                    | PanelAction::ToggleTalkMode
                     | PanelAction::SetLocale(_)
                     | PanelAction::SelectSkin(_)
             ) | None

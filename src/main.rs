@@ -363,6 +363,7 @@ async fn launch(
                 TranscriptEntry::Final(text) => logging::voice::append(&history, "ouvido", text),
                 TranscriptEntry::Command(text) => logging::voice::append(&history, "comando", text),
                 TranscriptEntry::Reply(text) => logging::voice::append(&history, "resposta", text),
+                TranscriptEntry::Speaking => logging::voice::append(&history, "falando", "-"),
                 TranscriptEntry::Ignored { reason, text } => {
                     logging::voice::append(&history, &format!("ignorado ({reason})"), text)
                 }
@@ -379,7 +380,9 @@ async fn launch(
                 TranscriptEntry::Partial(text) => Entry::Partial(text),
                 TranscriptEntry::Final(text) => Entry::Final(text),
                 TranscriptEntry::Ignored { reason, text } => Entry::Ignored { reason, text },
-                TranscriptEntry::Command(_) | TranscriptEntry::Reply(_) => return,
+                TranscriptEntry::Command(_)
+                | TranscriptEntry::Reply(_)
+                | TranscriptEntry::Speaking => return,
             });
         }));
     }
@@ -453,6 +456,42 @@ async fn launch(
             overlay.clone(),
         )
     });
+    // The panel switches the Brain by rebuilding it, with the same meter.
+    let brain_factory = runtime
+        .session_meter
+        .clone()
+        .filter(|_| resident)
+        .map(|meter| {
+            let path = config_path.clone();
+            let env = root.join("env");
+            kdedive::models::brain_menu::configure(
+                path.clone(),
+                Arc::new(EnvFileStore::new(env.clone())),
+            );
+            Arc::new(move || {
+                let app = AppConfig::from_file(&path)?;
+                let plan = RoutePlan::resolve(&app, &Catalog::builtin())?;
+                let models =
+                    plan.bind(&app, &EnvFileStore::new(env.clone()), Some(meter.clone()))?;
+                let (engine, model, label) = match &plan.brain {
+                    BrainPlan::Remote(route) => (
+                        route.engine.as_str(),
+                        route.model.as_deref().unwrap_or("unknown"),
+                        match &route.model {
+                            Some(model) => format!("{}/{model}", route.provider_name),
+                            None => route.provider_name.clone(),
+                        },
+                    ),
+                    BrainPlan::Disabled => ("disabled", "unknown", "disabled".into()),
+                };
+                Ok(control::BrainSwap {
+                    models,
+                    telemetry: (sanitized_id(engine), sanitized_id(model)),
+                    label,
+                })
+            }) as control::BrainFactory
+        });
+    runtime.stop_interrupts = !matches!(command, Command::Mcp { .. });
     let loading = kdedive::models::loading::busy();
     if loading {
         stderr.line("⏳ Carregando modelos…");
@@ -489,6 +528,9 @@ async fn launch(
         claim,
         resident.then(|| desktop.clone()),
     )?;
+    if let Some(factory) = brain_factory {
+        server = server.with_brain_factory(factory);
+    }
     if let Some(recording) = recording {
         server = server.with_recording(recording);
     }

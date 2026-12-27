@@ -23,6 +23,8 @@ pub enum PanelAction {
     ChangeTalkKey,
     SelectSpeechModel(String),
     SelectVoice(String),
+    /// Provider and model.
+    SelectBrain(String, String),
     ResetSession,
     SelectSkin(SkinId),
     SetLocale(Locale),
@@ -59,6 +61,8 @@ pub struct QuickPanel {
     pub speech_models: Option<Vec<crate::models::speech::local::Entry>>,
     /// `None` unless replies are spoken in this process.
     pub voices: Option<Vec<crate::models::local_voice::Entry>>,
+    /// `None` where the model cannot be switched.
+    pub brains: Option<Vec<crate::models::brain_menu::Entry>>,
 }
 
 impl QuickPanel {
@@ -134,6 +138,8 @@ pub enum PanelTarget {
     Skin,
     SpeechModel,
     ReplyVoice,
+    Brain,
+    TalkMode,
     Back,
     Action(PanelAction),
 }
@@ -366,7 +372,7 @@ mod tests {
         let view = render(&model, Locale::En, PILL, SCREEN, 1., &mut fonts).unwrap();
         assert!(model.replay_action().is_none());
         assert!(view.targets().all(|(_, t)| t != &Action(replay.clone())));
-        for cmd in [Pause, ToggleMute, Stop, ResetSession, OpenConsole, Quit] {
+        for cmd in [ToggleMute, Stop, ResetSession, OpenConsole, Quit] {
             assert_eq!(
                 activate(&mut Popover::default(), &view, Action(cmd.clone())),
                 Some(cmd)
@@ -447,7 +453,7 @@ mod tests {
     }
 
     #[test]
-    fn local_only_pause_keeps_stop_but_removes_panel_resume() {
+    fn a_stopped_session_offers_listening_again_unless_it_must_be_done_locally() {
         let mut fonts = font_system();
         for local_resume_required in [true, false] {
             let model = QuickPanel {
@@ -468,7 +474,9 @@ mod tests {
                 view.targets().any(|(_, hit)| *hit == Action(Resume)),
                 !local_resume_required
             );
-            assert!(view.targets().any(|(_, hit)| *hit == Action(Stop)));
+            // Nothing is left to stop, and closing is always offered.
+            assert!(!view.targets().any(|(_, hit)| *hit == Action(Stop)));
+            assert!(view.targets().any(|(_, hit)| *hit == Action(Quit)));
         }
     }
 
@@ -594,10 +602,10 @@ mod tests {
                 .unwrap()
         };
         let first = draw(&mut panel);
-        let pause = target(&first, Action(Pause));
+        let pause = target(&first, Action(Stop));
         assert!(panel.scroll(&first, 3));
         let scrolled = draw(&mut panel);
-        assert_eq!(pause, target(&scrolled, Action(Pause)));
+        assert_eq!(pause, target(&scrolled, Action(Stop)));
         let old = panel.offset;
         assert!(activate(&mut panel, &scrolled, Skin).is_none());
         let choices = draw(&mut panel);
@@ -649,9 +657,9 @@ mod tests {
                     view.targets()
                         .all(|(_, t)| !matches!(t, Skin | Action(ReplayHistory { .. })))
                 );
-                let pause = target(&view, Action(Pause));
+                let pause = target(&view, Action(Stop));
                 assert!(view.hit_test(pause.x - 1, pause.y).is_none());
-                assert_eq!(view.hit_test(pause.x, pause.y), Some(Pause));
+                assert_eq!(view.hit_test(pause.x, pause.y), Some(Stop));
                 assert_eq!(view.hit_test(pause.x + pause.width as i32, pause.y), None);
                 if locale == Locale::En && scale == 1. {
                     assert_eq!(b.width, 336);

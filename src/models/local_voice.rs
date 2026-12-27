@@ -271,10 +271,18 @@ impl LocalVoice {
 }
 
 impl VoiceOutput for LocalVoice {
+    fn stream_sentences(&self) -> bool {
+        true
+    }
+
+    fn prefetches(&self) -> bool {
+        true
+    }
+
     fn synthesize<'a>(&'a self, text: &'a str) -> BoxFuture<'a, Result<Pcm, ModelError>> {
         Box::pin(async move {
             let mut pcm = Vec::new();
-            for piece in pieces(text) {
+            for piece in pieces(&crate::overlay::plain_text(text)) {
                 pcm.extend(Self::piece(piece).await?);
             }
             Ok(pcm)
@@ -282,22 +290,19 @@ impl VoiceOutput for LocalVoice {
     }
 
     /// Each piece plays while the next is made; dropping the future stops
-    /// between pieces.
+    /// both.
     fn play_stream<'a>(
         &'a self,
         text: &'a str,
         audio: &'a dyn AudioBackend,
         key: PlaybackKey,
     ) -> BoxFuture<'a, Result<usize, ModelError>> {
-        Box::pin(async move {
-            let mut total = 0;
-            for piece in pieces(text) {
-                let pcm = Self::piece(piece).await?;
-                total += pcm.len();
-                super::voice_output::play(audio, key, &pcm).await?;
-            }
-            Ok(total)
-        })
+        Box::pin(super::voice_output::play_parts(
+            self,
+            pieces(text),
+            audio,
+            key,
+        ))
     }
 }
 

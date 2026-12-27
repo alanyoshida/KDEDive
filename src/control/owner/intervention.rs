@@ -445,6 +445,20 @@ impl Owner {
                 && self.takeover_until.is_some_and(|until| at <= until))
     }
 
+    /// An answer is being shown or spoken, and nothing is acting on the screen.
+    fn only_answering(&self) -> bool {
+        self.status.state != Reviewing
+            && self.input_use != InputUse::Actuating
+            && self.job.is_none()
+            && self.pending.is_none()
+            && self.holding.is_none()
+            && self
+                .reading
+                .lock()
+                .unwrap()
+                .is_some_and(|until| until > Instant::now())
+    }
+
     pub(super) async fn input(&mut self, event: InputEvent) {
         if !event
             .source
@@ -462,6 +476,18 @@ impl Owner {
         }
         let physical = event.source == InputSource::Physical;
         if physical && self.input_use != InputUse::Actuating && self.pointing_input(&event).await {
+            self.motion.clear();
+            return;
+        }
+        // The pointer stays the user's while there is only an answer to hear
+        // and read. Escape and the keyboard still pause.
+        if physical
+            && matches!(
+                event.kind,
+                InputKind::Motion { .. } | InputKind::Button { .. } | InputKind::Scroll { .. }
+            )
+            && self.only_answering()
+        {
             self.motion.clear();
             return;
         }

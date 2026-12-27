@@ -357,6 +357,13 @@ type LateProtection = (
     SurfaceBinding,
 );
 
+/// The reply box of an answer spoken while it is written.
+struct StreamReply {
+    /// The turn and the command shown above the answer.
+    command: Option<(u64, String)>,
+    drawn: Instant,
+}
+
 pub(super) struct Owner {
     pub(super) shell: shell::ShellSession,
     late_protection: (
@@ -416,6 +423,8 @@ pub(super) struct Owner {
     heard: Option<(u64, String)>,
     // Deadline of the HUD line announcing the spoken reply.
     speaking: Arc<std::sync::Mutex<Option<Instant>>>,
+    /// Until when an answer is on screen or being spoken.
+    reading: Arc<std::sync::Mutex<Option<Instant>>>,
     foreground: (
         mpsc::Sender<crate::config::PromptTarget>,
         mpsc::Receiver<crate::config::PromptTarget>,
@@ -436,6 +445,8 @@ pub(super) struct Owner {
     playback: Option<BoxFuture<'static, Result<(), AudioError>>>,
     stream_speech: Option<crate::models::voice_output::SentenceSpeech>,
     stream_speech_closed: bool,
+    /// The reply box that grows while the answer is written and spoken.
+    stream_reply: Option<StreamReply>,
     heard_revision: u64,
     runtime: ControlRuntime,
     muted: bool,
@@ -637,6 +648,7 @@ impl Owner {
             voice_active: false,
             heard: None,
             speaking: Default::default(),
+            reading: Default::default(),
             foreground: mpsc::channel(1),
             review_observation: None,
             instant_turn: false,
@@ -654,6 +666,7 @@ impl Owner {
             playback: None,
             stream_speech: None,
             stream_speech_closed: false,
+            stream_reply: None,
             heard_revision: 0,
             runtime,
             muted: false,
@@ -1298,6 +1311,9 @@ impl Owner {
                 self.submit(envelope, update, destination).await;
             }
             Control::Command(origin, text, reply) => self.command(origin, text, Some(reply)).await,
+            Control::SwapBrain(swap, reply) => {
+                let _ = reply.send(Ok(self.swap_brain(*swap).await));
+            }
             Control::ResetSession(reason, reply) => {
                 let _ = reply.send(self.reset_session(reason).await);
             }
@@ -1356,15 +1372,21 @@ impl Owner {
         }
     }
 
+    async fn stop_button(&mut self) {
+        if !self.runtime.stop_interrupts {
+            let _ = self.interrupt(Terminated).await;
+        } else if self.status.state != Terminated {
+            let _ = self.pause_for(PauseCause::Operator).await;
+        }
+    }
+
     async fn overlay_event(
         &mut self,
         event: OverlayEvent,
         inputs: &mut BoxStream<'static, Result<InputEvent, DesktopError>>,
     ) {
         match event {
-            OverlayEvent::StopClicked => {
-                let _ = self.interrupt(Terminated).await;
-            }
+            OverlayEvent::StopClicked => self.stop_button().await,
             OverlayEvent::BeginEdit => {
                 let _ = self.begin_edit().await;
             }
@@ -1454,6 +1476,7 @@ impl Owner {
             talk: crate::audio::ptt::settings(),
             speech_models: crate::models::speech::local::entries(),
             voices: crate::models::local_voice::entries(),
+            brains: None,
             ..Default::default()
         };
         if let Some(tray) = &self.runtime.tray {
@@ -1478,7 +1501,8 @@ impl Owner {
             Resume => {
                 let _ = self.resume(ResumeOrigin::Ipc).await;
             }
-            Stop | Quit => {
+            Stop => self.stop_button().await,
+            Quit => {
                 let _ = self.interrupt(Terminated).await;
             }
             SelectSpeechModel(id) => {
@@ -1487,6 +1511,8 @@ impl Owner {
                     local::select(file);
                 }
             }
+            // Only the daemon can rebuild the models.
+            SelectBrain(..) => {}
             SelectVoice(id) => {
                 tokio::spawn(async move {
                     let _ = crate::models::local_voice::choose(&id, || {}).await;

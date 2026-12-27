@@ -33,7 +33,8 @@ pub struct DaemonServer(Arc<Resident>);
 struct Resident {
     host: LocalHost,
     root: PathBuf,
-    active_route: Option<String>,
+    active_route: std::sync::Mutex<Option<String>>,
+    brain_factory: Option<crate::control::BrainFactory>,
     overlay: Arc<dyn Overlay>,
     ledger: Arc<JsonlLedger>,
     config: PathBuf,
@@ -231,7 +232,8 @@ impl DaemonServer {
             capture: crate::control::ControlConfig::from(app).capture,
             host: LocalHost::new(control).with_monitor(app.control.monitor_id.clone()),
             root,
-            active_route,
+            active_route: std::sync::Mutex::new(active_route),
+            brain_factory: None,
             overlay,
             config,
             config_explicit: false,
@@ -279,6 +281,14 @@ impl DaemonServer {
         Arc::get_mut(&mut self.0)
             .expect("attach recording before sharing the server")
             .recording = Some(controller);
+        self
+    }
+
+    /// Let the panel switch the Brain, by rebuilding it from the file.
+    pub fn with_brain_factory(mut self, factory: crate::control::BrainFactory) -> Self {
+        Arc::get_mut(&mut self.0)
+            .expect("attach the factory before sharing the server")
+            .brain_factory = Some(factory);
         self
     }
 
@@ -364,6 +374,13 @@ impl DaemonServer {
         let mut handoff_rx = server.control().handoff_isolation();
         // Even a daemon without passive channels can have an IPC frame in flight.
         server.control().manage_handoff();
+        if self.0.brain_factory.is_some() {
+            let server = self.clone();
+            tokio::spawn(async move {
+                crate::models::brain_menu::refresh().await;
+                server.refresh_panel().await;
+            });
+        }
         let mut actions =
             futures::stream::select(self.0.overlay.panel_actions(), self.0.tray.actions());
         let mut tray_avail = self.0.tray.availability();
@@ -493,7 +510,7 @@ impl DaemonServer {
             still_export,
             grant_owner,
             settings: self.0.settings.borrow().clone(),
-            active_route: self.0.active_route.clone(),
+            active_route: self.0.active_route.lock().unwrap().clone(),
             active_jobs: 0,
             permission_pending: false,
             instance: Some(self.instance().clone()),
@@ -546,6 +563,7 @@ impl DaemonServer {
                 talk: crate::audio::ptt::settings(),
                 speech_models: crate::models::speech::local::entries(),
                 voices: crate::models::local_voice::entries(),
+                brains: crate::models::brain_menu::entries(),
             }));
         }
     }
@@ -886,7 +904,8 @@ impl DaemonServer {
             }
             Pause => return self.request(IpcRequest::Pause).await,
             Resume => return self.request(IpcRequest::Resume).await,
-            Stop => return self.request(IpcRequest::Stop).await,
+            // The button ends what is going on; `kdedive stop` ends the session.
+            Stop => return self.request(IpcRequest::Pause).await,
             ResetSession => return self.request(IpcRequest::ResetSession).await,
             ReplayHistory {
                 session_id,
@@ -945,6 +964,11 @@ impl DaemonServer {
                 });
                 return IpcResponse::Accepted;
             }
+            SelectBrain(provider, model) => {
+                let server = self.clone();
+                tokio::spawn(async move { server.use_brain(&provider, &model).await });
+                return IpcResponse::Accepted;
+            }
             SelectVoice(id) => {
                 let server = self.clone();
                 tokio::spawn(async move { server.use_voice(&id).await });
@@ -980,6 +1004,8 @@ impl DaemonServer {
             ChangeTalkKey => {
                 crate::audio::ptt::change_key();
                 self.refresh_panel().await;
+                let server = self.clone();
+                tokio::spawn(async move { server.await_talk_key().await });
                 return IpcResponse::Accepted;
             }
             ToggleSpeech => {
@@ -1024,6 +1050,65 @@ impl DaemonServer {
         .await;
         if !matches!(saved, Ok(Ok(()))) {
             tracing::warn!("speech_model_not_saved");
+        }
+        self.refresh_panel().await;
+    }
+
+    /// Show the new shortcut once it is pressed. The keyboard is grabbed
+    /// while waiting, so give up after a while.
+    async fn await_talk_key(&self) {
+        use crate::audio::ptt;
+        let started = std::time::Instant::now();
+        while ptt::settings().is_some_and(|talk| talk.capturing) {
+            if started.elapsed() >= std::time::Duration::from_secs(15) {
+                ptt::update(|talk| talk.capturing = false);
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        self.refresh_panel().await;
+    }
+
+    /// Save the choice, rebuild and swap; put the old one back on failure.
+    async fn use_brain(&self, provider: &str, model: &str) {
+        use crate::config::{AppConfig, ModelEdit, RoleRoute, persist};
+        let Some(factory) = self.0.brain_factory.clone() else {
+            return;
+        };
+        let path = self.0.config.clone();
+        let Ok(old) = AppConfig::from_file(&path).map(|app| app.routing.brain) else {
+            return;
+        };
+        let bind = |route: RoleRoute| ModelEdit::Bind {
+            role: "brain".into(),
+            route,
+        };
+        let chosen = RoleRoute::WithModel {
+            provider: provider.into(),
+            model: model.into(),
+        };
+        if persist::save_model_edit(&path, bind(chosen)).is_err() {
+            tracing::warn!("brain_not_saved");
+            return;
+        }
+        let swapped = match factory() {
+            Ok(swap) => {
+                let label = swap.label.clone();
+                let done = matches!(self.control().swap_brain(swap).await, Ok(true));
+                if done {
+                    *self.0.active_route.lock().unwrap() = Some(label);
+                }
+                done
+            }
+            Err(_) => false,
+        };
+        if swapped {
+            crate::models::brain_menu::select(provider, model);
+        } else {
+            tracing::warn!("brain_change_refused");
+            if persist::save_model_edit(&path, bind(old)).is_err() {
+                tracing::warn!("brain_not_restored");
+            }
         }
         self.refresh_panel().await;
     }

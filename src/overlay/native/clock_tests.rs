@@ -698,7 +698,7 @@ async fn quiet_listening_pill_has_no_tick_and_one_press_per_gesture() {
         .as_ref()
         .unwrap()
         .targets()
-        .find(|(_, t)| **t == panel::PanelTarget::Action(PanelAction::Pause))
+        .find(|(_, t)| **t == panel::PanelTarget::Action(PanelAction::Stop))
         .unwrap();
     h.windows.inputs = vec![
         UiInput::PanelClick(r.x + 5, r.y + 5),
@@ -706,10 +706,7 @@ async fn quiet_listening_pill_has_no_tick_and_one_press_per_gesture() {
     ];
     h.poll().unwrap();
     assert!(!h.windows.panel);
-    assert_eq!(
-        actions.next().now_or_never(),
-        Some(Some(PanelAction::Pause))
-    );
+    assert_eq!(actions.next().now_or_never(), Some(Some(PanelAction::Stop)));
     assert!(actions.next().now_or_never().is_none());
     h.windows.inputs = vec![UiInput::PillClick(0, 0)];
     h.poll().unwrap();

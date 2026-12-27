@@ -504,6 +504,7 @@ impl Owner {
         let Some(mut speech) = self.stream_speech.take() else {
             return;
         };
+        self.close_streamed_reply();
         if let Some(turn) = &mut self.turn {
             turn.speech_interrupted = true;
             turn.answer.clear();
@@ -724,6 +725,7 @@ impl Owner {
         if let Some(mut speech) = self.stream_speech.take() {
             speech.abort_now();
         }
+        self.close_streamed_reply();
         self.stream_speech_closed = false;
         if let Some(turn) = &mut self.turn {
             turn.speech_interrupted = false;
@@ -1103,11 +1105,16 @@ impl Owner {
                             key,
                             false,
                         ) {
+                            let mut speech = speech;
+                            if let Some(emit) = self.runtime.transcript.clone() {
+                                speech.on_first_audio(move || emit(TranscriptEntry::Speaking));
+                            }
                             self.stream_speech = Some(speech);
                         }
                     }
                     if let Some(speech) = &mut self.stream_speech {
                         speech.on_visible_text(&slice);
+                        self.show_streamed_reply(&slice);
                     }
                 }
                 let _ = self.events.send(SessionEvent::Text(text));
@@ -1142,22 +1149,13 @@ impl Owner {
         if let Some(emit) = &self.runtime.transcript {
             emit(TranscriptEntry::Reply(&text));
         }
-        let hud = self.feedback();
-        let speaking = self.speaking.clone();
-        let generation = self.status.generation_id;
-        // One revision while it is spoken, one once all audio was submitted.
-        let revision = self.voice_revision + 1;
-        self.voice_revision += 2;
         // What was asked stays readable above the answer. It is not read aloud.
-        let reply = match self.heard.take() {
-            Some((turn, command)) if turn == self.turn_id => format!("🎤 {command}\n\n{text}"),
-            _ => text.clone(),
+        let command = match self.heard.take() {
+            Some((turn, command)) if turn == self.turn_id => Some(command),
+            _ => None,
         };
-        let announce = move |revision, stage, lasts: Duration| {
-            *speaking.lock().unwrap() = Some(Instant::now() + lasts);
-            let line = crate::overlay::VoiceLine::reply(generation, revision, stage, &reply, lasts);
-            hud.send(HudCueKind::Voice(Some(line)));
-        };
+        let revision = self.next_revisions();
+        let announce = self.reply_announcer(boxed(command.as_deref(), &text));
         let voice = (self.runtime.voice_output.clone(), self.audio.clone());
         let (Some(output), Some(audio)) = voice else {
             announce(revision, ReplyStage::Text, reading);
@@ -1192,6 +1190,138 @@ impl Owner {
                         tokio::time::sleep(Duration::from_millis(100)).await;
                     }
                     // Then the box closes and the panel goes back to listening.
+                    announce(revision + 1, ReplyStage::Speaking, LINGER);
+                }
+                Err(_) => {
+                    announce(revision + 1, ReplyStage::Text, reading);
+                    tracing::warn!(
+                        target: "kdedive::control::owner::dialogue",
+                        "voice_output_unavailable"
+                    );
+                }
+            }
+            Ok(())
+        }));
+    }
+
+    /// One revision while it is spoken, one once all audio was submitted.
+    fn next_revisions(&mut self) -> u64 {
+        let revision = self.voice_revision + 1;
+        self.voice_revision += 2;
+        revision
+    }
+
+    fn reply_announcer(
+        &self,
+        body: String,
+    ) -> impl Fn(u64, crate::overlay::ReplyStage, Duration) + Send + 'static {
+        let hud = self.feedback();
+        let speaking = self.speaking.clone();
+        let reading = self.reading.clone();
+        let generation = self.status.generation_id;
+        move |revision, stage, lasts: Duration| {
+            *speaking.lock().unwrap() = Some(Instant::now() + lasts);
+            *reading.lock().unwrap() = Some(Instant::now() + lasts);
+            let line = crate::overlay::VoiceLine::reply(generation, revision, stage, &body, lasts);
+            hud.send(HudCueKind::Voice(Some(line)));
+        }
+    }
+
+    /// Grow the reply box as the answer arrives, while it is already spoken.
+    fn show_streamed_reply(&mut self, answer: &str) {
+        use crate::models::voice_output::visible_answer;
+        const REDRAW: Duration = Duration::from_millis(150);
+        if self
+            .stream_reply
+            .as_ref()
+            .is_some_and(|reply| reply.drawn.elapsed() < REDRAW)
+        {
+            return;
+        }
+        let text = crate::overlay::plain_text(&visible_answer(answer));
+        if text.is_empty() {
+            return;
+        }
+        let command = match self.stream_reply.take() {
+            Some(reply) => reply.command,
+            None => self.heard.take().filter(|(turn, _)| *turn == self.turn_id),
+        };
+        let body = boxed(command.as_ref().map(|(_, c)| c.as_str()), &text);
+        self.stream_reply = Some(crate::control::owner::StreamReply {
+            command,
+            drawn: Instant::now(),
+        });
+        let revision = self.next_revisions();
+        self.reply_announcer(body)(
+            revision,
+            crate::overlay::ReplyStage::Speaking,
+            Duration::from_secs(600),
+        );
+    }
+
+    /// Take the box down when what it shows is withdrawn.
+    pub(in crate::control::owner) fn close_streamed_reply(&mut self) {
+        let Some(reply) = self.stream_reply.take() else {
+            return;
+        };
+        // The command goes back, for the answer that replaces this one.
+        if reply.command.is_some() {
+            self.heard = reply.command;
+        }
+        let revision = self.next_revisions();
+        self.reply_announcer(String::new())(
+            revision,
+            crate::overlay::ReplyStage::Speaking,
+            Duration::ZERO,
+        );
+    }
+
+    /// The whole answer is known: show all of it, and close the box once the
+    /// rest has been spoken.
+    pub(in crate::control::owner) fn finish_streamed_reply(
+        &mut self,
+        speech: Option<BoxFuture<'static, Result<(), ModelError>>>,
+        samples: impl Fn() -> usize + Send + 'static,
+        answer: &str,
+    ) {
+        use crate::models::voice_output::visible_answer;
+        use crate::overlay::ReplyStage;
+        let text = crate::overlay::plain_text(&visible_answer(answer));
+        if text.is_empty() {
+            self.close_streamed_reply();
+            return;
+        }
+        if let Some(emit) = &self.runtime.transcript {
+            emit(TranscriptEntry::Reply(&text));
+        }
+        let command = match self.stream_reply.take() {
+            Some(reply) => reply.command,
+            None => self.heard.take().filter(|(turn, _)| *turn == self.turn_id),
+        };
+        let reading = Duration::from_secs((text.chars().count() as u64 / 12).clamp(20, 180));
+        let revision = self.next_revisions();
+        let announce =
+            self.reply_announcer(boxed(command.as_ref().map(|(_, c)| c.as_str()), &text));
+        let (Some(speech), Some(audio)) = (speech, self.audio.clone()) else {
+            announce(revision, ReplyStage::Text, reading);
+            return;
+        };
+        let speaking_for = (text.chars().count() as u64 / 8).clamp(60, 600);
+        announce(
+            revision,
+            ReplyStage::Speaking,
+            Duration::from_secs(speaking_for),
+        );
+        self.playback = Some(Box::pin(async move {
+            match speech.await {
+                Ok(()) => {
+                    // Wait for the player, never past the audio's length.
+                    let spoken =
+                        samples() as f64 / f64::from(crate::models::voice_output::PCM_RATE_HZ);
+                    let limit = Instant::now() + Duration::from_secs_f64(spoken) + LINGER;
+                    while audio.is_playing() && Instant::now() < limit {
+                        tokio::time::sleep(Duration::from_millis(100)).await;
+                    }
                     announce(revision + 1, ReplyStage::Speaking, LINGER);
                 }
                 Err(_) => {
@@ -1799,6 +1929,13 @@ impl Owner {
     }
 }
 
+fn boxed(command: Option<&str>, text: &str) -> String {
+    match command {
+        Some(command) => format!("🎤 {command}\n\n{text}"),
+        None => text.to_owned(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2116,5 +2253,66 @@ mod tests {
         assert!(owner.playback.is_none());
         assert!(owner.speech.is_some());
         assert_eq!(owner.status.state, Listening);
+    }
+
+    #[tokio::test]
+    async fn the_reply_box_opens_with_the_first_words_and_withdraws_for_a_tool() {
+        let (mut owner, _) = speaking_owner("First. Then more.", true);
+        owner.heard = Some((owner.turn_id, "open it".into()));
+        next_reply(&mut owner).await;
+        let shown = owner.stream_reply.as_ref().expect("the box is open");
+        assert_eq!(shown.command.as_ref().unwrap().1, "open it");
+
+        owner.brain_event(Ok(BrainStep::ToolDelta)).await;
+        assert!(owner.stream_reply.is_none());
+        // The command waits for the answer that replaces this one.
+        assert_eq!(owner.heard.as_ref().unwrap().1, "open it");
+    }
+
+    #[tokio::test]
+    async fn the_mouse_is_free_while_a_reply_is_read_but_not_once_a_tool_follows() {
+        use crate::desktop::{InputEvent, InputKind, InputSource};
+        let scroll = || InputEvent {
+            server_time_ms: None,
+            source: InputSource::Physical,
+            kind: InputKind::Scroll { delta: 1 },
+            at: Instant::now().into(),
+        };
+        let (mut owner, _) = speaking_owner("First. Then more.", true);
+        next_reply(&mut owner).await;
+        owner.input(scroll()).await;
+        assert_eq!(owner.status.state, Running);
+
+        owner.brain_event(Ok(BrainStep::ToolDelta)).await;
+        owner.input(scroll()).await;
+        assert_eq!(owner.status.state, Paused);
+    }
+
+    #[tokio::test]
+    async fn another_brain_keeps_the_conversation_and_waits_for_the_command_to_end() {
+        let swap = || crate::control::BrainSwap {
+            models: build_models(&RoutingConfig::default()).unwrap(),
+            telemetry: ("engine".into(), "model".into()),
+            label: "other/model".into(),
+        };
+        let (mut owner, _) = speaking_owner("First. Then more.", true);
+        owner.context.commit_turn(1, "question", "answer");
+        assert!(!owner.swap_brain(swap()).await);
+
+        owner.interrupt(Paused).await.unwrap();
+        let before = owner.context.conversation.summary();
+        assert!(owner.swap_brain(swap()).await);
+        assert!(before.contains("question"));
+        assert_eq!(owner.context.conversation.summary(), before);
+    }
+
+    #[tokio::test]
+    async fn the_apps_stop_button_interrupts_and_the_default_one_ends_the_session() {
+        for (interrupts, expected) in [(true, Paused), (false, Terminated)] {
+            let (mut owner, _) = speaking_owner("First.", true);
+            owner.runtime.stop_interrupts = interrupts;
+            owner.stop_button().await;
+            assert_eq!(owner.status.state, expected);
+        }
     }
 }

@@ -122,7 +122,9 @@ impl Owner {
         // Keep the final sentence available for finish_command when retiring
         // the model stream clears its playback state.
         let speech = self.stream_speech.take();
+        let shown = self.stream_reply.take();
         self.retire_dialogue();
+        self.stream_reply = shown;
         self.stream_speech = speech.filter(|_| self.report.outcome.is_success());
         let was_running = self.status.state == Running;
         if was_running {
@@ -217,6 +219,31 @@ impl Owner {
             session_id: self.status.session_id.clone(),
             reason,
         })
+    }
+
+    /// The conversation stays; only who answers it changes.
+    pub(super) async fn swap_brain(&mut self, swap: crate::control::BrainSwap) -> bool {
+        if matches!(self.status.state, Running | Reviewing | Editing)
+            || self.turn.is_some()
+            || self.pending.is_some()
+            || self.job.is_some()
+        {
+            return false;
+        }
+        self.models
+            .brain
+            .retire_session(&self.status.session_id)
+            .await;
+        self.retire_dialogue();
+        self.models.brain = swap.models.brain;
+        self.models.motor = swap.models.motor;
+        self.models.verify = swap.models.verify;
+        self.models.capabilities = swap.models.capabilities;
+        if let Some((_, provider, model)) = &mut self.runtime.telemetry {
+            (*provider, *model) = swap.telemetry;
+        }
+        self.refresh_capabilities();
+        true
     }
 
     pub(super) async fn begin_edit(&mut self) -> Result<(), ControlError> {
@@ -389,6 +416,7 @@ impl Owner {
 
     pub(super) fn clear_playback(&mut self) {
         // An interrupted spoken reply also retires its HUD line.
+        self.reading.lock().unwrap().take();
         if self.speaking.lock().unwrap().take().is_some() {
             self.voice_active = true;
             self.clear_voice();
@@ -398,6 +426,7 @@ impl Owner {
         if let Some(speech) = &mut self.stream_speech {
             speech.abort_now();
         }
+        self.close_streamed_reply();
     }
 
     pub(super) fn cancel_work(&mut self) {
@@ -869,10 +898,13 @@ impl Owner {
             });
             self.dry_run_steps.clear();
             self.active_step = None;
+            // A new command gets the usual protection again.
+            self.reading.lock().unwrap().take();
             self.report = CommandReport::default();
             if let Some(mut speech) = self.stream_speech.take() {
                 speech.abort_now();
             }
+            self.close_streamed_reply();
             self.stream_speech_closed = false;
         }
     }
@@ -989,17 +1021,9 @@ impl Owner {
                 if !cancelled && self.report.outcome.is_success() && !blocked(self.status.state) {
                     if let Some(mut speech) = self.stream_speech.take() {
                         if !self.stream_speech_closed {
-                            if let Some(fut) = speech.finish_future(&t.answer) {
-                                self.playback = Some(Box::pin(async move {
-                                    if let Err(_error) = fut.await {
-                                        tracing::warn!(
-                                            target: "kdedive::control::owner::dialogue",
-                                            "voice_output_unavailable"
-                                        );
-                                    }
-                                    Ok(())
-                                }));
-                            }
+                            let samples = speech.submitted_samples();
+                            let rest = speech.finish_future(&t.answer);
+                            self.finish_streamed_reply(rest, samples, &t.answer);
                             self.stream_speech = Some(speech);
                         } else {
                             speech.abort_now();

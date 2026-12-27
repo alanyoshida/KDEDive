@@ -13,6 +13,7 @@ use crate::desktop::{MouseButton, NormPoint, Observation, PointerState, Rect};
 
 pub mod aggregate;
 pub mod brain;
+pub mod brain_menu;
 pub mod catalog;
 pub mod decider;
 mod download;

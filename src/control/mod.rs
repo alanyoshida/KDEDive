@@ -1172,6 +1172,7 @@ type ClientStatus = (
 );
 
 enum Control {
+    SwapBrain(Box<BrainSwap>, Reply<bool>),
     Shell(
         crate::daemon::ShellRequest,
         Reply<crate::daemon::IpcResponse>,
@@ -1240,6 +1241,18 @@ enum Request {
 /// Read-only outcome of a physical confirmation attempt.
 pub type ReviewOutcome = (u64, Result<ResultMsg, Arc<ControlError>>);
 
+/// Models built for another Brain route, to replace the ones in use.
+pub struct BrainSwap {
+    pub models: crate::models::ModelBundle,
+    /// Provider and model names for usage records.
+    pub telemetry: (String, String),
+    /// What the panel shows as the route.
+    pub label: String,
+}
+
+/// Rebuild the models from the configuration file.
+pub type BrainFactory = Arc<dyn Fn() -> Result<BrainSwap, crate::models::ModelError> + Send + Sync>;
+
 /// Ephemeral speech for the standalone terminal only. Never a session event.
 pub enum TranscriptEntry<'a> {
     Partial(&'a str),
@@ -1252,6 +1265,8 @@ pub enum TranscriptEntry<'a> {
     Command(&'a str),
     /// The final answer, as shown in the panel.
     Reply(&'a str),
+    /// The first audio of the answer is about to play.
+    Speaking,
 }
 
 pub type TranscriptSink = Arc<dyn Fn(TranscriptEntry<'_>) + Send + Sync>;
@@ -1266,6 +1281,9 @@ pub struct ControlRuntime {
     pub telemetry: Option<(Arc<dyn crate::telemetry::TelemetrySink>, String, String)>,
     pub tray: Option<Arc<dyn crate::tray::TrayHost>>,
     pub handle_panel_locally: bool,
+    /// The HUD's Stop ends what is going on and can be resumed. Without it,
+    /// Stop ends the session, which is what a standalone MCP server needs.
+    pub stop_interrupts: bool,
 }
 
 /// Clones address the same owner. Only start_control creates a session.
@@ -1514,6 +1532,12 @@ impl ControlHandle {
             Control::Command(origin, text, CommandReply::Terminal(tx))
         })
         .await
+    }
+
+    /// Use another Brain from the next command on. False while one is running.
+    pub(crate) async fn swap_brain(&self, swap: BrainSwap) -> Result<bool, ControlError> {
+        let swap = Box::new(swap);
+        ask(&self.controls, |tx| Control::SwapBrain(swap, tx)).await
     }
 
     pub async fn reset_session(

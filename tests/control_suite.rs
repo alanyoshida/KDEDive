@@ -7955,6 +7955,7 @@ async fn standalone_transcript_distinguishes_ignored_failed_and_retired_speech()
                     TranscriptEntry::Ignored { reason, text } => (reason, text),
                     TranscriptEntry::Command(text) => ("command", text),
                     TranscriptEntry::Reply(text) => ("reply", text),
+                    TranscriptEntry::Speaking => ("speaking", "-"),
                 };
                 tx.send((kind, text.to_string())).unwrap();
             })),
