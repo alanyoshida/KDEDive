@@ -471,6 +471,16 @@ impl Sheet<'_> {
                 None,
             );
         }
+        if let Some(voices) = &model.voices {
+            let current = voices.iter().find(|v| v.voice && v.selected);
+            self.row(
+                l.text(MsgKey::PanelVoice),
+                current.map(|v| v.id.as_str()),
+                Some(ReplyVoice),
+                false,
+                None,
+            );
+        }
         if let Some(talk) = &model.talk {
             self.row(
                 l.text(MsgKey::PanelTalkMode),
@@ -639,6 +649,27 @@ impl Sheet<'_> {
                         &entry.id,
                         None,
                         Some(Action(SelectSpeechModel(entry.id.clone()))),
+                        entry.selected,
+                        Some(&state),
+                    );
+                }
+            }
+            ReplyVoice => {
+                for entry in model.voices.iter().flatten() {
+                    let state = if let Some(percent) = entry.progress {
+                        format!("{} {percent}%", l.text(MsgKey::PanelModelDownloading))
+                    } else if entry.failed {
+                        l.text(MsgKey::PanelModelFailed).to_owned()
+                    } else if entry.installed {
+                        l.text(MsgKey::PanelModelInstalled).to_owned()
+                    } else {
+                        let size = entry.megabytes;
+                        format!("{} · {size} MB", l.text(MsgKey::PanelModelDownload))
+                    };
+                    self.row(
+                        &entry.id,
+                        None,
+                        Some(Action(SelectVoice(entry.id.clone()))),
                         entry.selected,
                         Some(&state),
                     );

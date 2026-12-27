@@ -34,7 +34,7 @@ ask() {
 [ "$(uname -s)" = Linux ] || fail "Somente Linux com KDE Plasma é suportado."
 
 # 1. Pacotes do sistema
-packages="build-essential pkg-config curl git cmake libvulkan-dev glslc spirv-headers wmctrl alsa-utils libgtk-3-bin xdg-utils x11-xkb-utils fonts-noto-core kde-spectacle"
+packages="build-essential pkg-config curl git cmake libvulkan-dev glslc spirv-headers libespeak-ng-dev espeak-ng-data wmctrl alsa-utils libgtk-3-bin xdg-utils x11-xkb-utils fonts-noto-core kde-spectacle"
 missing=""
 if command -v dpkg >/dev/null 2>&1; then
     for p in $packages; do
@@ -69,10 +69,17 @@ fi
 # 3. Compilar e instalar
 source_dir=$(CDPATH='' cd "$(dirname "$0")/.." 2>/dev/null && pwd || true)
 if [ -f "$source_dir/Cargo.toml" ]; then
+    if [ ! -f "$source_dir/vendor/kokoro.cpp/ggml/CMakeLists.txt" ]; then
+        run git -C "$source_dir" submodule update --init --recursive
+    fi
+    target=${CARGO_TARGET_DIR:-$source_dir/target}
     run cargo install --path "$source_dir" --locked --force --root "$prefix"
 else
-    run cargo install --git "$repo" --locked --force --root "$prefix"
+    target=${CARGO_TARGET_DIR:-$HOME/.cache/kdedive-build}
+    run env CARGO_TARGET_DIR="$target" cargo install --git "$repo" --locked --force --root "$prefix"
 fi
+# A biblioteca de voz, que o programa procura em ../lib/kdedive
+run install -Dm755 "$target/release/libkokoro.so" "$prefix/lib/kdedive/libkokoro.so"
 
 # 4. Atalho no menu de aplicativos
 data=${XDG_DATA_HOME:-$HOME/.local/share}
@@ -89,30 +96,20 @@ else
     echo "Atalho não instalado: rode este script a partir do repositório clonado."
 fi
 
-# 5. Voz local (opcional): transcrição e fala em contêineres Docker
-if [ "$voice" = 1 ] || ask "Configurar a voz local (transcrição e fala, via Docker, alguns GB)?"; then
-    if ! command -v docker >/dev/null 2>&1; then
-        if ask "Docker não encontrado. Instalar o pacote docker.io?"; then
-            run sudo apt-get install -y docker.io
-            run sudo usermod -aG docker "$(id -un)"
-            echo "Saia e entre na sessão para usar o Docker sem sudo, depois rode de novo com --voice."
-        fi
-    fi
-    if command -v docker >/dev/null 2>&1; then
-        docker inspect kdedive-tts >/dev/null 2>&1 ||
-            run docker run -d --name kdedive-tts --restart unless-stopped \
-                -p 127.0.0.1:8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu:latest
-        docker inspect kdedive-stt >/dev/null 2>&1 ||
-            run docker run -d --name kdedive-stt --restart unless-stopped \
-                -p 127.0.0.1:8881:8000 -e WHISPER__TTL=-1 -e WHISPER__COMPUTE_TYPE=int8 \
-                -v kdedive-stt-models:/home/ubuntu/.cache/huggingface/hub \
-                ghcr.io/speaches-ai/speaches:latest-cpu
-        echo "Baixando o modelo de transcrição (pode demorar)..."
-        run curl -fsS --retry 30 --retry-delay 5 --retry-all-errors -X POST \
-            http://127.0.0.1:8881/v1/models/Systran/faster-whisper-small
-        echo
-        echo "Agora adicione a voz em ~/.config/kdedive/kdedive.toml: veja $repo/blob/main/docs/voice.md"
-    fi
+# 5. Modelos locais (opcional): transcrição e voz dentro do programa
+models=${XDG_DATA_HOME:-$HOME/.local/share}/kdedive
+fetch() { # destino url
+    [ -f "$1" ] || { run curl -fL --create-dirs -o "$1.part" "$2" && run mv "$1.part" "$1"; }
+}
+if [ "$voice" = 1 ] || ask "Baixar os modelos de voz e transcrição (cerca de 850 MB)?"; then
+    hf=https://huggingface.co
+    fetch "$models/models/parakeet-ultra-Q8_0.gguf" \
+        "$hf/handy-computer/parakeet-ultra-gguf/resolve/main/parakeet-ultra-Q8_0.gguf"
+    fetch "$models/voices/kokoro-82m-q8_0.gguf" \
+        "$hf/simonfxr/kokoro.cpp-GGUF/resolve/main/kokoro-82m-q8_0.gguf"
+    fetch "$models/voices/kokoro-voice-pf_dora.gguf" \
+        "$hf/simonfxr/kokoro.cpp-GGUF/resolve/main/voices/kokoro-voice-pf_dora.gguf"
+    echo "Para usá-los, configure como em docs/voice.md."
 fi
 
 echo "Pronto. Próximo passo: $prefix/bin/kdedive doctor"

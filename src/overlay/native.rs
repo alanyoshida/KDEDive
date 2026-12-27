@@ -1434,6 +1434,15 @@ impl<S: Surfaces> Hud<S> {
     /// Keep the reply on screen whatever the turn or microphone is doing.
     fn hold_reply(&mut self, now: Instant) -> bool {
         if let Some(line) = self.shared.feedback.lock().unwrap().take_reply() {
+            // An already expired line closes what is on screen.
+            if line.expires_at <= now {
+                self.reply = None;
+                return self
+                    .context
+                    .voice_line
+                    .take_if(|shown| shown.is_reply())
+                    .is_some();
+            }
             self.reply = Some(line);
         }
         let Some(line) = self.reply.clone() else {

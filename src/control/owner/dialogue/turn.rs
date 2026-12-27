@@ -1434,6 +1434,23 @@ impl Owner {
         self.feedback().send(HudCueKind::Voice(Some(line)));
     }
 
+    /// Show or remove the line telling that the models are still loading.
+    pub(in crate::control) fn loading_models(&mut self, loading: bool) {
+        self.voice_revision += 1;
+        let line = crate::overlay::VoiceLine::reply(
+            self.status.generation_id,
+            self.voice_revision,
+            crate::overlay::ReplyStage::Loading,
+            "",
+            if loading {
+                Duration::from_secs(180)
+            } else {
+                Duration::ZERO
+            },
+        );
+        self.feedback().send(HudCueKind::Voice(Some(line)));
+    }
+
     fn ignored_voice(&mut self, reason: &str) {
         use crate::i18n::MsgKey;
         let key = match reason {

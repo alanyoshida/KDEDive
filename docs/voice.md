@@ -37,6 +37,30 @@ Vulkan, o modelo roda no processador. Para compilar sem este recurso:
 
 As respostas faladas continuam vindo do servidor Kokoro descrito abaixo.
 
+## Voz das respostas dentro do KDEDive (recomendado)
+
+O KDEDive fala sozinho, na placa de vídeo, com o
+[kokoro.cpp](https://github.com/simonfxr/kokoro.cpp). Baixe o modelo e uma voz:
+
+```bash
+D=~/.local/share/kdedive/voices; mkdir -p $D
+B=https://huggingface.co/simonfxr/kokoro.cpp-GGUF/resolve/main
+curl -Lo $D/kokoro-82m-q8_0.gguf $B/kokoro-82m-q8_0.gguf
+curl -Lo $D/kokoro-voice-pf_dora.gguf $B/voices/kokoro-voice-pf_dora.gguf
+```
+
+E configure, sem `endpoint`:
+
+```toml
+[voice_output]
+enabled = true
+model = "gguf:/home/SEU_USUARIO/.local/share/kdedive/voices/kokoro-82m-q8_0.gguf"
+voice = "pf_dora"
+```
+
+A primeira letra da voz define o idioma (`p` é português do Brasil). No menu do
+painel, a linha **Voz das respostas** troca de voz ou de modelo e baixa o que faltar.
+
 ## 1. Subir os servidores
 
 ```bash

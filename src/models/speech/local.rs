@@ -174,13 +174,11 @@ pub fn select(path: PathBuf) {
     STATE.lock().unwrap().selected = Some(path);
     #[cfg(feature = "local-stt")]
     if !cfg!(test) {
-        let _ = std::thread::Builder::new()
-            .name("speech-model".into())
-            .spawn(|| {
-                if engine::preload().is_err() {
-                    tracing::warn!("speech_model_not_loaded");
-                }
-            });
+        crate::models::loading::run("speech-model", || {
+            if engine::preload().is_err() {
+                tracing::warn!("speech_model_not_loaded");
+            }
+        });
     }
 }
 
@@ -208,36 +206,12 @@ pub async fn download(id: &str) -> Result<PathBuf, ModelError> {
 }
 
 async fn fetch(offer: &'static Offer) -> Result<PathBuf, ModelError> {
-    use futures::StreamExt as _;
-    use std::io::Write as _;
-
-    let failed = |_| ModelError::Transport("Model download failed".into());
-    let io = |_| ModelError::Config("Could not write the model file".into());
-    let dir = models_dir(&home().ok_or_else(|| ModelError::Config("No home".into()))?);
-    std::fs::create_dir_all(&dir).map_err(io)?;
-    let target = dir.join(format!("{}.gguf", offer.id));
-    let part = target.with_extension("part");
-    let response = reqwest::get(offer.url())
-        .await
-        .and_then(|r| r.error_for_status())
-        .map_err(failed)?;
-    let total = response.content_length().unwrap_or(0);
-    let mut file = std::fs::File::create(&part).map_err(io)?;
-    let mut done = 0;
-    let mut body = response.bytes_stream();
-    while let Some(chunk) = body.next().await {
-        let chunk = chunk.map_err(failed)?;
-        file.write_all(&chunk).map_err(io)?;
-        done += chunk.len() as u64;
-        if let Some(percent) = (done * 100).checked_div(total) {
-            STATE.lock().unwrap().download = Some((offer.id, percent.min(100) as u8));
-        }
-    }
-    if total != 0 && done != total {
-        return Err(ModelError::Transport("Model download was cut short".into()));
-    }
-    file.sync_all().map_err(io)?;
-    std::fs::rename(&part, &target).map_err(io)?;
+    let home = home().ok_or_else(|| ModelError::Config("No home".into()))?;
+    let target = models_dir(&home).join(format!("{}.gguf", offer.id));
+    crate::models::download::fetch(&offer.url(), &target, |percent| {
+        STATE.lock().unwrap().download = Some((offer.id, percent));
+    })
+    .await?;
     Ok(target)
 }
 

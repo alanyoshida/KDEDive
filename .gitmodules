@@ -1,0 +1,3 @@
+[submodule "vendor/kokoro.cpp"]
+	path = vendor/kokoro.cpp
+	url = https://github.com/simonfxr/kokoro.cpp

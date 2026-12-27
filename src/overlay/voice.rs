@@ -19,6 +19,8 @@ pub enum ReplyStage {
     Text,
     /// The command that was understood, before any reply.
     Heard,
+    /// The session is waiting for its models.
+    Loading,
 }
 
 /// Longest reply kept for the panel, in graphemes.
@@ -116,10 +118,12 @@ impl VoiceLine {
                 (Locale::PtBr, ReplyStage::Speaking) => "🔊 Falando…",
                 (Locale::PtBr, ReplyStage::Text) => "Resposta",
                 (Locale::PtBr, ReplyStage::Heard) => "🎤 Você disse",
+                (Locale::PtBr, ReplyStage::Loading) => "⏳ Carregando modelos…",
                 (_, ReplyStage::Preparing) => "⏳ Preparing audio…",
                 (_, ReplyStage::Speaking) => "🔊 Speaking…",
                 (_, ReplyStage::Text) => "Reply",
                 (_, ReplyStage::Heard) => "🎤 You said",
+                (_, ReplyStage::Loading) => "⏳ Loading models…",
             }),
             VoiceText::Reason(key) => {
                 let reason = I18nCatalog::new(locale).text(*key);

@@ -545,6 +545,7 @@ impl DaemonServer {
                 spoken_replies: crate::models::voice_output::spoken_replies(),
                 talk: crate::audio::ptt::settings(),
                 speech_models: crate::models::speech::local::entries(),
+                voices: crate::models::local_voice::entries(),
             }));
         }
     }
@@ -944,6 +945,11 @@ impl DaemonServer {
                 });
                 return IpcResponse::Accepted;
             }
+            SelectVoice(id) => {
+                let server = self.clone();
+                tokio::spawn(async move { server.use_voice(&id).await });
+                return IpcResponse::Accepted;
+            }
             ToggleTalkMode => {
                 use crate::audio::ptt;
                 let Some(mut talk) = ptt::settings() else {
@@ -1018,6 +1024,35 @@ impl DaemonServer {
         .await;
         if !matches!(saved, Ok(Ok(()))) {
             tracing::warn!("speech_model_not_saved");
+        }
+        self.refresh_panel().await;
+    }
+
+    /// Switch the local voice or its model, downloading it first if needed.
+    async fn use_voice(&self, id: &str) {
+        use crate::models::local_voice;
+        let mut choose = std::pin::pin!(local_voice::choose(id, || {}));
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(1));
+        // The list shows the progress while a file arrives.
+        let result = loop {
+            tokio::select! {
+                result = &mut choose => break result,
+                _ = tick.tick() => self.refresh_panel().await,
+            }
+        };
+        match result {
+            Ok((model, voice)) => {
+                let value = format!("{}{}", local_voice::PREFIX, model.display());
+                let path = self.0.config.clone();
+                let saved = tokio::task::spawn_blocking(move || {
+                    crate::config::persist::save_voice(&path, &value, &voice)
+                })
+                .await;
+                if !matches!(saved, Ok(Ok(()))) {
+                    tracing::warn!("voice_not_saved");
+                }
+            }
+            Err(_) => tracing::warn!("voice_change_failed"),
         }
         self.refresh_panel().await;
     }

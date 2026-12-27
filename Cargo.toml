@@ -9,9 +9,12 @@ homepage = "https://github.com/alanyoshida/KDEDive"
 license = "MIT OR Apache-2.0"
 
 [features]
-default = ["tray", "local-stt"]
+default = ["tray", "local-stt", "local-tts"]
 # Transcription inside the process, on the GPU through Vulkan.
 local-stt = ["dep:transcribe-cpp"]
+# Spoken replies inside the process, on the GPU through Vulkan. Needs
+# libespeak-ng-dev and the vendor/kokoro.cpp submodule.
+local-tts = ["dep:cmake"]
 tray = ["dep:zbus", "zbus/service"]
 wayland = [
     "dep:bitflags",
@@ -66,6 +69,9 @@ wayland-protocols = { version = "0.32", optional = true, features = ["client", "
 wayland-scanner = { version = "0.31", optional = true }
 x11rb = { version = "0.14", default-features = false, features = ["randr", "render", "shape", "xfixes", "xinput", "xtest", "xkb", "composite", "shm", "image"] }
 zbus = { version = "6.6", optional = true, default-features = false, features = ["tokio"] }
+
+[build-dependencies]
+cmake = { version = "0.1", optional = true }
 
 [dev-dependencies]
 tempfile = "3"

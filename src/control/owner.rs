@@ -1453,6 +1453,7 @@ impl Owner {
             spoken_replies: crate::models::voice_output::spoken_replies(),
             talk: crate::audio::ptt::settings(),
             speech_models: crate::models::speech::local::entries(),
+            voices: crate::models::local_voice::entries(),
             ..Default::default()
         };
         if let Some(tray) = &self.runtime.tray {
@@ -1485,6 +1486,11 @@ impl Owner {
                 if let Some(file) = local::find(&id) {
                     local::select(file);
                 }
+            }
+            SelectVoice(id) => {
+                tokio::spawn(async move {
+                    let _ = crate::models::local_voice::choose(&id, || {}).await;
+                });
             }
             ToggleTalkMode => {
                 crate::audio::ptt::update(|s| s.enabled = !s.enabled);

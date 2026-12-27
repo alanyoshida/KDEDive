@@ -1215,7 +1215,13 @@ impl AppConfig {
         }
         if let Some(endpoint) = &self.voice_output.endpoint {
             speech_endpoint(endpoint, "Invalid voice output endpoint")?;
-        } else if self.voice_output.enabled {
+        } else if self.voice_output.enabled
+            && !self
+                .voice_output
+                .model
+                .as_deref()
+                .is_some_and(|m| m.starts_with(crate::models::local_voice::PREFIX))
+        {
             return Err(invalid("Voice output requires an endpoint"));
         }
         if let Some(name) = &self.voice_output.api_key_env {

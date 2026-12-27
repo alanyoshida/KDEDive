@@ -1370,6 +1370,16 @@ impl ControlHandle {
         let handoff_managed = owner.handoff_managed.clone();
         let image_responses = owner.image_responses.clone();
         let review_updates = owner.review_updates.subscribe();
+        // Nothing is released until the models are ready.
+        if crate::models::loading::busy() {
+            owner.present().await?;
+            owner.loading_models(true);
+            // A model that hangs must not keep the session closed for ever.
+            let _ =
+                tokio::time::timeout(Duration::from_secs(180), crate::models::loading::finished())
+                    .await;
+            owner.loading_models(false);
+        }
         owner.listen();
         owner.present().await?;
         owner.refresh_local_panel();

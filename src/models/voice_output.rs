@@ -80,6 +80,18 @@ pub async fn play_final(
     Ok(())
 }
 
+/// Play samples already made, in the same bounded packets as a stream.
+pub(super) async fn play(
+    audio: &dyn AudioBackend,
+    key: PlaybackKey,
+    pcm: &[i16],
+) -> Result<(), ModelError> {
+    for packet in pcm.chunks(PACKET_SAMPLES) {
+        play_packet(audio, key, packet.to_vec()).await?;
+    }
+    Ok(())
+}
+
 async fn play_packet(
     audio: &dyn AudioBackend,
     key: PlaybackKey,
@@ -166,6 +178,16 @@ pub fn build(
 ) -> Result<Option<Arc<dyn VoiceOutput>>, ModelError> {
     if !settings.enabled {
         return Ok(None);
+    }
+    use super::local_voice::{self, LocalVoice, PREFIX};
+    if let Some(model) = settings
+        .model
+        .as_deref()
+        .and_then(|m| m.strip_prefix(PREFIX))
+    {
+        let voice = settings.voice.clone().unwrap_or_else(|| "af_heart".into());
+        local_voice::select(model.into(), voice);
+        return Ok(Some(Arc::new(LocalVoice)));
     }
     let endpoint = settings
         .endpoint

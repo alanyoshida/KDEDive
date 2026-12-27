@@ -32,8 +32,26 @@ Por enquanto o foco é somente o KDE Plasma:
 - Botão no menu para ligar e desligar a resposta falada.
 - Push-to-talk com atalho configurável pelo menu.
 - Transcrição dentro do programa (transcribe.cpp, Vulkan), com escolha e download de modelos no menu.
+- Voz das respostas dentro do programa (kokoro.cpp, Vulkan), sem servidor, com escolha de voz no menu.
 - Onda do microfone ao lado de "Ouvindo", balão com o comando e histórico em `voice.log`.
 - Transcrição vazia (ruído) não desliga mais o microfone.
+
+## Requisitos de sistema
+
+| Item | Requisito |
+|---|---|
+| Sistema | Linux x86_64. Desenvolvido e testado no Ubuntu 26.04 |
+| Ambiente gráfico | KDE Plasma em sessão **X11** |
+| Placa de vídeo | recomendada uma com Vulkan (testado: NVIDIA RTX 2080 SUPER). Sem ela, voz e transcrição usam o processador e ficam bem mais lentas |
+| Memória de vídeo | cerca de 1,3 GB livres para transcrição e voz locais |
+| Disco | alguns GB para compilar, mais os modelos: 706 MB (Parakeet Ultra) e 135 MB (voz) |
+| Áudio | microfone e saída de som via ALSA |
+| Modelo de linguagem | uma chave de provedor (ex.: Anthropic) ou um servidor local (ex.: LM Studio) |
+| Internet | para compilar, baixar modelos e usar um provedor na nuvem |
+
+Na primeira execução depois de instalar ou atualizar, a placa de vídeo prepara os
+modelos e o carregamento pode levar cerca de um minuto. O painel mostra
+"Carregando modelos…" e só libera o microfone e os comandos quando termina.
 
 ## Instalação
 
@@ -41,7 +59,7 @@ Ainda não há binários publicados. O instalador compila a partir do código e
 **pergunta antes** de instalar cada dependência:
 
 ```bash
-git clone https://github.com/alanyoshida/KDEDive.git
+git clone --recurse-submodules https://github.com/alanyoshida/KDEDive.git
 cd KDEDive
 sh scripts/install.sh            # --dry-run mostra o que seria feito
 ```
@@ -56,20 +74,25 @@ Para instalar à mão (Ubuntu, Kubuntu, Debian):
 
 ```bash
 # compilar
-sudo apt install build-essential pkg-config curl git
-# transcrição local na placa de vídeo
-sudo apt install cmake libvulkan-dev glslc spirv-headers
+sudo apt install build-essential pkg-config curl git cmake
+# transcrição e voz locais na placa de vídeo
+sudo apt install libvulkan-dev glslc spirv-headers libespeak-ng-dev espeak-ng-data
 # usar no KDE: janelas, áudio, abrir apps, teclado, fontes e captura
 sudo apt install wmctrl alsa-utils libgtk-3-bin xdg-utils x11-xkb-utils fonts-noto-core kde-spectacle
 # Rust 1.89 ou mais novo (https://rustup.rs)
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 
+# o código da voz (kokoro.cpp) vem como submódulo
+git submodule update --init --recursive
+
 cargo install --path . --locked --root ~/.local
+# a biblioteca de voz fica ao lado do programa
+install -Dm755 target/release/libkokoro.so ~/.local/lib/kdedive/libkokoro.so
 ```
 
 | Opcional | Para quê |
 |---|---|
-| Docker (`sudo apt install docker.io`) | [respostas faladas](docs/voice.md) e, se quiser, transcrição em servidor |
+| Docker (`sudo apt install docker.io`) | só se preferir [voz ou transcrição em servidor](docs/voice.md) |
 | [LM Studio](https://lmstudio.ai) ou outro servidor compatível | modelo local |
 | Chave de um provedor (ex.: Anthropic) | modelo na nuvem, com `kdedive credential set` |
 
@@ -101,5 +124,11 @@ A documentação técnica vem do projeto original e ainda pode citar outros sist
 
 ## Licença
 
-MIT ou Apache-2.0, à sua escolha, como no original. Veja [LICENSE-MIT](LICENSE-MIT),
+MIT ou Apache-2.0, à sua escolha, como no original.
+
+A voz local usa o [eSpeak NG](https://github.com/espeak-ng/espeak-ng), que é GPL-3.0.
+Um binário compilado com o recurso `local-tts` só pode ser distribuído nos termos da
+GPL. Para compilar sem ele: `--no-default-features --features tray,local-stt`.
+
+ Veja [LICENSE-MIT](LICENSE-MIT),
 [LICENSE-APACHE](LICENSE-APACHE) e [NOTICE](NOTICE).

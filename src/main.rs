@@ -453,6 +453,10 @@ async fn launch(
             overlay.clone(),
         )
     });
+    let loading = kdedive::models::loading::busy();
+    if loading {
+        stderr.line("⏳ Carregando modelos…");
+    }
     let control = ControlHandle::start_with_runtime(
         control::ControlConfig {
             min_execution_mode,
@@ -465,6 +469,9 @@ async fn launch(
         runtime,
     )
     .await?;
+    if loading {
+        stderr.line("Modelos carregados.");
+    }
     if let Some(review) = control.status().await?.supervision.and_then(|s| s.review) {
         report_review(stderr, hud.locale, review, app.control.execution_mode);
     }
@@ -758,7 +765,7 @@ impl DaemonProcess for LocalDaemonProcess {
             }
         });
         let pid = child.id();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(240);
         let probe = std::thread::spawn(move || -> io::Result<()> {
             let rt = tokio::runtime::Builder::new_current_thread()
                 .enable_all()

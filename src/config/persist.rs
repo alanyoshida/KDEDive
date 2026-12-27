@@ -115,6 +115,22 @@ pub fn save_speech_model(path: &Path, model: &str) -> io::Result<()> {
     save_document(path, doc, io::ErrorKind::InvalidData).map(drop)
 }
 
+/// Persist the local voice model and voice.
+pub fn save_voice(path: &Path, model: &str, voice: &str) -> io::Result<()> {
+    let _guard = credentials::lock(path)?;
+    let source = fs::read_to_string(path)?;
+    let mut doc = source
+        .parse::<DocumentMut>()
+        .map_err(|_| io::ErrorKind::InvalidData)?;
+    let table = doc
+        .get_mut("voice_output")
+        .and_then(Item::as_table_like_mut)
+        .ok_or(io::ErrorKind::InvalidData)?;
+    table.insert("model", toml_edit::value(model));
+    table.insert("voice", toml_edit::value(voice));
+    save_document(path, doc, io::ErrorKind::InvalidData).map(drop)
+}
+
 /// Persist the panel's push-to-talk mode and shortcut.
 pub fn save_push_to_talk(path: &Path, enabled: bool, key: &str) -> io::Result<()> {
     let _guard = credentials::lock(path)?;
