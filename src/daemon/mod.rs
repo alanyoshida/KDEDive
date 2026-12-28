@@ -2,6 +2,7 @@
 
 pub mod ipc;
 pub mod lifecycle;
+mod release;
 pub mod server;
 pub mod watch;
 

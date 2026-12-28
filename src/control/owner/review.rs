@@ -340,6 +340,8 @@ impl Owner {
                             }
                         } else if let Update::Ready(Action::Wait(delay)) = update {
                             ResolvedAction::wait(&frame, delay)
+                        } else if matches!(update, Update::Plan { .. }) {
+                            ResolvedAction::wait(&frame, Duration::ZERO)
                         } else {
                             work.resolve(&update, &frame, original_bounds.unwrap_or(frame.bounds))
                                 .await?
@@ -479,6 +481,8 @@ impl Owner {
         };
         let entry = pending.entry.clone();
         let baseline = pin.baseline();
+        // A plan points at nothing, so a screen that moved on changes nothing.
+        let plan = matches!(pending.update, Update::Plan { .. });
         let mut work = self.work();
         let nodes = pending
             .update
@@ -505,6 +509,9 @@ impl Owner {
         let probe = pending.entry_watch.take();
         self.job = Some(Box::pin(async move {
             let result = async {
+                if plan {
+                    return work.wait(work.overlay.present_hud(scene, context)).await;
+                }
                 if let Some(query) = probe {
                     work.wait(async { query.await.map_err(ControlError::ReviewRejected) })
                         .await?;

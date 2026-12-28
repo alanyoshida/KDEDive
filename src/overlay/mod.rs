@@ -28,6 +28,7 @@ mod x11;
 pub use crate::control::{AnnotationLayer, AnnotationLifecycle, AnnotationOwner};
 pub use crate::surface::tap::FrameTapState;
 pub use fake::{FakeOverlay, NoopOverlay};
+pub(crate) use layout::plan_text;
 pub use layout::{DEFAULT_TOP_OFFSET, PillLayout};
 
 pub use native::NativeOverlay;
@@ -884,6 +885,9 @@ pub enum ReviewAction {
     Block {
         steps: usize,
     },
+    Plan {
+        steps: Vec<String>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -919,6 +923,7 @@ impl ReviewDetails {
         }
         match &self.action {
             ReviewAction::StillExport => "Save screenshot".into(),
+            ReviewAction::Plan { steps } => format!("Plan ({} steps)", steps.len()),
             ReviewAction::Move => "Move pointer".into(),
             ReviewAction::Click { count: 2, .. } => "Double click".into(),
             ReviewAction::Click {

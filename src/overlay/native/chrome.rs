@@ -171,6 +171,8 @@ impl Chrome {
                     | PanelAction::ChangeTalkKey
                     | PanelAction::ToggleTalkMode
                     | PanelAction::ToggleSpeechConfirm
+                    | PanelAction::SetPlanConfirm(_)
+                    | PanelAction::SetMousePauses(_)
                     | PanelAction::SelectShortcutModifiers(_)
                     | PanelAction::SetLocale(_)
                     | PanelAction::SelectSkin(_)

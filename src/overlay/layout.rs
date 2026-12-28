@@ -113,6 +113,19 @@ fn line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+fn numbered<'a>(steps: impl Iterator<Item = &'a str>) -> impl Iterator<Item = String> {
+    steps
+        .enumerate()
+        .map(|(index, step)| format!("{}. {}", index + 1, line(step)))
+}
+
+/// A plan that is shown without asking for approval.
+pub(crate) fn plan_text(c: I18nCatalog, steps: &[String]) -> String {
+    let mut lines = vec![format!("{}:", c.text(MsgKey::ReviewPlan))];
+    lines.extend(numbered(steps.iter().map(String::as_str)));
+    lines.join("\n")
+}
+
 fn review_text(
     c: I18nCatalog,
     d: &ReviewDetails,
@@ -152,6 +165,7 @@ fn review_text(
         OpenUrl => c.text(ReviewOpenUrl).into(),
         FocusWindow => c.text(ReviewFocusWindow).into(),
         Block { steps } => c.text(ReviewBlock).replace("{count}", &steps.to_string()),
+        Plan { .. } => c.text(ReviewPlan).into(),
     };
     if let Some(target) = d.target.as_deref().map(line).filter(|s| !s.is_empty()) {
         let target = if matches!(d.action, OpenUrl) {
@@ -190,6 +204,11 @@ fn review_text(
         });
     }
     let mut lines = Vec::new();
+    // The steps replace the screen details, one per line.
+    if let Plan { steps } = &d.action {
+        context.clear();
+        lines.extend(numbered(steps.iter().map(String::as_str)));
+    }
     if !context.is_empty() {
         lines.push(context.join("  ·  "));
     }

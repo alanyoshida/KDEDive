@@ -326,6 +326,10 @@ impl Owner {
         if let BrainInput::Text(text) = &input {
             crate::debug_trace::note("pedido", text);
         }
+        // A new request needs a new plan approval; tool results do not.
+        if matches!(input, BrainInput::Text(_) | BrainInput::Audio(_)) {
+            self.plan_approved = false;
+        }
         self.hud_command = match &input {
             BrainInput::Text(text)
                 if self.command_origin != Some(CommandOrigin::CommittedSpeech) =>
@@ -938,7 +942,10 @@ impl Owner {
                 if crate::debug_trace::enabled()
                     && matches!(
                         update,
-                        Update::Ready(_) | Update::SemanticAction { .. } | Update::Block(_)
+                        Update::Ready(_)
+                            | Update::SemanticAction { .. }
+                            | Update::Block(_)
+                            | Update::Plan { .. }
                     )
                     && let Ok(action) = serde_json::to_string(&update)
                 {

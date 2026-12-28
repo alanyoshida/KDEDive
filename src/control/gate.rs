@@ -339,9 +339,11 @@ pub(super) fn effect(update: &Update) -> Effect {
             | Action::Label { .. }
             | Action::Clear => Effect::ReadOnly,
         },
-        Update::Begin(_) | Update::Delta(_) | Update::Cancelled(_) | Update::SceneDelta { .. } => {
-            Effect::ReadOnly
-        }
+        Update::Begin(_)
+        | Update::Delta(_)
+        | Update::Cancelled(_)
+        | Update::SceneDelta { .. }
+        | Update::Plan { .. } => Effect::ReadOnly,
     }
 }
 
@@ -638,6 +640,15 @@ pub(super) fn details(
     let d = match update {
         Update::StillExport => ReviewDetails {
             action: ReviewAction::StillExport,
+            target: None,
+            application: None,
+            display: None,
+            effect: None,
+        },
+        Update::Plan { steps } => ReviewDetails {
+            action: ReviewAction::Plan {
+                steps: steps.clone(),
+            },
             target: None,
             application: None,
             display: None,

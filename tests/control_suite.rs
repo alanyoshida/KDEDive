@@ -11516,3 +11516,114 @@ async fn an_uncertain_result_does_not_lock_out_the_next_click() {
         "{second:?}"
     );
 }
+
+fn plan() -> Update {
+    Update::Plan {
+        steps: vec!["Editor open".into(), "Note written".into()],
+    }
+}
+
+#[tokio::test]
+async fn without_plan_confirmation_the_first_action_follows_at_once() {
+    let io = Arc::new(Harness::default());
+    let control = io.start().await;
+    control.command("write a note".into()).await.unwrap();
+    until_inputs(&io, 2).await;
+    // Both calls arrive in one answer, as the model is told to send them.
+    queue_brain_update(&io, &control, plan()).await;
+    queue_brain_update(&io, &control, delete_word()).await;
+    until_logged(&io, "apply").await;
+    assert_eq!(io.applied.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn nothing_runs_until_the_plan_is_approved() {
+    let io = Arc::new(Harness::default());
+    io.keyboard_confirmation.store(true, Ordering::Relaxed);
+    let control = io
+        .start_with_config(ControlConfig {
+            confirm_plan: true,
+            ..Default::default()
+        })
+        .await;
+    control.command("write a note".into()).await.unwrap();
+    until_inputs(&io, 2).await;
+    queue_brain_update(&io, &control, plan()).await;
+    queue_brain_update(&io, &control, delete_word()).await;
+    timeout(Duration::from_secs(2), async {
+        while control.status().await.unwrap().state != SessionState::Reviewing {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    assert!(io.applied.lock().unwrap().is_empty());
+    for pressed in [true, false] {
+        io.physical(InputKind::Key {
+            key: "Enter".into(),
+            pressed,
+        });
+    }
+    timeout(Duration::from_secs(2), async {
+        while control.status().await.unwrap().state == SessionState::Reviewing {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(io.applied.lock().unwrap().is_empty());
+    // Approved, the model carries on.
+    let next = brain_submit(&io, &control, delete_word()).await;
+    // The fake screen never changes, so it cannot be confirmed; it did run.
+    assert!(
+        matches!(
+            next,
+            ResultMsg::Verified(_) | ResultMsg::AppliedUnverified { .. }
+        ),
+        "{next:?}"
+    );
+    assert_eq!(io.applied.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn with_plan_confirmation_an_action_without_a_plan_is_refused() {
+    let io = Arc::new(Harness::default());
+    let control = io
+        .start_with_config(ControlConfig {
+            confirm_plan: true,
+            ..Default::default()
+        })
+        .await;
+    control.command("write a note".into()).await.unwrap();
+    until_inputs(&io, 2).await;
+    let refused = brain_submit(&io, &control, delete_word()).await;
+    assert!(
+        matches!(&refused, ResultMsg::Nack { reason, .. } if reason.contains("present_plan")),
+        "{refused:?}"
+    );
+    assert!(io.applied.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn mouse_movement_pauses_only_when_asked_to() {
+    for (mouse_pauses, paused) in [(false, false), (true, true)] {
+        let io = Arc::new(Harness::default());
+        let control = io
+            .start_with_config(ControlConfig {
+                mouse_pauses,
+                ..Default::default()
+            })
+            .await;
+        control.command("write a note".into()).await.unwrap();
+        until_inputs(&io, 2).await;
+        io.physical(InputKind::Motion { dx: 200.0, dy: 0.0 });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let state = control.status().await.unwrap().state;
+        assert_eq!(state == SessionState::Paused, paused, "{state:?}");
+    }
+}
+
+fn delete_word() -> Update {
+    Update::Ready(Action::Text("note".into()))
+}

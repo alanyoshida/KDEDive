@@ -505,6 +505,10 @@ pub enum Update {
         target: String,
         expected_effect: String,
     },
+    /// The steps the model means to take, shown before it takes them.
+    Plan {
+        steps: Vec<String>,
+    },
 }
 
 impl std::fmt::Debug for Update {
@@ -518,6 +522,7 @@ impl std::fmt::Debug for Update {
             Self::Cancelled { .. } => "Update::Cancelled",
             Self::SceneDelta { .. } => "Update::SceneDelta",
             Self::SemanticAction { .. } => "Update::SemanticAction",
+            Self::Plan { .. } => "Update::Plan",
         })
     }
 }
@@ -989,6 +994,10 @@ pub(crate) fn is_false(value: &bool) -> bool {
 
 #[derive(Clone, Debug)]
 pub struct ControlConfig {
+    /// Wait for approval of the model's plan before acting on it.
+    pub confirm_plan: bool,
+    /// Whether moving or scrolling the mouse takes control back.
+    pub mouse_pauses: bool,
     pub aliases: Arc<crate::config::aliases::Aliases>,
     pub voice_transcript: bool,
     pub native_ocr: bool,
@@ -1033,7 +1042,12 @@ const DOUBLE_ESCAPE_WINDOW: Duration = Duration::from_millis(350);
 
 impl Default for ControlConfig {
     fn default() -> Self {
-        Self::from(&crate::config::ControlSettings::default())
+        Self {
+            // The bare controller keeps the strict rule; the user's settings
+            // decide in the app.
+            mouse_pauses: true,
+            ..Self::from(&crate::config::ControlSettings::default())
+        }
     }
 }
 
@@ -1084,6 +1098,8 @@ impl From<&crate::config::ControlSettings> for ControlConfig {
             execution_mode: settings.execution_mode,
             min_execution_mode: ExecutionMode::Standard,
             review_policy: settings.review_policy,
+            confirm_plan: settings.confirm_plan,
+            mouse_pauses: settings.mouse_pauses,
             pacing: settings.pacing,
             action_block_enabled: settings.action_block_enabled,
             motion_trail: false,
@@ -1183,6 +1199,8 @@ enum Control {
     ShowText(String, Reply<()>),
     /// From the trusted panel only.
     SetReducedReview(bool, Reply<()>),
+    SetPlanConfirm(bool, Reply<()>),
+    SetMousePauses(bool, Reply<()>),
     Shell(
         crate::daemon::ShellRequest,
         Reply<crate::daemon::IpcResponse>,
@@ -1552,6 +1570,14 @@ impl ControlHandle {
 
     pub async fn set_reduced_review(&self, reduced: bool) -> Result<(), ControlError> {
         ask(&self.controls, |tx| Control::SetReducedReview(reduced, tx)).await
+    }
+
+    pub async fn set_plan_confirm(&self, on: bool) -> Result<(), ControlError> {
+        ask(&self.controls, |tx| Control::SetPlanConfirm(on, tx)).await
+    }
+
+    pub async fn set_mouse_pauses(&self, on: bool) -> Result<(), ControlError> {
+        ask(&self.controls, |tx| Control::SetMousePauses(on, tx)).await
     }
 
     pub async fn show_text(&self, text: String) -> Result<(), ControlError> {

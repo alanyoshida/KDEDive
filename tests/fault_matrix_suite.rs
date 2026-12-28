@@ -203,10 +203,24 @@ async fn f16_ollama_258_recovery_requires_delivery() {
 }
 
 fn no_requests(listener: tokio::net::TcpListener) {
-    assert_eq!(
-        listener.into_std().unwrap().accept().unwrap_err().kind(),
-        std::io::ErrorKind::WouldBlock
-    );
+    use std::io::BufRead as _;
+    let listener = listener.into_std().unwrap();
+    loop {
+        match listener.accept() {
+            Ok((stream, _)) => {
+                stream.set_nonblocking(false).unwrap();
+                let mut line = String::new();
+                std::io::BufReader::new(stream)
+                    .read_line(&mut line)
+                    .unwrap();
+                assert!(http::lists_models(&line), "unexpected request: {line:?}");
+            }
+            Err(error) => {
+                assert_eq!(error.kind(), std::io::ErrorKind::WouldBlock);
+                return;
+            }
+        }
+    }
 }
 
 #[tokio::test]

@@ -977,14 +977,14 @@ mod x11 {
                     CancellationToken::new(),
                 )
                 .await?;
-                for _ in 0..2 {
-                    key_edge(&mut events, "Key", true).await?;
+                for name in ["Modifier", "Key"] {
+                    key_edge(&mut events, name, true).await?;
                 }
                 assert!(display.pointer_mask().contains(KeyButMask::CONTROL));
                 let t0 = Instant::now();
                 display.swap_keycodes(f8, escape)?;
-                for _ in 0..2 {
-                    key_edge(&mut events, "Key", false).await?;
+                for name in ["Key", "Modifier"] {
+                    key_edge(&mut events, name, false).await?;
                 }
                 display.assert_relinquished("keymap invalidation", t0);
                 assert_eq!(display.keycode(0xffc5)?, escape);

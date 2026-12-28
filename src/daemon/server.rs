@@ -36,6 +36,8 @@ struct Resident {
     active_route: std::sync::Mutex<Option<String>>,
     brain_factory: Option<crate::control::BrainFactory>,
     shortcut_modifiers: Option<String>,
+    confirm_plan: std::sync::atomic::AtomicBool,
+    mouse_pauses: std::sync::atomic::AtomicBool,
     overlay: Arc<dyn Overlay>,
     ledger: Arc<JsonlLedger>,
     config: PathBuf,
@@ -236,6 +238,8 @@ impl DaemonServer {
             active_route: std::sync::Mutex::new(active_route),
             brain_factory: None,
             shortcut_modifiers: None,
+            confirm_plan: app.control.confirm_plan.into(),
+            mouse_pauses: app.control.mouse_pauses.into(),
             overlay,
             config,
             config_explicit: false,
@@ -590,6 +594,14 @@ impl DaemonServer {
                 shortcuts: crate::shortcuts::settings(),
                 confirm_speech: crate::audio::ptt::settings()
                     .map(|_| crate::audio::ptt::confirms_speech()),
+                confirm_plan: self
+                    .0
+                    .confirm_plan
+                    .load(std::sync::atomic::Ordering::Relaxed),
+                mouse_pauses: self
+                    .0
+                    .mouse_pauses
+                    .load(std::sync::atomic::Ordering::Relaxed),
             }));
         }
     }
@@ -1042,6 +1054,18 @@ impl DaemonServer {
                 self.refresh_panel().await;
                 return IpcResponse::Accepted;
             }
+            ShowVersion => {
+                let locale = self.0.settings.borrow().locale;
+                let control = self.control().clone();
+                // The menu must not wait on the network.
+                tokio::spawn(async move {
+                    let text = super::release::describe(locale).await;
+                    if control.show_text(text).await.is_err() {
+                        tracing::warn!("version_not_shown");
+                    }
+                });
+                return IpcResponse::Accepted;
+            }
             ShowShortcuts => {
                 let text = shortcuts_text(self.0.settings.borrow().locale);
                 if self.control().show_text(text).await.is_err() {
@@ -1062,6 +1086,42 @@ impl DaemonServer {
                 }
                 // The watcher grabs the new combinations on its next pass.
                 tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                self.refresh_panel().await;
+                return IpcResponse::Accepted;
+            }
+            SetPlanConfirm(on) => {
+                if self.control().set_plan_confirm(on).await.is_err() {
+                    return Failure::Invalid("plan_confirmation_not_changed").into();
+                }
+                self.0
+                    .confirm_plan
+                    .store(on, std::sync::atomic::Ordering::Relaxed);
+                let path = self.0.config.clone();
+                let saved = tokio::task::spawn_blocking(move || {
+                    crate::config::persist::save_confirm_plan(&path, on)
+                })
+                .await;
+                if !matches!(saved, Ok(Ok(()))) {
+                    tracing::warn!("confirm_plan_not_saved");
+                }
+                self.refresh_panel().await;
+                return IpcResponse::Accepted;
+            }
+            SetMousePauses(on) => {
+                if self.control().set_mouse_pauses(on).await.is_err() {
+                    return Failure::Invalid("mouse_pause_not_changed").into();
+                }
+                self.0
+                    .mouse_pauses
+                    .store(on, std::sync::atomic::Ordering::Relaxed);
+                let path = self.0.config.clone();
+                let saved = tokio::task::spawn_blocking(move || {
+                    crate::config::persist::save_mouse_pauses(&path, on)
+                })
+                .await;
+                if !matches!(saved, Ok(Ok(()))) {
+                    tracing::warn!("mouse_pauses_not_saved");
+                }
                 self.refresh_panel().await;
                 return IpcResponse::Accepted;
             }

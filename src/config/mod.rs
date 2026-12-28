@@ -496,6 +496,10 @@ pub struct ControlSettings {
     pub shortcut_modifiers: String,
     /// Show the recognised speech and wait for Enter before acting on it.
     pub confirm_speech: bool,
+    /// Wait for approval of the model's plan before acting on it.
+    pub confirm_plan: bool,
+    /// Pause the task when the mouse moves or scrolls.
+    pub mouse_pauses: bool,
     /// Keep screenshots and a timeline for a day, to explain what the agent did.
     pub debug_captures: bool,
     pub early_asr_ms: u64,
@@ -555,6 +559,8 @@ impl Default for ControlSettings {
             push_to_talk_key: String::new(),
             shortcut_modifiers: String::new(),
             confirm_speech: false,
+            confirm_plan: false,
+            mouse_pauses: false,
             debug_captures: false,
             early_asr_ms: 250,
             min_silence_ms: 600,

@@ -415,11 +415,20 @@ impl Sheet<'_> {
         self.y += h;
     }
 
+    /// A heading over the rows that belong together.
+    fn section(&mut self, key: MsgKey) {
+        self.divider();
+        let label = self.label(self.locale.text(key), Type::Hint, self.right - 32.);
+        let y = self.y + 4.;
+        self.y = y + label.height;
+        self.text(label, 24., y, SECONDARY);
+    }
+
     fn main(&mut self, model: &QuickPanel, style: HudStyle, last_visible: HudStyle) {
         use PanelTarget::*;
         let l = self.locale;
         let settings = &model.settings;
-        self.divider();
+        self.section(MsgKey::PanelAgent);
         self.row(
             l.text(MsgKey::PanelPermissionMode),
             Some(
@@ -439,6 +448,52 @@ impl Sheet<'_> {
             false,
             None,
         );
+        self.row(
+            l.text(MsgKey::PanelPlanConfirm),
+            Some(l.text(if model.confirm_plan {
+                MsgKey::TuiOn
+            } else {
+                MsgKey::TuiOff
+            })),
+            Some(Action(PanelAction::SetPlanConfirm(!model.confirm_plan))),
+            false,
+            None,
+        );
+        self.row(
+            l.text(MsgKey::PanelMousePause),
+            Some(l.text(if model.mouse_pauses {
+                MsgKey::TuiOn
+            } else {
+                MsgKey::TuiOff
+            })),
+            Some(Action(PanelAction::SetMousePauses(!model.mouse_pauses))),
+            false,
+            None,
+        );
+        self.row(
+            l.text(MsgKey::PanelPacing),
+            Some(l.text(pacing_label(settings.pacing))),
+            Some(Pacing),
+            false,
+            None,
+        );
+        if let Some(brains) = &model.brains {
+            let current = brains.iter().find(|b| b.selected);
+            self.row(
+                l.text(MsgKey::PanelBrain),
+                current.map(|b| b.model.as_str()),
+                Some(Brain),
+                false,
+                None,
+            );
+        }
+        if model.confirm_speech.is_some()
+            || model.speech_models.is_some()
+            || model.voices.is_some()
+            || model.spoken_replies.is_some()
+        {
+            self.section(MsgKey::PanelSpeechGroup);
+        }
         if let Some(on) = model.confirm_speech {
             self.row(
                 l.text(MsgKey::PanelSpeechConfirm),
@@ -448,44 +503,12 @@ impl Sheet<'_> {
                 None,
             );
         }
-        self.row(
-            l.text(MsgKey::PanelPacing),
-            Some(l.text(pacing_label(settings.pacing))),
-            Some(Pacing),
-            false,
-            None,
-        );
-        let replay = model.replay_action().map(Action);
-        let reason = if model.replay_busy() {
-            MsgKey::PanelReplayBusy
-        } else {
-            MsgKey::PanelNoTrace
-        };
-        let reason = replay.is_none().then(|| l.text(reason));
-        self.row(l.text(MsgKey::BtnReplay), reason, replay, false, None);
-        self.row(
-            l.text(MsgKey::RecRow),
-            Some(&model.recording.ui_status(|key| l.text(key))),
-            model.recording_action().map(|(_, action)| Action(action)),
-            false,
-            model.recording.ui_notice().map(|key| l.text(key)),
-        );
         if let Some(models) = &model.speech_models {
             let current = models.iter().find(|m| m.selected).map(|m| m.id.as_str());
             self.row(
                 l.text(MsgKey::PanelSpeechModel),
                 current,
                 Some(SpeechModel),
-                false,
-                None,
-            );
-        }
-        if let Some(brains) = &model.brains {
-            let current = brains.iter().find(|b| b.selected);
-            self.row(
-                l.text(MsgKey::PanelBrain),
-                current.map(|b| b.model.as_str()),
-                Some(Brain),
                 false,
                 None,
             );
@@ -499,6 +522,18 @@ impl Sheet<'_> {
                 false,
                 None,
             );
+        }
+        if let Some(on) = model.spoken_replies {
+            self.row(
+                l.text(MsgKey::PanelSpokenReplies),
+                Some(l.text(if on { MsgKey::TuiOn } else { MsgKey::TuiOff })),
+                Some(Action(PanelAction::ToggleSpeech)),
+                false,
+                None,
+            );
+        }
+        if model.talk.is_some() {
+            self.section(MsgKey::PanelMicrophone);
         }
         if let Some(talk) = &model.talk {
             self.row(
@@ -525,6 +560,9 @@ impl Sheet<'_> {
                 talk.taken.then(|| l.text(MsgKey::PanelTalkTaken)),
             );
         }
+        if model.shortcuts.is_some() {
+            self.section(MsgKey::PanelShortcutsGroup);
+        }
         if let Some(shortcuts) = &model.shortcuts {
             self.row(
                 l.text(MsgKey::PanelShowShortcuts),
@@ -541,16 +579,7 @@ impl Sheet<'_> {
                 (!shortcuts.taken.is_empty()).then(|| l.text(MsgKey::ShortcutTaken)),
             );
         }
-        if let Some(on) = model.spoken_replies {
-            self.row(
-                l.text(MsgKey::PanelSpokenReplies),
-                Some(l.text(if on { MsgKey::TuiOn } else { MsgKey::TuiOff })),
-                Some(Action(PanelAction::ToggleSpeech)),
-                false,
-                None,
-            );
-        }
-        self.divider();
+        self.section(MsgKey::PanelAppearance);
         self.row(
             l.text(MsgKey::PanelLanguage),
             Some(l.locale.native_name()),
@@ -587,10 +616,33 @@ impl Sheet<'_> {
             false,
             None,
         );
+        self.divider();
+        let replay = model.replay_action().map(Action);
+        let reason = if model.replay_busy() {
+            MsgKey::PanelReplayBusy
+        } else {
+            MsgKey::PanelNoTrace
+        };
+        let reason = replay.is_none().then(|| l.text(reason));
+        self.row(l.text(MsgKey::BtnReplay), reason, replay, false, None);
+        self.row(
+            l.text(MsgKey::RecRow),
+            Some(&model.recording.ui_status(|key| l.text(key))),
+            model.recording_action().map(|(_, action)| Action(action)),
+            false,
+            model.recording.ui_notice().map(|key| l.text(key)),
+        );
         self.row(
             l.text(MsgKey::PanelResetSession),
             None,
             Some(Action(PanelAction::ResetSession)),
+            false,
+            None,
+        );
+        self.row(
+            l.text(MsgKey::PanelVersion),
+            Some(env!("CARGO_PKG_VERSION")),
+            Some(Action(PanelAction::ShowVersion)),
             false,
             None,
         );

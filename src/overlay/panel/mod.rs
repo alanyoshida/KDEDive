@@ -26,7 +26,10 @@ pub enum PanelAction {
     /// Provider and model.
     SelectBrain(String, String),
     ShowShortcuts,
+    ShowVersion,
     ToggleSpeechConfirm,
+    SetPlanConfirm(bool),
+    SetMousePauses(bool),
     SelectShortcutModifiers(String),
     ResetSession,
     SelectSkin(SkinId),
@@ -64,6 +67,8 @@ pub struct QuickPanel {
     pub talk: Option<crate::audio::ptt::Settings>,
     pub shortcuts: Option<crate::shortcuts::Settings>,
     pub confirm_speech: Option<bool>,
+    pub confirm_plan: bool,
+    pub mouse_pauses: bool,
     /// `None` unless recognition runs in this process.
     pub speech_models: Option<Vec<crate::models::speech::local::Entry>>,
     /// `None` unless replies are spoken in this process.
@@ -612,7 +617,7 @@ mod tests {
         };
         let first = draw(&mut panel);
         let pause = target(&first, Action(Stop));
-        assert!(panel.scroll(&first, 3));
+        assert!(panel.scroll(&first, 5));
         let scrolled = draw(&mut panel);
         assert_eq!(pause, target(&scrolled, Action(Stop)));
         let old = panel.offset;

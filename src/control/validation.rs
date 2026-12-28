@@ -77,6 +77,13 @@ impl ControlValidation {
                 super::STILL_EXPORT_UNAVAILABLE.into(),
             )),
             Update::Begin(_) => Ok(()),
+            Update::Plan { steps } => require(
+                (1..=8).contains(&steps.len())
+                    && steps
+                        .iter()
+                        .all(|step| !step.trim().is_empty() && step.chars().count() <= 200),
+                "A plan has 1 to 8 steps of up to 200 characters each",
+            ),
             Update::Delta(text) | Update::Cancelled(text) => nonblank(text),
             Update::Ready(action) => Self::action(action),
             Update::Block(block) => Self::action_block(block),

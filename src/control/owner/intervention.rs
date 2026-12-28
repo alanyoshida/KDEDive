@@ -529,6 +529,17 @@ impl Owner {
             self.motion.clear();
             return;
         }
+        // Unless asked to, moving or scrolling the mouse leaves the task be.
+        // A click, a key and Escape still take control back.
+        if physical
+            && !self.config.mouse_pauses
+            && matches!(
+                event.kind,
+                InputKind::Motion { .. } | InputKind::Scroll { .. }
+            )
+        {
+            return;
+        }
         let cause = if physical {
             PauseCause::PhysicalTakeover
         } else {

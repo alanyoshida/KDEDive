@@ -46,9 +46,15 @@ pub struct Request {
 impl Request {
     pub async fn read(listener: &TcpListener, path: &str) -> Self {
         bounded(async {
-            let mut reader = BufReader::new(listener.accept().await.unwrap().0);
-            let mut line = String::new();
-            reader.read_line(&mut line).await.unwrap();
+            let (mut reader, line) = loop {
+                let mut reader = BufReader::new(listener.accept().await.unwrap().0);
+                let mut line = String::new();
+                reader.read_line(&mut line).await.unwrap();
+                if !lists_models(&line) {
+                    break (reader, line);
+                }
+            };
+            let mut line = line;
             assert!(line.starts_with(&format!("POST {path} ")));
             let mut size = None;
             loop {
@@ -236,4 +242,10 @@ impl Fault {
             }
         }
     }
+}
+
+/// The model menu asks the provider which models it has. That sends nothing
+/// about the user or the screen, so it is not counted as an upload.
+pub fn lists_models(request_line: &str) -> bool {
+    request_line.starts_with("GET ") && request_line.contains("/models ")
 }

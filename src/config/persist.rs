@@ -173,6 +173,26 @@ pub fn save_confirm_speech(path: &Path, on: bool) -> io::Result<()> {
     save_document(path, doc, io::ErrorKind::InvalidData).map(drop)
 }
 
+pub fn save_confirm_plan(path: &Path, on: bool) -> io::Result<()> {
+    let _guard = credentials::lock(path)?;
+    let source = fs::read_to_string(path)?;
+    let mut doc = source
+        .parse::<DocumentMut>()
+        .map_err(|_| io::ErrorKind::InvalidData)?;
+    field(&mut doc, "control", "confirm_plan", on)?;
+    save_document(path, doc, io::ErrorKind::InvalidData).map(drop)
+}
+
+pub fn save_mouse_pauses(path: &Path, on: bool) -> io::Result<()> {
+    let _guard = credentials::lock(path)?;
+    let source = fs::read_to_string(path)?;
+    let mut doc = source
+        .parse::<DocumentMut>()
+        .map_err(|_| io::ErrorKind::InvalidData)?;
+    field(&mut doc, "control", "mouse_pauses", on)?;
+    save_document(path, doc, io::ErrorKind::InvalidData).map(drop)
+}
+
 /// Persist the panel's spoken replies switch.
 pub fn save_silent_replies(path: &Path, silent: bool) -> io::Result<()> {
     let _guard = credentials::lock(path)?;
@@ -730,5 +750,26 @@ macos_stream_idle_secs = 3
         assert!(text.contains("# overlay"));
         assert!(!text.contains("output_dir"));
         assert!(!text.contains("max_disk_mb"));
+    }
+}
+
+#[cfg(test)]
+mod plan_tests {
+    use super::*;
+
+    #[test]
+    fn the_plan_switch_is_saved() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        let path = dir.path().join("kdedive.toml");
+        fs::write(&path, "[control]\n").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+        save_confirm_plan(&path, true).unwrap();
+        assert!(
+            fs::read_to_string(&path)
+                .unwrap()
+                .contains("confirm_plan = true")
+        );
     }
 }

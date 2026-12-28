@@ -1,0 +1,4 @@
+# Usado pelo testar.sh. Aqui cada teste tem a própria caixa, então não precisa
+# da fila que o .config/nextest.toml impõe para a trava da conta.
+[profile.default]
+fail-fast = false

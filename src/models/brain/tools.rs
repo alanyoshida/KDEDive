@@ -205,6 +205,15 @@ pub(in crate::models) fn declarations(motor: super::MotorMode) -> Vec<Value> {
         ),
         function("clear", &drawing("Clear the annotations."), json!({}), &[]),
         function(
+            "present_plan",
+            "Show the user your plan before acting on a request that takes several steps. Call it before the first action and send that first action in the same response, right after it, so no time is lost. Call it again only if the plan changes. If an action is refused while the user is still reading the plan, send it again once the plan is approved. Skip it for single actions and questions, unless an action is refused because plan approval is on.",
+            json!({
+                "steps":{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":8,
+                    "description":"In the user's language. Each step is a result that can be checked on screen, not a click or a coordinate."}
+            }),
+            &["steps"],
+        ),
+        function(
             "semantic_action",
             "Act without the mouse: launch_app starts a program by name, focus_window brings an open window forward, open_url opens a link, clipboard_paste pastes text. Prefer launch_app to typing a command in a terminal. Use click or key to minimize or close a window.",
             json!({
@@ -759,6 +768,11 @@ fn parse(name: &str, args: &Value) -> Result<Update, ModelError> {
                 changes,
             });
         }
+        "present_plan" => {
+            return serde_json::from_value(args["steps"].clone())
+                .map(|steps| Update::Plan { steps })
+                .map_err(|_| invalid("steps must be an array of strings"));
+        }
         "semantic_action" => {
             return Ok(Update::SemanticAction {
                 intent: string("intent")?,
@@ -1075,5 +1089,28 @@ mod tests {
             )
             .is_err()
         );
+    }
+}
+
+#[cfg(test)]
+mod plan_tests {
+    use super::*;
+
+    #[test]
+    fn a_plan_needs_one_to_eight_short_steps() {
+        let plan = |steps: Value| update("present_plan", json!({ "steps": steps }));
+        assert!(matches!(
+            plan(json!(["Kate aberto", "Texto escrito", "Arquivo salvo"])),
+            Ok(Update::Plan { steps }) if steps.len() == 3
+        ));
+        for bad in [
+            json!([]),
+            json!(["a", "b", "c", "d", "e", "f", "g", "h", "i"]),
+            json!(["a", "  "]),
+            json!(["a", "x".repeat(201)]),
+            json!("a, b"),
+        ] {
+            assert!(plan(bad.clone()).is_err(), "{bad}");
+        }
     }
 }

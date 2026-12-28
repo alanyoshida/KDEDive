@@ -488,6 +488,8 @@ pub(super) struct Owner {
     local_style: crate::config::HudStyle,
     turn: Option<session::Turn>,
     turn_id: u64,
+    /// Set once the user approves a plan for the current request.
+    plan_approved: bool,
     dry_run_steps: Vec<Step>,
     last_usage: crate::models::brain::Usage,
     active_step: Option<Step>,
@@ -688,6 +690,7 @@ impl Owner {
             local_style: crate::config::HudStyle::default(),
             turn: None,
             turn_id: 0,
+            plan_approved: false,
             dry_run_steps: Vec::new(),
             last_usage: crate::models::brain::Usage::default(),
             active_step: None,
@@ -1324,6 +1327,14 @@ impl Owner {
                 self.set_reduced_review(reduced).await;
                 let _ = reply.send(Ok(()));
             }
+            Control::SetPlanConfirm(on, reply) => {
+                self.config.confirm_plan = on;
+                let _ = reply.send(Ok(()));
+            }
+            Control::SetMousePauses(on, reply) => {
+                self.config.mouse_pauses = on;
+                let _ = reply.send(Ok(()));
+            }
             Control::ShowText(text, reply) => {
                 self.show_text(text);
                 let _ = reply.send(Ok(()));
@@ -1578,6 +1589,8 @@ impl Owner {
             shortcuts: crate::shortcuts::settings(),
             confirm_speech: crate::audio::ptt::settings()
                 .map(|_| crate::audio::ptt::confirms_speech()),
+            confirm_plan: self.config.confirm_plan,
+            mouse_pauses: self.config.mouse_pauses,
             ..Default::default()
         };
         if let Some(tray) = &self.runtime.tray {
@@ -1631,7 +1644,7 @@ impl Owner {
                 use crate::audio::ptt;
                 ptt::set_confirms_speech(!ptt::confirms_speech());
             }
-            ShowShortcuts => {}
+            ShowShortcuts | ShowVersion => {}
             SelectShortcutModifiers(modifiers) => crate::shortcuts::set_modifiers(&modifiers),
             ToggleSpeech => {
                 use crate::models::voice_output::{set_spoken_replies, spoken_replies};
@@ -1643,6 +1656,8 @@ impl Owner {
             SetMode(mode) => {
                 let _ = self.apply_execution_mode(mode).await;
             }
+            SetPlanConfirm(on) => self.config.confirm_plan = on,
+            SetMousePauses(on) => self.config.mouse_pauses = on,
             SetReducedReview(reduced) => {
                 self.set_reduced_review(reduced).await;
                 let _ = self.apply_execution_mode(ExecutionMode::Standard).await;
@@ -2444,6 +2459,31 @@ impl Owner {
             self.begin_turn();
             reply.origin = self.proposal_origin();
         }
+        // With plan approval on, the model cannot skip it: nothing acts first.
+        if self.config.confirm_plan
+            && !self.plan_approved
+            && !reply.local()
+            && effect(&update).requires_execution_authority()
+        {
+            let refusal = self.nack(
+                "Plan approval is on. Call present_plan and wait for the user to approve it, then send this action again",
+            );
+            self.respond(reply, Ok(refusal));
+            return;
+        }
+        if let Update::Plan { steps } = &update {
+            if self.config.confirm_plan {
+                // A new plan needs its own approval.
+                self.plan_approved = false;
+                self.propose(update, reply, self.status.next_seq - 1, None);
+            } else {
+                let catalog = crate::i18n::I18nCatalog::new(self.local_locale);
+                self.show_text(crate::overlay::plan_text(catalog, steps));
+                let ack = self.ack();
+                self.respond(reply, Ok(ack));
+            }
+            return;
+        }
         if let Some((application, "")) = ControlValidation::background_target(&update) {
             let app = application.to_owned();
             reply.discovery = true;
@@ -2706,6 +2746,14 @@ impl Owner {
         }
         if let Some(error) = self.input_error(&update, false) {
             self.finish_step(reply, approval, Err(error));
+            return;
+        }
+        // Approving a plan only lets the model go on; there is nothing to do.
+        if matches!(update, Update::Plan { .. }) {
+            self.plan_approved |= approval.is_some();
+            self.status.state = Running;
+            let ack = self.ack();
+            self.finish_step(reply, approval, Ok(ack));
             return;
         }
         // A policy-resolved target is not evidence of physical approval.

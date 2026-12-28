@@ -24,6 +24,28 @@ Por enquanto o foco é somente o KDE Plasma:
 | Plasma Wayland | compilação opcional (`--features wayland`), com limitações |
 | macOS e Windows | removidos deste fork |
 
+## Mexer o mouse durante uma tarefa
+
+Por padrão, mover o mouse ou rolar a página não interrompe o agente. Para
+assumir o controle, clique, aperte uma tecla, use `Esc` ou o botão **Parar**.
+O item **Mouse pausa as ações** no menu faz o movimento voltar a pausar. O
+agente usa o mesmo ponteiro que você: se o mouse se mover no instante de um
+clique dele, o clique pode cair no lugar errado.
+
+## Plano antes de agir
+
+Em pedidos com várias etapas, o agente mostra um plano antes de começar. O item
+**Confirmação de plano** no menu decide se ele espera:
+
+- **Ligado:** nada é executado até você aprovar o cartão com `Enter` ou o botão.
+  O KDEDive recusa qualquer ação do modelo sem um plano aprovado, mesmo em um
+  pedido de um passo só.
+  `Esc` cancela.
+- **Desligado** (padrão): o plano aparece e a execução começa.
+
+Aprovar o plano não libera as outras permissões; isso continua no **Modo de
+permissão**. A escolha fica em `control.confirm_plan`.
+
 ## Gravação para depuração
 
 Com `debug_captures = true` na seção `[control]` do `kdedive.toml`, o KDEDive guarda em

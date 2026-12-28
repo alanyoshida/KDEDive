@@ -2504,7 +2504,9 @@ async fn watcher_changes_only_the_passive_header_and_keeps_every_popover_hit() {
 #[tokio::test]
 async fn idle_recording_has_no_extra_surface_or_popover_height() {
     use kdedive::config::HudStyle;
-    let scene = companion_scene(PillState::Ready);
+    let mut scene = companion_scene(PillState::Ready);
+    // Tall enough for the whole menu, which scrolls on shorter screens.
+    scene.bounds.height = 720;
     let hud = FakeOverlay::with_options(HudOptions {
         style: HudStyle::Companion,
         ..Default::default()
@@ -2523,7 +2525,7 @@ async fn idle_recording_has_no_extra_surface_or_popover_height() {
     let anchor = PillLayout::new(&scene, scene.bounds).bounds;
     let mut fonts = cosmic_text::FontSystem::new();
     let view = panel::render(&idle, Locale::En, anchor, scene.bounds, 1., &mut fonts).unwrap();
-    assert_eq!((view.bounds.width, view.bounds.height), (336, 468));
+    assert_eq!((view.bounds.width, view.bounds.height), (336, 624));
 }
 
 #[tokio::test]
@@ -2607,12 +2609,14 @@ async fn russian_trusted_cards_keep_one_slot_and_fixed_decisions_during_recordin
 #[tokio::test]
 async fn recording_row_dispatches_one_explicit_action_and_wraps_localized_errors() {
     use futures::{FutureExt, StreamExt};
-    use panel::PanelTarget::{Action, Language};
+    use panel::PanelTarget::Action;
     let hud = FakeOverlay::with_options(HudOptions {
         locale: Locale::Ru,
         ..Default::default()
     });
-    let scene = companion_scene(PillState::Ready);
+    let mut scene = companion_scene(PillState::Ready);
+    // Tall enough for the whole menu, which scrolls on shorter screens.
+    scene.bounds.height = 720;
     hud.present_hud(scene.clone(), HudContext::default())
         .await
         .unwrap();
@@ -2643,8 +2647,14 @@ async fn recording_row_dispatches_one_explicit_action_and_wraps_localized_errors
         .unwrap()
         .0;
     assert_eq!(row.height, 36);
-    let language_y = |v: &panel::PanelView| v.targets().find(|(_, t)| **t == Language).unwrap().0.y;
-    assert_eq!(language_y(&view), row.y + 36 + 4);
+    let next_y = |v: &panel::PanelView| {
+        v.targets()
+            .find(|(_, t)| **t == Action(PanelAction::ResetSession))
+            .unwrap()
+            .0
+            .y
+    };
+    assert_eq!(next_y(&view), row.y + 36);
     panel.recording.state = RecordingState::Unavailable;
     let unavailable = render(&panel);
     assert_eq!(unavailable.hit_test(row.x + 5, row.y + 5), None);
@@ -2654,7 +2664,7 @@ async fn recording_row_dispatches_one_explicit_action_and_wraps_localized_errors
     )));
     panel.recording.error_code = Some(RecordingErrorCode::NoFfmpeg);
     let error = render(&panel);
-    assert!(language_y(&error) > language_y(&unavailable));
+    assert!(next_y(&error) > next_y(&unavailable));
     assert!(error.bounds.height > unavailable.bounds.height);
     panel.recording.error_detail = Some("private".into());
     assert!(error.pixels.data() == render(&panel).pixels.data());
