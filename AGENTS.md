@@ -40,3 +40,12 @@ KDEDive que o usuário esteja usando sem perguntar.
 
 - Faça commit só depois que o usuário testar e aprovar.
 - Pergunte antes de cada envio para o GitHub.
+
+## Etapas e agentes no Claude Code
+
+- Etapas, digitadas por você: `/descobrir` (Fable), `/propor` (Opus),
+  `/implementar` (Sonnet). Usam o OpenSpec, em `openspec/`.
+- Depois de implementar, em ordem: `testes` (Sonnet), `conferencia-proposta`
+  (Sonnet), `seguranca` (Opus), `revisor` (Opus).
+- `seguranca-critica` (Fable) só quando a mudança toca confirmações, entrada no
+  desktop, campos protegidos, credenciais, IPC/MCP ou o system prompt.
