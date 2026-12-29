@@ -32,6 +32,13 @@ O sistema SHALL abrir diretamente uma página das Configurações do Sistema a p
 - **WHEN** a página é conhecida, mas o módulo não está instalado
 - **THEN** nada é aberto e o modelo recebe as páginas disponíveis
 
+### Requirement: Página da sessão X11
+O sistema SHALL abrir a versão X11 de uma página quando o Plasma oferecer uma versão própria para X11.
+
+#### Scenario: Duas versões instaladas
+- **WHEN** o modelo pede a página de comportamento das janelas e existem a versão comum e a X11
+- **THEN** a versão X11 é aberta
+
 ### Requirement: Ações de janela e área de trabalho
 O sistema SHALL oferecer as ações minimizar, maximizar, encaixar à esquerda, encaixar à direita e fechar para a janela ativa, e as ações visão geral, mostrar a área de trabalho, próxima área e área anterior para a área de trabalho.
 
@@ -46,6 +53,10 @@ O sistema SHALL oferecer as ações minimizar, maximizar, encaixar à esquerda, 
 #### Scenario: KWin não oferece a ação
 - **WHEN** a ação não existe no KWin desta máquina
 - **THEN** o modelo recebe um erro claro e nenhum sucesso é informado
+
+#### Scenario: KWin aceita, mas nada muda
+- **WHEN** o KWin aceita a ação e a tela continua igual
+- **THEN** o resultado diz que a ação foi enviada sem mudança confirmada
 
 ### Requirement: Fechar janela sempre confirma
 O sistema SHALL pedir confirmação do usuário antes de fechar uma janela em qualquer Modo de permissão, mostrando o título da janela, e MUST fechar somente a janela mostrada.

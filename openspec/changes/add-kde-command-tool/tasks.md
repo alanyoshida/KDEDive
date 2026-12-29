@@ -2,8 +2,8 @@
 
 ## 1. Base da lista fechada
 
-- [ ] 1.1 Obter do Plasma do usuário a saída de `kcmshell6 --list`, `shortcutNames` do componente `kwin`, `plasma-apply-colorscheme --list-schemes`, `plasma-discover --help` e `systemsettings --help`; verificar que cada módulo, atalho e opção da tabela aparece nela e retirar os que não aparecerem
-- [ ] 1.2 Criar o módulo do KDE com os `enum` de comandos e consultas, a tabela de páginas e a validação de argumentos; verificar com testes de nome desconhecido, vazio, `-` inicial, caractere de controle e tamanho
+- [x] 1.1 Obter do Plasma do usuário a saída de `kcmshell6 --list`, `shortcutNames` do componente `kwin`, `plasma-apply-colorscheme --list-schemes`, `plasma-discover --help` e `systemsettings --help`; verificar que cada módulo, atalho e opção da tabela aparece nela e retirar os que não aparecerem
+- [ ] 1.2 Criar o módulo do KDE com os `enum` de comandos e consultas, a tabela de páginas do desenho (com a variante X11) e a validação de argumentos; verificar com testes de nome desconhecido, vazio, `-` inicial, caractere de controle e tamanho
 - [ ] 1.3 Implementar a detecção do Plasma 6; verificar com testes para Plasma 5, outro ambiente e variáveis ausentes
 
 ## 2. Tipos, risco e política
@@ -20,7 +20,7 @@
 - [ ] 3.2 Implementar `open_settings` e `search_store`; verificar com programas falsos os argumentos exatos e a página ausente
 - [ ] 3.3 Implementar as ações do KWin pelo D-Bus; verificar em um D-Bus privado de teste o nome chamado, o nome inexistente e a falta de resposta
 - [ ] 3.4 Implementar `window_close` pelo identificador fixado; verificar que uma troca de foco após a aprovação não fecha outra janela
-- [ ] 3.5 Implementar `set_color_scheme` com releitura; verificar esquema novo, atual, inexistente e saída ilegível
+- [ ] 3.5 Implementar `set_color_scheme` com releitura; verificar esquema novo, atual, inexistente, saída em português e saída ilegível
 
 ## 4. Consultas
 

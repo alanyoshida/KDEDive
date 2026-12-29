@@ -31,6 +31,10 @@ O sistema SHALL listar os esquemas de cores instalados e indicar qual está em u
 - **WHEN** o usuário pergunta qual esquema de cores está usando
 - **THEN** o modelo recebe o nome do esquema em uso e consegue responder
 
+#### Scenario: Sistema em outro idioma
+- **WHEN** o Plasma está em português
+- **THEN** os esquemas e o que está em uso são reconhecidos do mesmo jeito
+
 ### Requirement: Busca de aplicativos instalados
 O sistema SHALL buscar aplicativos instalados por palavra, comparando nome, nome genérico, palavras-chave e categorias, em qualquer idioma presente no atalho e sem diferenciar maiúsculas.
 
