@@ -61,6 +61,8 @@ pub struct Harness {
     pub preview_surface: FakeOverlay,
     pub retain_card: AtomicBool,
     pub keyboard_confirmation: AtomicBool,
+    /// Another program's global shortcut, as "Ctrl+Shift+S".
+    pub shortcut_taken: Mutex<Option<String>>,
     pub unsure: AtomicBool,
     pub input: Events<InputEvent>,
     pub review_scroll: AtomicU64,
@@ -288,6 +290,10 @@ impl DesktopBackend for Harness {
                 completed_at: Instant::now(),
             })
         })
+    }
+
+    fn chord_held_elsewhere(&self, chord: &[String]) -> bool {
+        self.shortcut_taken.lock().unwrap().as_deref() == Some(chord.join("+").as_str())
     }
 
     fn review_scroll_owner(&self, _: &InputEvent) -> Option<u64> {

@@ -2,3 +2,9 @@
 # da fila que o .config/nextest.toml impõe para a trava da conta.
 [profile.default]
 fail-fast = false
+
+# Estes medem prazos de dezenas de milissegundos e falhavam em falso quando
+# dividiam a máquina com os outros: rodam sozinhos.
+[[profile.default.overrides]]
+filter = 'binary(=surface_loopback_suite) & test(gate_)'
+threads-required = "num-test-threads"

@@ -32,6 +32,18 @@ O item **Mouse pausa as ações** no menu faz o movimento voltar a pausar. O
 agente usa o mesmo ponteiro que você: se o mouse se mover no instante de um
 clique dele, o clique pode cair no lugar errado.
 
+## Se o KDEDive não abrir
+
+Em uma sessão Wayland, o KDEDive avisa que precisa do **Plasma (X11)**. Se ele
+morrer enquanto carrega (por exemplo, por uma falha do driver da placa de
+vídeo), o ícone tenta abrir até três vezes antes de avisar.
+
+## Atalhos de outros programas
+
+Antes de apertar uma combinação com `Ctrl`, o KDEDive confere se outro programa
+a registrou como atalho global (um ditado em `Ctrl+Shift+S`, por exemplo). Se
+sim, ele não aperta e o agente usa o menu do aplicativo.
+
 ## Plano antes de agir
 
 Em pedidos com várias etapas, o agente mostra um plano antes de começar. O item

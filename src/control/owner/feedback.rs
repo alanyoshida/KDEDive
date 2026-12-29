@@ -261,6 +261,9 @@ impl Motor for ActionFeedback {
 }
 
 impl DesktopBackend for ActionFeedback {
+    fn chord_held_elsewhere(&self, chord: &[String]) -> bool {
+        self.desktop.chord_held_elsewhere(chord)
+    }
     fn settle_delay(&self) -> std::time::Duration {
         self.desktop.settle_delay()
     }

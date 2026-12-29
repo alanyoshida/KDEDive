@@ -723,7 +723,9 @@ impl Windows {
         if !visible {
             if was_visible {
                 // Allow the compositor or exposed clients to repaint before capture.
-                let delay = if self.composited()? { 34 } else { 50 };
+                // Two frames were not always enough under KWin: a piece of the card
+                // was still in the capture that rechecks an approval.
+                let delay = if self.composited()? { 120 } else { 50 };
                 std::thread::sleep(Duration::from_millis(delay));
                 c.sync()?;
             }

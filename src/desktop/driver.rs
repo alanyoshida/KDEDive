@@ -297,6 +297,9 @@ pub(super) trait Driver: Clone + Send + Sync + 'static {
     fn review_scroll_owner(&self, _event: &InputEvent) -> Option<u64> {
         None
     }
+    fn chord_held_elsewhere(&self, _chord: &[String]) -> bool {
+        false
+    }
     fn text_entry_evidence(
         &self,
     ) -> impl Future<Output = Result<TextEntryEvidence, DesktopError>> + Send {
@@ -1237,6 +1240,10 @@ impl<D: Driver> DesktopBackend for D {
 
     fn review_scroll_owner(&self, event: &InputEvent) -> Option<u64> {
         Driver::review_scroll_owner(self, event)
+    }
+
+    fn chord_held_elsewhere(&self, chord: &[String]) -> bool {
+        Driver::chord_held_elsewhere(self, chord)
     }
 
     fn text_entry_evidence(&self) -> BoxFuture<'_, Result<TextEntryEvidence, DesktopError>> {

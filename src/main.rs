@@ -42,6 +42,7 @@ mod doctor;
 
 mod headless;
 mod interactive;
+mod launch;
 use interactive::Stderr;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -782,6 +783,47 @@ impl DaemonProcess for LocalDaemonProcess {
     }
 
     fn start(&self) -> io::Result<u32> {
+        let var = |name| std::env::var(name).ok();
+        if self.session.is_none()
+            && launch::wayland_session(
+                var("XDG_SESSION_TYPE").as_deref(),
+                var("WAYLAND_DISPLAY").as_deref(),
+            )
+        {
+            launch::tell(self.hud.locale, MsgKey::StartNeedsX11);
+            return Err(io::Error::other(
+                "KDEDive needs a Plasma X11 session; this one is Wayland",
+            ));
+        }
+        let mut attempt = 1;
+        loop {
+            match self.start_once() {
+                Err(error) if error.get_ref().is_some_and(|e| e.is::<launch::Crashed>()) => {
+                    if attempt == launch::ATTEMPTS {
+                        launch::tell(self.hud.locale, MsgKey::StartCrashed);
+                        return Err(error);
+                    }
+                    attempt += 1;
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                }
+                result => return result,
+            }
+        }
+    }
+
+    fn logs(&self) -> io::Result<Vec<String>> {
+        read_daemon_logs(
+            self.app.logging.clone(),
+            &LogOverrides {
+                base_dir: self.config_path.parent().map(PathBuf::from),
+                ..Default::default()
+            },
+        )
+    }
+}
+
+impl LocalDaemonProcess {
+    fn start_once(&self) -> io::Result<u32> {
         let exe = std::env::current_exe()?;
         let dir = run_dir()?;
         fs_ensure_private_dir(&dir)?;
@@ -828,6 +870,9 @@ impl DaemonProcess for LocalDaemonProcess {
                     {
                         return Err(io::Error::other(failure));
                     }
+                    if launch::crashed(status) {
+                        return Err(io::Error::other(launch::Crashed(status)));
+                    }
                     return Err(io::Error::other(format!("daemon exited early ({status})")));
                 }
                 if let Ok(IpcResponse::Status(status)) = rt.block_on(client.status())
@@ -859,16 +904,6 @@ impl DaemonProcess for LocalDaemonProcess {
             .join()
             .map_err(|_| io::Error::other("probe panicked"))??;
         Ok(pid)
-    }
-
-    fn logs(&self) -> io::Result<Vec<String>> {
-        read_daemon_logs(
-            self.app.logging.clone(),
-            &LogOverrides {
-                base_dir: self.config_path.parent().map(PathBuf::from),
-                ..Default::default()
-            },
-        )
     }
 }
 

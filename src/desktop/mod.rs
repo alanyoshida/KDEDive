@@ -304,6 +304,11 @@ pub trait DesktopBackend: Send + Sync {
     fn review_scroll_owner(&self, _event: &InputEvent) -> Option<u64> {
         None
     }
+    /// Whether pressing this chord would set off another program's global
+    /// shortcut instead of reaching the focused window.
+    fn chord_held_elsewhere(&self, _chord: &[String]) -> bool {
+        false
+    }
     fn text_entry_evidence(&self) -> BoxFuture<'_, Result<TextEntryEvidence, DesktopError>> {
         Box::pin(async { Ok(TextEntryEvidence::Unavailable) })
     }

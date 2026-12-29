@@ -242,3 +242,82 @@ mod tests {
         assert_eq!(parse("Ctrl+"), None);
     }
 }
+
+/// Whether another program registered this application-style shortcut as a
+/// global one, such as a dictation tool on Ctrl+Shift+S: pressing it would set
+/// that program off instead of reaching the focused window. Only Ctrl chords
+/// without Alt or Super are checked, because the desktop itself owns many of
+/// the others and pressing those is meant to reach it.
+pub(crate) fn chord_held_elsewhere(
+    connection: &RustConnection,
+    root: Window,
+    chord: &[String],
+) -> bool {
+    let has = |names: &[&str]| {
+        chord
+            .iter()
+            .any(|key| names.iter().any(|n| key.eq_ignore_ascii_case(n)))
+    };
+    if !has(&["ctrl", "control"]) || has(&["alt", "meta", "super", "win"]) {
+        return false;
+    }
+    let mut mask = 0;
+    let mut sym = None;
+    for key in chord {
+        if key.eq_ignore_ascii_case("control") {
+            mask |= 1 << 2;
+        } else if let Some(bit) = modifier_mask(key) {
+            mask |= bit;
+        } else {
+            sym = keysym(key);
+        }
+    }
+    let Some(sym) = sym else {
+        return false;
+    };
+    let Some(code) = keycode(connection, sym) else {
+        return false;
+    };
+    let mut held = false;
+    for locks in [0, CAPS_LOCK, NUM_LOCK, CAPS_LOCK | NUM_LOCK] {
+        let modifiers = ModMask::from(mask | locks);
+        let grabbed = connection
+            .grab_key(
+                false,
+                root,
+                modifiers,
+                code,
+                GrabMode::ASYNC,
+                GrabMode::ASYNC,
+            )
+            .ok()
+            .is_some_and(|grab| grab.check().is_ok());
+        if grabbed {
+            if let Ok(ungrab) = connection.ungrab_key(code, root, modifiers) {
+                ungrab.ignore_error();
+            }
+        } else {
+            held = true;
+        }
+    }
+    let _ = connection.flush();
+    held
+}
+
+fn keycode(connection: &RustConnection, sym: u32) -> Option<u8> {
+    let setup = connection.setup();
+    let (first, last) = (setup.min_keycode, setup.max_keycode);
+    let map = connection
+        .get_keyboard_mapping(first, last - first + 1)
+        .ok()?
+        .reply()
+        .ok()?;
+    let width = usize::from(map.keysyms_per_keycode).max(1);
+    // Letters appear lowercase in the first column of the mapping.
+    let lower = char::from_u32(sym).map_or(sym, |c| c.to_ascii_lowercase() as u32);
+    map.keysyms
+        .chunks(width)
+        .position(|syms| syms.contains(&lower) || syms.contains(&sym))
+        .and_then(|at| u8::try_from(at).ok())
+        .map(|at| first + at)
+}

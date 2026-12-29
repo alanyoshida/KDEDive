@@ -160,6 +160,10 @@ fn command(binary: &Path) -> Command {
 fn video_command(binary: &Path, display: &str, area: Rect, path: &Path) -> Command {
     let mut cmd = command(binary);
     cmd.args([
+        // The first report marks where the audio starts; the default half
+        // second wait would put the sound ahead of the picture.
+        "-stats_period",
+        "0.05",
         "-progress",
         "pipe:1",
         "-f",

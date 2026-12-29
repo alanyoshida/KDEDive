@@ -11624,6 +11624,22 @@ async fn mouse_movement_pauses_only_when_asked_to() {
     }
 }
 
+#[tokio::test]
+async fn a_shortcut_another_program_holds_is_not_pressed() {
+    let io = Arc::new(Harness::default());
+    *io.shortcut_taken.lock().unwrap() = Some("Ctrl+Shift+S".into());
+    let control = io.start().await;
+    control.command("save the note".into()).await.unwrap();
+    until_inputs(&io, 2).await;
+    let chord = ["Ctrl", "Shift", "S"].map(String::from).to_vec();
+    let refused = brain_submit(&io, &control, Update::Ready(Action::Key { chord })).await;
+    assert!(
+        matches!(&refused, ResultMsg::Nack { reason, .. } if reason.contains("global shortcut")),
+        "{refused:?}"
+    );
+    assert!(io.applied.lock().unwrap().is_empty());
+}
+
 fn delete_word() -> Update {
     Update::Ready(Action::Text("note".into()))
 }

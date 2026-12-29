@@ -10,7 +10,7 @@ use futures::StreamExt as _;
 
 mod x11;
 pub use x11::start;
-pub(crate) use x11::{modifier_mask, parse};
+pub(crate) use x11::{chord_held_elsewhere, modifier_mask, parse};
 
 use crate::models::{Input, Pcm};
 

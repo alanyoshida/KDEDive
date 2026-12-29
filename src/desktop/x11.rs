@@ -728,6 +728,9 @@ fn scale(w: u16, mm_w: u32, h: u16, mm_h: u32) -> f64 {
 }
 
 impl Driver for X11Desktop {
+    fn chord_held_elsewhere(&self, chord: &[String]) -> bool {
+        crate::audio::ptt::chord_held_elsewhere(&self.conn, self.root, chord)
+    }
     // KDE menus and windows animate in. An earlier capture shows the old screen
     // and the model clicks again, closing what it just opened.
     fn settle_delay(&self) -> std::time::Duration {
@@ -1490,6 +1493,45 @@ mod tests {
         d.release_all_inputs().await?;
         assert_eq!(c.query_keymap()?.reply()?.keys, initial);
         assert!(d.held_inputs().unwrap().clear());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn isolated_xvfb_sees_a_shortcut_another_program_holds() -> XResult<()> {
+        use x11rb::protocol::xproto::{ConnectionExt as _, GrabMode, ModMask};
+        if std::env::var_os(CHILD).is_none() {
+            return run_xvfb(
+                "isolated_xvfb_sees_a_shortcut_another_program_holds",
+                "grabbed",
+                "",
+            );
+        }
+        let d = X11Desktop::new()?;
+        let chord = ["Ctrl", "Shift", "S"].map(String::from);
+        assert!(!Driver::chord_held_elsewhere(&d, &chord));
+        // Another client, as a dictation tool would, takes the combination.
+        let (other, _) = session::connect_x11()?;
+        let setup = other.setup();
+        let (first, count) = (setup.min_keycode, setup.max_keycode - setup.min_keycode + 1);
+        let map = other.get_keyboard_mapping(first, count)?.reply()?;
+        let at = map
+            .keysyms
+            .chunks(usize::from(map.keysyms_per_keycode))
+            .position(|syms| syms.contains(&u32::from('s')))
+            .expect("an s key");
+        other
+            .grab_key(
+                false,
+                d.root,
+                ModMask::CONTROL | ModMask::SHIFT,
+                first + u8::try_from(at)?,
+                GrabMode::ASYNC,
+                GrabMode::ASYNC,
+            )?
+            .check()?;
+        assert!(Driver::chord_held_elsewhere(&d, &chord));
+        let save = ["Ctrl", "S"].map(String::from);
+        assert!(!Driver::chord_held_elsewhere(&d, &save));
         Ok(())
     }
 

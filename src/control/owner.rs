@@ -2471,6 +2471,17 @@ impl Owner {
             self.respond(reply, Ok(refusal));
             return;
         }
+        if let Some(chord) = chords(&update)
+            .into_iter()
+            .find(|chord| self.desktop.chord_held_elsewhere(chord))
+        {
+            let refusal = self.nack(&format!(
+                "{} is a global shortcut of another program, so the application would not receive it. Use the application's menu or buttons instead",
+                chord.join("+")
+            ));
+            self.respond(reply, Ok(refusal));
+            return;
+        }
         if let Update::Plan { steps } = &update {
             if self.config.confirm_plan {
                 // A new plan needs its own approval.
@@ -3114,5 +3125,21 @@ impl Owner {
             .await;
             (work, Completion::Annotated(reply, result, receipt))
         }));
+    }
+}
+
+/// The key combinations an update would press.
+fn chords(update: &Update) -> Vec<&[String]> {
+    match update {
+        Update::Ready(Action::Key { chord }) => vec![chord],
+        Update::Block(block) => block
+            .steps()
+            .iter()
+            .filter_map(|step| match step {
+                crate::control::ActionBlockStep::PressKey { chord } => Some(chord.as_slice()),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
     }
 }

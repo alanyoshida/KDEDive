@@ -16,8 +16,8 @@ scripts/testar.sh -E 'binary(=hud_overlay_suite)'   # só uma parte
 - Não use `cargo test`: os testes disputam a trava da conta e falham em falso.
 - Durante o desenvolvimento, rode só o que foi afetado. Antes de um commit,
   rode tudo.
-- `recording::linux::tests::xvfb_short_clips_keep_their_duration` já falhava
-  antes do fork.
+- Os testes `gate_` de `surface_loopback_suite` medem prazos curtos e rodam
+  sozinhos. Se um teste de tempo falhar uma vez, rode-o isolado antes de mexer.
 
 ## Compilar e instalar
 
