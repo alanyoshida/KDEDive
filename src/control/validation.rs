@@ -85,6 +85,7 @@ impl ControlValidation {
                 "A plan has 1 to 8 steps of up to 200 characters each",
             ),
             Update::Delta(text) | Update::Cancelled(text) => nonblank(text),
+            Update::Skill { name } => nonblank(name),
             Update::Ready(action) => Self::action(action),
             Update::Block(block) => Self::action_block(block),
             Update::SemanticAction {

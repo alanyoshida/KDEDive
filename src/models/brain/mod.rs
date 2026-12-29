@@ -177,13 +177,19 @@ pub(in crate::models) fn base_instructions(
     let mut text = builtin_instructions(motor, mode, tools);
     // Only sessions that can use tools get the user's AGENTS.md. Unit tests
     // must not depend on the file of whoever runs them.
-    if tools
-        && !cfg!(test)
-        && let Some(own) =
-            crate::config::default_config_dir().and_then(|dir| crate::config::agents::read(&dir))
-    {
-        text.push_str("\n\nThe user's standing guidance (AGENTS.md):\n");
-        text.push_str(&own);
+    if tools && !cfg!(test) {
+        let dir = crate::config::default_config_dir();
+        if let Some(own) = dir.as_deref().and_then(crate::config::agents::read) {
+            text.push_str("\n\nThe user's standing guidance (AGENTS.md):\n");
+            text.push_str(&own);
+        }
+        // Guide may only inspect and annotate, so it has no open_skill.
+        if mode != crate::control::ExecutionMode::Guide {
+            text.push_str("\n\n");
+            text.push_str(&crate::config::skills::index(&crate::config::skills::all(
+                dir.as_deref(),
+            )));
+        }
     }
     text
 }

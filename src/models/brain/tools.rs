@@ -205,6 +205,12 @@ pub(in crate::models) fn declarations(motor: super::MotorMode) -> Vec<Value> {
         ),
         function("clear", &drawing("Clear the annotations."), json!({}), &[]),
         function(
+            "open_skill",
+            "Read the instructions of one of the listed skills before doing what it covers.",
+            json!({"name":string}),
+            &["name"],
+        ),
+        function(
             "present_plan",
             "Show the user your plan before acting on a request that takes several steps. Call it before the first action and send that first action in the same response, right after it, so no time is lost. Call it again only if the plan changes. If an action is refused while the user is still reading the plan, send it again once the plan is approved. Skip it for single actions and questions, unless an action is refused because plan approval is on.",
             json!({
@@ -766,6 +772,11 @@ fn parse(name: &str, args: &Value) -> Result<Update, ModelError> {
             return Ok(Update::SceneDelta {
                 base_revision: 0,
                 changes,
+            });
+        }
+        "open_skill" => {
+            return Ok(Update::Skill {
+                name: string("name")?,
             });
         }
         "present_plan" => {

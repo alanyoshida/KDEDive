@@ -33,6 +33,7 @@ pub use memory::{
 pub use policy::{ExternalPolicy, PolicySettings};
 
 pub mod agents;
+pub mod skills;
 
 pub fn default_config_dir() -> Option<PathBuf> {
     std::env::home_dir().as_deref().map(config_dir)

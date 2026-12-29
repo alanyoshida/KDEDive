@@ -2482,6 +2482,20 @@ impl Owner {
             self.respond(reply, Ok(refusal));
             return;
         }
+        if let Update::Skill { name } = &update {
+            let dir = crate::config::default_config_dir();
+            let result = crate::config::skills::all(dir.as_deref())
+                .into_iter()
+                .find(|skill| &skill.name == name)
+                .map_or_else(
+                    || self.nack("No skill has that name. Use one of the listed names"),
+                    |skill| ResultMsg::Skill {
+                        instructions: skill.body,
+                    },
+                );
+            self.respond(reply, Ok(result));
+            return;
+        }
         if let Update::Plan { steps } = &update {
             if self.config.confirm_plan {
                 // A new plan needs its own approval.

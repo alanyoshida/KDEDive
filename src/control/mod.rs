@@ -509,6 +509,10 @@ pub enum Update {
     Plan {
         steps: Vec<String>,
     },
+    /// The model asks for the instructions of one skill.
+    Skill {
+        name: String,
+    },
 }
 
 impl std::fmt::Debug for Update {
@@ -523,6 +527,7 @@ impl std::fmt::Debug for Update {
             Self::SceneDelta { .. } => "Update::SceneDelta",
             Self::SemanticAction { .. } => "Update::SemanticAction",
             Self::Plan { .. } => "Update::Plan",
+            Self::Skill { .. } => "Update::Skill",
         })
     }
 }
@@ -698,6 +703,10 @@ pub enum ResultMsg {
         observation_id: u64,
     },
     Block(BlockOutcome),
+    /// The text of a skill, for the model alone.
+    Skill {
+        instructions: String,
+    },
     Planned {
         observation_id: u64,
         preview: Option<ConfirmPreview>,
@@ -739,6 +748,7 @@ impl ResultMsg {
                 "retryable":false,"completed_steps":completed_steps,"outcome":outcome
             }),
             Self::Block(outcome) => json!({"status":"block", "outcome":outcome}),
+            Self::Skill { instructions } => json!({"status":"ok", "instructions":instructions}),
             Self::Planned { observation_id, .. } => json!({
                 "status":"planned", "observation_id":observation_id
             }),

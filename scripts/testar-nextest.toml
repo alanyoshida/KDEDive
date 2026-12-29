@@ -2,6 +2,8 @@
 # da fila que o .config/nextest.toml impõe para a trava da conta.
 [profile.default]
 fail-fast = false
+# Um teste travado é encerrado em 3 minutos em vez de prender a rodada.
+slow-timeout = { period = "60s", terminate-after = 3 }
 
 # Estes medem prazos de dezenas de milissegundos e falhavam em falso quando
 # dividiam a máquina com os outros: rodam sozinhos.

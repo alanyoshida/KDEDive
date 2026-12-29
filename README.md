@@ -38,6 +38,23 @@ Em uma sessão Wayland, o KDEDive avisa que precisa do **Plasma (X11)**. Se ele
 morrer enquanto carrega (por exemplo, por uma falha do driver da placa de
 vídeo), o ícone tenta abrir até três vezes antes de avisar.
 
+## Skills do agente
+
+Uma skill é um conjunto de instruções que o modelo abre quando o pedido combina
+com a descrição dela. O KDEDive já traz a `planejamento`. Para criar as suas,
+ponha um arquivo `.md` por skill em `~/.config/kdedive/skills/`:
+
+```markdown
+---
+name: janelas-kde
+description: Onde mudar o comportamento das janelas no KDE.
+---
+Abra as Configurações do Sistema e vá em Gerenciamento de janelas.
+```
+
+Vale já no próximo pedido. Uma skill sua com o mesmo nome de uma que vem junto a
+substitui. Skills não desligam confirmações nem bloqueios.
+
 ## Atalhos de outros programas
 
 Antes de apertar uma combinação com `Ctrl`, o KDEDive confere se outro programa

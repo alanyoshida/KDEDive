@@ -946,6 +946,7 @@ impl Owner {
                             | Update::SemanticAction { .. }
                             | Update::Block(_)
                             | Update::Plan { .. }
+                            | Update::Skill { .. }
                     )
                     && let Ok(action) = serde_json::to_string(&update)
                 {

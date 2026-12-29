@@ -114,6 +114,7 @@ impl Trace {
                     Update::SemanticAction { .. } => "semantic_action",
                     Update::StillExport => "still_export",
                     Update::Plan { .. } => "plan",
+                    Update::Skill { .. } => "skill",
                 };
                 self.write(format_args!(
                     "event={kind} command_id={} seq={}",

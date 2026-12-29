@@ -1305,13 +1305,34 @@ async fn reviewed_action(
     rejection: Option<(u64, ReviewRejection)>,
 ) {
     let [original, approval, refresh] = frames;
+    let mut queue = vec![original, approval, refresh.clone(), refresh];
+    // A change that stays is seen again by the second look, which comes before
+    // a screen that differs is refused.
+    let rejection = rejection.map(|(capture, reason)| {
+        if reason != ReviewRejection::TargetChanged {
+            return (capture, reason);
+        }
+        let at = capture as usize - 1;
+        queue.insert(at, queue[at].clone());
+        (capture + 1, reason)
+    });
+    reviewed_queue(action, targets, queue, rejection, 3).await;
+}
+
+async fn reviewed_queue(
+    action: Action,
+    targets: &[ResolvedTarget],
+    queue: Vec<Observation>,
+    rejection: Option<(u64, ReviewRejection)>,
+    sent: u64,
+) {
     let io = Arc::new(Harness {
         capabilities: ModelCapabilities {
             continuous_motor: true,
             ..Default::default()
         },
         locations: Mutex::new(targets.iter().copied().collect()),
-        observations: Mutex::new([original, approval, refresh.clone(), refresh].into()),
+        observations: Mutex::new(queue.into()),
         ..Default::default()
     });
     let control = io
@@ -1351,7 +1372,7 @@ async fn reviewed_action(
         }
         assert_eq!(status.state, SessionState::Ready);
         assert_eq!(status.pause_cause, None);
-        assert!(matches!(io.applied.lock().unwrap().as_slice(), [(3, _)]));
+        assert!(matches!(io.applied.lock().unwrap().as_slice(), [(id, _)] if *id == sent));
     }
 }
 
@@ -1421,6 +1442,27 @@ async fn reviewed_click(
         rejection,
     )
     .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn review_forgives_a_change_that_is_gone_at_the_second_look() {
+    let click = Action::Click {
+        target: Target::Query("button".into()),
+        button: MouseButton::Left,
+        count: 1,
+    };
+    let target = ResolvedTarget {
+        point: (BUTTON.x + 1, BUTTON.y + 1),
+        bounds: Some(BUTTON),
+    };
+    for capture in [2, 3] {
+        let [original, clean, _] = review_frames();
+        let mut changed = clean.clone();
+        paint(&mut changed, 30, 35, 40, 40);
+        let mut queue = vec![original, clean.clone(), clean.clone(), clean.clone()];
+        queue.insert(capture - 1, changed);
+        reviewed_queue(click.clone(), &[target], queue, None, 4).await;
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -7434,7 +7476,7 @@ async fn changed_pixels_or_invalid_locations_cannot_authorize_a_query() {
     control.resume().await.unwrap();
     *io.motor_events.lock().unwrap() = Some(vec![
         MotorEvent::Target {
-            observation_id: 3,
+            observation_id: 4,
             point: NormPoint { x: 1.1, y: 0.5 },
             bounds: None,
         },
@@ -11642,4 +11684,19 @@ async fn a_shortcut_another_program_holds_is_not_pressed() {
 
 fn delete_word() -> Update {
     Update::Ready(Action::Text("note".into()))
+}
+
+#[tokio::test]
+async fn a_skill_is_handed_to_the_model_without_touching_the_desktop() {
+    let io = Arc::new(Harness::default());
+    let control = io.start().await;
+    let ask = |name: &str| Update::Skill { name: name.into() };
+    let result = submit(&control, ask("planejamento")).await.unwrap();
+    assert!(
+        matches!(&result, ResultMsg::Skill { instructions } if instructions.contains("present_plan")),
+        "{result:?}"
+    );
+    let unknown = submit(&control, ask("nenhuma")).await.unwrap();
+    assert!(matches!(unknown, ResultMsg::Nack { .. }), "{unknown:?}");
+    assert!(io.applied.lock().unwrap().is_empty());
 }

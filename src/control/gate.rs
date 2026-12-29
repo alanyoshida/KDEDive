@@ -343,7 +343,8 @@ pub(super) fn effect(update: &Update) -> Effect {
         | Update::Delta(_)
         | Update::Cancelled(_)
         | Update::SceneDelta { .. }
-        | Update::Plan { .. } => Effect::ReadOnly,
+        | Update::Plan { .. }
+        | Update::Skill { .. } => Effect::ReadOnly,
     }
 }
 

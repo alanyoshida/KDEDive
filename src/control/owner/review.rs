@@ -61,6 +61,8 @@ impl ReviewPin {
     }
 }
 
+const SECOND_LOOK: Duration = Duration::from_millis(300);
+
 pub(super) struct Pending {
     pub prompt: ReviewPrompt,
     pub update: Update,
@@ -142,7 +144,20 @@ impl Work {
         pin: &ReviewPin,
         nodes: Option<&Update>,
     ) -> Result<Observation, ControlError> {
-        let frame = self.capture(self.capture_request.clone()).await?;
+        let mut frame = self.capture(self.capture_request.clone()).await?;
+        // A clock, a fading outline or a colour that moved can differ for a
+        // moment. Look once more before refusing; what stays is still refused.
+        if let ReviewPin::Desktop(pin) = pin
+            && gate::recheck(self.desktop.as_ref(), before, &frame, pin)
+                == Err(ReviewRejection::TargetChanged)
+        {
+            self.wait(async {
+                tokio::time::sleep(SECOND_LOOK).await;
+                Ok::<_, ControlError>(())
+            })
+            .await?;
+            frame = self.capture(self.capture_request.clone()).await?;
+        }
         let checked = self.check_review(before, &frame, pin, nodes).await;
         #[cfg(unix)]
         if let Err(error) = &checked {

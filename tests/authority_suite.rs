@@ -451,7 +451,7 @@ async fn client_managed_review_keeps_its_pin_and_deadline_after_the_caller_leave
             presentation_id: prompt.presentation_id,
             verified_origin: false,
         }));
-        tokio::time::advance(config().review_timeout - Duration::from_millis(1)).await;
+        tokio::time::advance(config().review_timeout - Duration::from_secs(1)).await;
         let pending = owner.status().await.unwrap();
         assert_eq!(pending.review_id, Some(prompt.review_id));
         assert_eq!(pending.grant_owner, Some(GrantOwner::Mcp));
@@ -459,10 +459,12 @@ async fn client_managed_review_keeps_its_pin_and_deadline_after_the_caller_leave
         assert!(io.applied.lock().unwrap().is_empty());
 
         if reason == ReviewRejection::Expired {
-            tokio::time::advance(Duration::from_millis(1)).await;
+            tokio::time::advance(Duration::from_secs(1)).await;
         } else {
             io.pixel.store(255, Ordering::Relaxed);
             io.confirm(prompt.review_id);
+            // Let the clock reach the second look at the changed screen.
+            tokio::time::sleep(Duration::from_millis(500)).await;
         }
         let paused = wait_for(SessionState::Paused, &owner).await;
         assert_eq!(paused.pause_cause, Some(PauseCause::Review(reason)));

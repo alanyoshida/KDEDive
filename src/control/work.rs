@@ -387,19 +387,13 @@ impl Work {
         // Keep looking while it is still being drawn, up to a limit: a spinner or
         // a video never stops, and the model can then judge what it sees.
         if !settle.is_zero() {
-            let limit = tokio::time::Instant::now() + STILL_LIMIT;
-            while tokio::time::Instant::now() < limit {
-                tokio::select! {
-                    () = tokio::time::sleep(STILL_INTERVAL) => {}
-                    () = self.ctx.cancellation_token.cancelled() => break,
-                }
-                let next = capture().await?;
-                let still = stopped_changing(&frame.frame, &next.frame);
-                frame = next;
-                if still {
-                    break;
-                }
-            }
+            frame = until_still(
+                frame,
+                &capture,
+                |a, b| stopped_changing(&a.frame, &b.frame),
+                &self.ctx.cancellation_token,
+            )
+            .await?;
         }
         // A capture already in flight at dispatch cannot verify the action.
         // Allow one more sample, with no change to idle capture cadence.
@@ -1340,8 +1334,32 @@ mod tests {
     }
 }
 
-const STILL_INTERVAL: Duration = Duration::from_millis(300);
+const STILL_INTERVAL: Duration = Duration::from_millis(150);
 const STILL_LIMIT: Duration = Duration::from_secs(4);
+/// Captures in a row that must look alike before the screen counts as still.
+const STILL_SAMPLES: u32 = 3;
+
+/// Sample the screen until it stops changing and hand on the latest capture.
+/// Nothing goes to the model from here; only the last one does.
+async fn until_still<T, E, F: Future<Output = Result<T, E>>>(
+    mut last: T,
+    mut capture: impl FnMut() -> F,
+    same: impl Fn(&T, &T) -> bool,
+    cancel: &tokio_util::sync::CancellationToken,
+) -> Result<T, E> {
+    let limit = tokio::time::Instant::now() + STILL_LIMIT;
+    let mut alike = 1;
+    while alike < STILL_SAMPLES && tokio::time::Instant::now() < limit {
+        tokio::select! {
+            () = tokio::time::sleep(STILL_INTERVAL) => {}
+            () = cancel.cancelled() => break,
+        }
+        let next = capture().await?;
+        alike = if same(&last, &next) { alike + 1 } else { 1 };
+        last = next;
+    }
+    Ok(last)
+}
 
 /// Nearly identical: a blinking caret or a clock digit must not hold us up.
 fn stopped_changing(before: &image::RgbaImage, after: &image::RgbaImage) -> bool {
@@ -1359,8 +1377,45 @@ fn stopped_changing(before: &image::RgbaImage, after: &image::RgbaImage) -> bool
 
 #[cfg(test)]
 mod settle_tests {
-    use super::stopped_changing;
+    use super::{stopped_changing, until_still};
     use image::{Rgba, RgbaImage};
+
+    /// Samples taken and the one handed on, for a screen that shows `screens`.
+    async fn watch(screens: impl Fn(u32) -> u32) -> (u32, u32) {
+        let mut taken = 0;
+        let cancel = tokio_util::sync::CancellationToken::new();
+        let last = until_still(
+            screens(0),
+            || {
+                taken += 1;
+                std::future::ready(Ok::<_, ()>(screens(taken)))
+            },
+            |a, b| a == b,
+            &cancel,
+        )
+        .await
+        .unwrap();
+        (taken, last)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn three_equal_captures_in_a_row_end_the_wait() {
+        assert_eq!(watch(|_| 7).await, (2, 7));
+        // Two equal captures in the middle of an animation are not the end.
+        assert_eq!(
+            watch(|n| [1, 1, 2, 3, 3, 3][n.min(5) as usize]).await,
+            (5, 3)
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_screen_that_never_stops_is_left_after_the_limit() {
+        let started = tokio::time::Instant::now();
+        let (taken, last) = watch(|n| n).await;
+        assert_eq!(taken, last);
+        assert!(started.elapsed() >= super::STILL_LIMIT);
+        assert!(started.elapsed() < super::STILL_LIMIT + super::STILL_INTERVAL * 2);
+    }
 
     #[test]
     fn small_changes_are_still_and_a_new_window_is_not() {

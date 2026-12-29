@@ -1302,6 +1302,7 @@ fn step_disposition(
         }
         Ok(
             ResultMsg::StillExported { .. }
+            | ResultMsg::Skill { .. }
             | ResultMsg::Executed { .. }
             | ResultMsg::Block(BlockOutcome::Completed { .. }),
         ) => D::Executed,

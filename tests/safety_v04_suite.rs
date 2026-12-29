@@ -1974,6 +1974,9 @@ async fn both_review_captures_use_only_valid_visible_window_geometry() {
             let frame = desktop.io.observe(Default::default()).await.unwrap();
             let mut frames = [frame.clone(), frame.clone(), frame];
             Arc::make_mut(&mut frames[capture].frame).put_pixel(x, 3, image::Rgba([255; 4]));
+            // The same screen again, for the second look before refusing.
+            let mut frames = frames.to_vec();
+            frames.insert(capture, frames[capture].clone());
             desktop.io.observations.lock().unwrap().extend(frames);
             let control = desktop.start(Arc::new(NoopDecider)).await;
             let id = review(&control, press("Delete")).await;
