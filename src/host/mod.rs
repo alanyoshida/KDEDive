@@ -143,7 +143,9 @@ impl SubmissionOutcome {
             }),
             ResultMsg::Block(outcome) => Self::Block(outcome),
             // Only the model asks for a skill; a host client has no use for one.
-            ResultMsg::Skill { .. } => Self::Rejected(Rejection::Invalid("Unsupported".into())),
+            ResultMsg::Skill { .. } | ResultMsg::Listing(_) => {
+                Self::Rejected(Rejection::Invalid("Unsupported".into()))
+            }
             ResultMsg::StillExported { .. } => Self::Rejected(Rejection::Invalid(
                 crate::control::STILL_EXPORT_UNAVAILABLE.into(),
             )),

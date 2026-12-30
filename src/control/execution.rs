@@ -95,6 +95,10 @@ pub(super) struct Policy {
 }
 
 impl Policy {
+    pub fn app_rules(&self) -> (Vec<String>, Vec<String>) {
+        self.gate.app_rules(&self.state.lock().unwrap())
+    }
+
     pub fn new(config: &ControlConfig, desktop: &dyn DesktopBackend) -> Self {
         let source = match desktop.capabilities().intervention.map(|c| c.source) {
             Some(InterventionSource::QuartzEventTap) => EntrySource::Ax,

@@ -40,7 +40,7 @@ O sistema SHALL abrir a versão X11 de uma página quando o Plasma oferecer uma 
 - **THEN** a versão X11 é aberta
 
 ### Requirement: Ações de janela e área de trabalho
-O sistema SHALL oferecer as ações minimizar, maximizar, encaixar à esquerda, encaixar à direita e fechar para a janela ativa, e as ações visão geral, mostrar a área de trabalho, próxima área e área anterior para a área de trabalho.
+O sistema SHALL oferecer as ações minimizar, maximizar, restaurar, encaixar à esquerda, encaixar à direita e fechar para a janela ativa, e as ações visão geral, mostrar a área de trabalho, próxima área e área anterior para a área de trabalho.
 
 #### Scenario: Ação na janela ativa
 - **WHEN** o modelo pede para maximizar e a janela ativa é a mesma da última conferência

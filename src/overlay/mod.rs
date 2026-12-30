@@ -888,6 +888,9 @@ pub enum ReviewAction {
     Plan {
         steps: Vec<String>,
     },
+    Kde {
+        command: crate::control::kde::KdeCommand,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -944,6 +947,7 @@ impl ReviewDetails {
             ReviewAction::OpenUrl => "Open URL".into(),
             ReviewAction::FocusWindow => "Focus window".into(),
             ReviewAction::Block { steps } => format!("Action block ({steps} steps)"),
+            ReviewAction::Kde { command } => format!("KDE action: {}", command.name()),
         }
     }
 }

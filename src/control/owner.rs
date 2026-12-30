@@ -490,6 +490,8 @@ pub(super) struct Owner {
     turn_id: u64,
     /// Set once the user approves a plan for the current request.
     plan_approved: bool,
+    /// The frame and focused window the model had when it sent a plan for approval.
+    plan_seen: Option<(u64, String)>,
     dry_run_steps: Vec<Step>,
     last_usage: crate::models::brain::Usage,
     active_step: Option<Step>,
@@ -535,6 +537,7 @@ impl Owner {
                 retired_base.saturating_add(*current_meter) >= limit
             })
         });
+        crate::models::brain::set_plan_approval(config.confirm_plan);
         let session_id = Uuid::new_v4().to_string();
         let instance_id = Uuid::new_v4();
         let binding = desktop.binding();
@@ -691,6 +694,7 @@ impl Owner {
             turn: None,
             turn_id: 0,
             plan_approved: false,
+            plan_seen: None,
             dry_run_steps: Vec::new(),
             last_usage: crate::models::brain::Usage::default(),
             active_step: None,
@@ -1329,6 +1333,7 @@ impl Owner {
             }
             Control::SetPlanConfirm(on, reply) => {
                 self.config.confirm_plan = on;
+                crate::models::brain::set_plan_approval(on);
                 let _ = reply.send(Ok(()));
             }
             Control::SetMousePauses(on, reply) => {
@@ -1656,7 +1661,10 @@ impl Owner {
             SetMode(mode) => {
                 let _ = self.apply_execution_mode(mode).await;
             }
-            SetPlanConfirm(on) => self.config.confirm_plan = on,
+            SetPlanConfirm(on) => {
+                self.config.confirm_plan = on;
+                crate::models::brain::set_plan_approval(on);
+            }
             SetMousePauses(on) => self.config.mouse_pauses = on,
             SetReducedReview(reduced) => {
                 self.set_reduced_review(reduced).await;
@@ -2208,6 +2216,30 @@ impl Owner {
         }
     }
 
+    /// The model sends a plan and its first action in one answer, and approving
+    /// the card captures a new frame. That action is still good if it names what
+    /// it acts on, instead of a screen position or whatever has the keyboard,
+    /// and the focus has not moved since.
+    fn came_with_plan(&self, observation_id: u64, update: &Update) -> bool {
+        let named = match update {
+            Update::KdeAction { .. } => true,
+            Update::SemanticAction { intent, .. } => ["launch_app", "focus_window"]
+                .iter()
+                .any(|known| intent.eq_ignore_ascii_case(known)),
+            _ => false,
+        };
+        named
+            && self.plan_approved
+            && self.plan_seen.as_ref().is_some_and(|(seen, window)| {
+                *seen == observation_id
+                    && self
+                        .last
+                        .as_ref()
+                        .and_then(|frame| frame.active_window.as_ref())
+                        .is_some_and(|now| now.id == *window)
+            })
+    }
+
     fn reject(
         &self,
         envelope: &Envelope,
@@ -2248,7 +2280,11 @@ impl Owner {
             self.local_observation_id()
         };
         let stale = match envelope.observation_id {
-            Some(id) => Some(id) != expected && !cancels_reviewed,
+            Some(id) => {
+                Some(id) != expected
+                    && !cancels_reviewed
+                    && !(from_brain && self.came_with_plan(id, update))
+            }
             None => from_brain && admission::uses_frame_coordinates(update),
         };
         // Without an eligible image the Brain can recover by requesting a
@@ -2302,7 +2338,10 @@ impl Owner {
                     .as_ref()
                     .is_some_and(|s| s.allow_text))
             || (self.binding.kind != SurfaceKind::Native
-                && matches!(update, Update::SemanticAction { .. }))
+                && matches!(
+                    update,
+                    Update::SemanticAction { .. } | Update::KdeAction { .. }
+                ))
         {
             return Some(DesktopError::Unavailable("input_unavailable".into()).into());
         }
@@ -2496,10 +2535,46 @@ impl Owner {
             self.respond(reply, Ok(result));
             return;
         }
+        if let Update::KdeQuery { query, argument } = &update {
+            if self.config.execution_mode == ExecutionMode::Guide {
+                let refusal = self.nack("KDE queries are not available in Guide mode");
+                self.respond(reply, Ok(refusal));
+                return;
+            }
+            let (query, argument) = (*query, argument.clone());
+            let (allowed, mut blocked) = self.policy.app_rules();
+            blocked.extend(self.config.privacy.excluded_apps.iter().cloned());
+            let filter = crate::desktop::kde::AppFilter { allowed, blocked };
+            reply.discovery = true;
+            let work = self.work_for(&reply);
+            self.active_command = reply.active_tool();
+            self.job = Some(Box::pin(async move {
+                // Off the Owner: reading can take seconds and must be cancellable.
+                let found = work
+                    .wait(work.desktop.kde_query(query, &argument, filter))
+                    .await;
+                let result = match found {
+                    Ok(value) => Ok(ResultMsg::Listing(super::Listing(value))),
+                    Err(ControlError::Desktop(error)) => Ok(ResultMsg::Failed(error.to_string())),
+                    Err(error) => Err(error),
+                };
+                (work, Completion::Submitted(reply, None, None, result))
+            }));
+            return;
+        }
         if let Update::Plan { steps } = &update {
             if self.config.confirm_plan {
                 // A new plan needs its own approval.
                 self.plan_approved = false;
+                self.plan_seen = self.last.as_ref().and_then(|frame| {
+                    let window = frame.active_window.as_ref()?;
+                    // The id the model holds, which an unchanged screen keeps.
+                    let id = self.dialogue.as_ref().and_then(|d| {
+                        d.frames
+                            .visible_id(frame.observation_id, self.status.scene_revision)
+                    })?;
+                    Some((id, window.id.clone()))
+                });
                 self.propose(update, reply, self.status.next_seq - 1, None);
             } else {
                 let catalog = crate::i18n::I18nCatalog::new(self.local_locale);
@@ -2781,6 +2856,8 @@ impl Owner {
             self.finish_step(reply, approval, Ok(ack));
             return;
         }
+        // Only the first action after an approval may refer to the older frame.
+        self.plan_seen = None;
         // A policy-resolved target is not evidence of physical approval.
         let permitted = if approval.is_some() {
             ExecutionMode::StepConfirm

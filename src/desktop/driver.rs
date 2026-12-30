@@ -300,6 +300,10 @@ pub(super) trait Driver: Clone + Send + Sync + 'static {
     fn chord_held_elsewhere(&self, _chord: &[String]) -> bool {
         false
     }
+    /// The KDE command runner, on desktops that have one.
+    fn kde(&self) -> Option<&super::kde::Kde> {
+        None
+    }
     fn text_entry_evidence(
         &self,
     ) -> impl Future<Output = Result<TextEntryEvidence, DesktopError>> + Send {
@@ -1244,6 +1248,40 @@ impl<D: Driver> DesktopBackend for D {
 
     fn chord_held_elsewhere(&self, chord: &[String]) -> bool {
         Driver::chord_held_elsewhere(self, chord)
+    }
+
+    fn kde_prepare<'a>(
+        &'a self,
+        command: crate::control::kde::KdeCommand,
+        argument: &'a str,
+        window: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<super::kde::KdeStep, DesktopError>> {
+        Box::pin(async move {
+            let kde = Driver::kde(self).ok_or_else(super::kde::unavailable)?;
+            kde.prepare(command, argument, window).await
+        })
+    }
+
+    fn kde_run(
+        &self,
+        step: super::kde::KdeStep,
+    ) -> BoxFuture<'_, Result<super::kde::KdeOutcome, DesktopError>> {
+        Box::pin(async move {
+            let kde = Driver::kde(self).ok_or_else(super::kde::unavailable)?;
+            kde.run(step).await
+        })
+    }
+
+    fn kde_query<'a>(
+        &'a self,
+        query: crate::control::kde::KdeQuery,
+        argument: &'a str,
+        filter: super::kde::AppFilter,
+    ) -> BoxFuture<'a, Result<serde_json::Value, DesktopError>> {
+        Box::pin(async move {
+            let kde = Driver::kde(self).ok_or_else(super::kde::unavailable)?;
+            kde.query(query, argument, filter).await
+        })
     }
 
     fn text_entry_evidence(&self) -> BoxFuture<'_, Result<TextEntryEvidence, DesktopError>> {

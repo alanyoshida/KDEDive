@@ -322,7 +322,9 @@ pub(super) fn effect(update: &Update) -> Effect {
         _ if matches!(ControlValidation::background_target(update), Some((_, ""))) => {
             Effect::ReadOnly
         }
-        Update::SemanticAction { .. } | Update::Block(_) => Effect::DesktopInput,
+        Update::SemanticAction { .. } | Update::Block(_) | Update::KdeAction { .. } => {
+            Effect::DesktopInput
+        }
         Update::Ready(action) => match action {
             Action::Move { .. }
             | Action::Click { .. }
@@ -344,7 +346,8 @@ pub(super) fn effect(update: &Update) -> Effect {
         | Update::Cancelled(_)
         | Update::SceneDelta { .. }
         | Update::Plan { .. }
-        | Update::Skill { .. } => Effect::ReadOnly,
+        | Update::Skill { .. }
+        | Update::KdeQuery { .. } => Effect::ReadOnly,
     }
 }
 
@@ -539,8 +542,22 @@ pub(super) fn risk_band(update: &Update) -> Option<RiskBand> {
             .iter()
             .filter_map(|step| risk_band(&Update::Ready(step.clone().into())))
             .max(),
+        Update::KdeAction { command, .. } => command.risk(),
+        Update::KdeQuery { .. } => None,
         _ => None,
     }
+}
+
+/// How a window is named on the card. A page chooses its own title, so the
+/// application goes first and invisible characters are spelled out.
+pub(super) fn window_label(title: &str, app: Option<&str>) -> Option<String> {
+    let short = |text: &str| visible_payload(&text.chars().take(80).collect::<String>());
+    let parts: Vec<_> = [app.unwrap_or_default(), title]
+        .into_iter()
+        .filter(|part| !part.trim().is_empty())
+        .map(short)
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(": "))
 }
 
 fn visible_payload(text: &str) -> String {
@@ -589,6 +606,7 @@ pub(super) fn summary(update: &Update) -> String {
             expected_effect, ..
         } if destructive(expected_effect) => expected_effect.clone(),
         Update::SemanticAction { intent, target, .. } => format!("{intent} {target}"),
+        Update::KdeAction { command, argument } => format!("{} {argument}", command.name()),
         _ => crate::ui_copy::STATUS_REVIEWING.to_owned(),
     };
     detail.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -660,6 +678,13 @@ pub(super) fn details(
                 steps: block.steps().len(),
             },
             target: None,
+            application: None,
+            display: None,
+            effect: None,
+        },
+        Update::KdeAction { command, argument } => ReviewDetails {
+            action: ReviewAction::Kde { command: *command },
+            target: (!argument.is_empty()).then(|| visible_payload(argument)),
             application: None,
             display: None,
             effect: None,
@@ -987,7 +1012,7 @@ pub(super) fn recheck(
     // Both confirmation captures still validate geometry, focus and identity.
     if matches!(
         pin.step,
-        ResolvedStep::OpenUrl(_) | ResolvedStep::LaunchApp(_)
+        ResolvedStep::OpenUrl(_) | ResolvedStep::LaunchApp(_) | ResolvedStep::Kde { .. }
     ) {
         return Ok(());
     }

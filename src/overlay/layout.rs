@@ -166,6 +166,10 @@ fn review_text(
         FocusWindow => c.text(ReviewFocusWindow).into(),
         Block { steps } => c.text(ReviewBlock).replace("{count}", &steps.to_string()),
         Plan { .. } => c.text(ReviewPlan).into(),
+        Kde {
+            command: crate::control::kde::KdeCommand::WindowClose,
+        } => c.text(ReviewKdeClose).into(),
+        Kde { command } => c.text(ReviewKde).replace("{command}", command.name()),
     };
     if let Some(target) = d.target.as_deref().map(line).filter(|s| !s.is_empty()) {
         let target = if matches!(d.action, OpenUrl) {
@@ -177,7 +181,8 @@ fn review_text(
     }
     let mut context = Vec::new();
     if let Some(app) = d.application.as_deref().map(line).filter(|s| !s.is_empty()) {
-        if matches!(d.action, LaunchApp) {
+        // For a window command this is the title of the window itself.
+        if matches!(d.action, LaunchApp | Kde { .. }) {
             context.push(app);
         } else {
             context.push(c.text(ReviewUnknownFocus).replace("{application}", &app));

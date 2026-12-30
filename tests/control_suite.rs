@@ -8053,6 +8053,52 @@ async fn standalone_transcript_distinguishes_ignored_failed_and_retired_speech()
 }
 
 #[tokio::test]
+async fn empty_speech_says_it_was_not_recognized_rather_than_not_addressed() {
+    use kdedive::models::SpeechEvent::Final;
+    let recorder = Recorder::listening(true);
+    let io = &recorder.io;
+    let control = start_control(
+        ControlConfig {
+            voice_transcript: true,
+            ..config()
+        },
+        io.clone(),
+        recorder.clone(),
+        Some(io.clone()),
+        ModelBundle {
+            decider: Arc::new(NoopDecider),
+            speech: recorder.clone(),
+            brain: io.clone(),
+            motor: io.clone(),
+            verify: io.clone(),
+            capabilities: io.capabilities,
+        },
+    )
+    .await
+    .unwrap();
+    recorder.recognition.push(Ok(Final(String::new())));
+    let shown = timeout(Duration::from_secs(2), async {
+        loop {
+            let label = recorder.cues.lock().unwrap().iter().find_map(|cue| {
+                let kdedive::overlay::HudCueKind::Voice(Some(line)) = &cue.kind else {
+                    return None;
+                };
+                (line.phase == kdedive::overlay::VoicePhase::Ignored)
+                    .then(|| line.label(kdedive::i18n::Locale::PtBr).map(String::from))?
+            });
+            if let Some(label) = label {
+                return label;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("nothing was said about the empty speech");
+    assert_eq!(shown, "Não foi possível reconhecer a fala");
+    control.stop().await.unwrap();
+}
+
+#[tokio::test]
 async fn wake_words_with_local_decider_do_not_drop_stripped_command() {
     use kdedive::models::{LocalDecider, SpeechEvent::*};
     let recorder = Recorder::listening(true);
@@ -11565,6 +11611,97 @@ fn plan() -> Update {
     }
 }
 
+/// Queue the plan and its first action in one answer, approve the card with the
+/// keyboard, and return what the model is told about the action.
+async fn first_action_sent_with_the_plan(
+    io: &Arc<Harness>,
+    action: Update,
+    focus_moves_to: Option<u64>,
+) -> ResultMsg {
+    io.keyboard_confirmation.store(true, Ordering::Relaxed);
+    let control = io
+        .start_with_config(ControlConfig {
+            confirm_plan: true,
+            ..Default::default()
+        })
+        .await;
+    control
+        .command("maximize this window".into())
+        .await
+        .unwrap();
+    until_inputs(io, 2).await;
+    queue_brain_update(io, &control, plan()).await;
+    let id = queue_brain_update(io, &control, action).await;
+    timeout(Duration::from_secs(2), async {
+        while control.status().await.unwrap().state != SessionState::Reviewing {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    if let Some(window) = focus_moves_to {
+        io.window.store(window, Ordering::Relaxed);
+    }
+    for pressed in [true, false] {
+        io.physical(InputKind::Key {
+            key: "Enter".into(),
+            pressed,
+        });
+    }
+    timeout(Duration::from_secs(2), async {
+        loop {
+            // The test envelopes share a command id: the plan answers first.
+            let found = io
+                .brain_inputs
+                .lock()
+                .unwrap()
+                .iter()
+                .filter_map(|input| match input {
+                    BrainInput::ToolResult { command_id, result } if *command_id == id => {
+                        Some(result.clone())
+                    }
+                    _ => None,
+                })
+                .nth(1);
+            if let Some(result) = found {
+                return result;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("no result for the queued action")
+}
+
+#[tokio::test]
+async fn an_approved_plan_runs_the_window_command_that_came_with_it() {
+    use kdedive::control::kde::KdeCommand;
+    let io = Arc::new(Harness::default());
+    let result =
+        first_action_sent_with_the_plan(&io, kde(KdeCommand::WindowMaximize, ""), None).await;
+    assert!(!matches!(result, ResultMsg::Nack { .. }), "{result:?}");
+    assert_eq!(io.kde.lock().unwrap().len(), 1, "{result:?}");
+}
+
+#[tokio::test]
+async fn the_command_sent_with_a_plan_does_not_run_if_focus_moved_meanwhile() {
+    use kdedive::control::kde::KdeCommand;
+    let io = Arc::new(Harness::default());
+    let result =
+        first_action_sent_with_the_plan(&io, kde(KdeCommand::WindowMaximize, ""), Some(99)).await;
+    assert!(matches!(result, ResultMsg::Nack { .. }), "{result:?}");
+    assert!(io.kde.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn typing_sent_with_a_plan_is_still_refused() {
+    let io = Arc::new(Harness::default());
+    let result = first_action_sent_with_the_plan(&io, delete_word(), None).await;
+    assert!(matches!(result, ResultMsg::Nack { .. }), "{result:?}");
+    assert!(io.applied.lock().unwrap().is_empty());
+}
+
 #[tokio::test]
 async fn without_plan_confirmation_the_first_action_follows_at_once() {
     let io = Arc::new(Harness::default());
@@ -11699,4 +11836,214 @@ async fn a_skill_is_handed_to_the_model_without_touching_the_desktop() {
     let unknown = submit(&control, ask("nenhuma")).await.unwrap();
     assert!(matches!(unknown, ResultMsg::Nack { .. }), "{unknown:?}");
     assert!(io.applied.lock().unwrap().is_empty());
+}
+
+fn kde(command: kdedive::control::kde::KdeCommand, argument: &str) -> Update {
+    Update::KdeAction {
+        command,
+        argument: argument.into(),
+    }
+}
+
+#[tokio::test]
+async fn kde_commands_run_without_review_except_closing_a_window() {
+    use kdedive::control::{ExecutionMode, kde::KdeCommand as C};
+    for mode in [ExecutionMode::Standard, ExecutionMode::StepConfirm] {
+        let io = Arc::new(Harness::default());
+        let mut cfg = config();
+        cfg.execution_mode = mode;
+        let control = io.start_with_config(cfg).await;
+        if mode == ExecutionMode::Standard {
+            submit(&control, kde(C::WindowMaximize, "")).await.unwrap();
+            assert_eq!(io.kde.lock().unwrap().len(), 1);
+        }
+        let ran = io.kde.lock().unwrap().len();
+        let pending = submit(&control, kde(C::WindowClose, "")).await.unwrap();
+        let waiting = control.status().await.unwrap();
+        assert_eq!(
+            waiting.state,
+            SessionState::Reviewing,
+            "{mode:?} {pending:?}"
+        );
+        assert_eq!(io.kde.lock().unwrap().len(), ran, "nothing before approval");
+        click_confirm(&io, &control, waiting.review_id.unwrap())
+            .await
+            .unwrap();
+        timeout(Duration::from_secs(2), async {
+            while io.kde.lock().unwrap().len() == ran {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("the approved command runs");
+        assert!(io.kde.lock().unwrap()[ran].starts_with("window_close  "));
+        assert!(io.applied.lock().unwrap().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn kde_commands_obey_the_app_and_action_rules() {
+    use kdedive::control::kde::KdeCommand as C;
+    for (rule, command, argument) in [
+        ("actions", C::Overview, ""),
+        ("apps", C::OpenSettings, "colors"),
+        ("apps", C::SearchStore, "gimp"),
+    ] {
+        let io = Arc::new(Harness::default());
+        let mut cfg = config();
+        if rule == "actions" {
+            cfg.policy.denied_actions = vec![policy::ActionClass::KdeAction];
+        } else {
+            cfg.policy.denied_apps = vec!["systemsettings".into(), "org.kde.discover".into()];
+        }
+        let control = io.start_with_config(cfg).await;
+        let result = submit(&control, kde(command, argument)).await;
+        assert!(
+            !matches!(result, Ok(ResultMsg::Verified(_))),
+            "{command:?} {result:?}"
+        );
+        assert!(io.kde.lock().unwrap().is_empty(), "{command:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_kde_query_reads_with_the_blocked_apps_and_touches_nothing() {
+    let io = Arc::new(Harness::default());
+    io.can_exclude.store(true, Ordering::SeqCst);
+    let mut cfg = config();
+    cfg.policy.denied_apps = vec!["steam".into()];
+    cfg.privacy.excluded_apps = vec!["KeePassXC".into()];
+    let control = io.start_with_config(cfg).await;
+    let result = submit(
+        &control,
+        Update::KdeQuery {
+            query: kdedive::control::kde::KdeQuery::Applications,
+            argument: "games".into(),
+        },
+    )
+    .await
+    .unwrap();
+    assert!(matches!(result, ResultMsg::Listing(_)), "{result:?}");
+    assert_eq!(format!("{result:?}"), "Listing(Listing(..))");
+    assert_eq!(
+        *io.kde.lock().unwrap(),
+        [r#"query games blocked=["steam", "KeePassXC"]"#]
+    );
+    assert!(io.applied.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn closing_is_confirmed_for_the_window_on_the_card_and_no_other() {
+    use kdedive::control::kde::KdeCommand as C;
+    use kdedive::overlay::ReviewAction;
+    let io = Arc::new(Harness::default());
+    let control = io.start().await;
+    submit(&control, kde(C::WindowClose, "")).await.unwrap();
+    let waiting = control.status().await.unwrap();
+    let details = io.last_review().details;
+    assert_eq!(
+        details.action,
+        ReviewAction::Kde {
+            command: C::WindowClose
+        }
+    );
+    assert!(details.application.is_some(), "the window title is shown");
+    // Focus moves before the approval: nothing may be closed.
+    io.window.fetch_add(1, Ordering::SeqCst);
+    let _ = click_confirm(&io, &control, waiting.review_id.unwrap()).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(io.kde.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn kde_commands_follow_review_and_allow_lists_and_dry_run() {
+    use kdedive::control::{ExecutionMode, kde::KdeCommand as C};
+    let io = Arc::new(Harness::default());
+    let mut cfg = config();
+    cfg.policy.review_actions = vec![policy::ActionClass::KdeAction];
+    let control = io.start_with_config(cfg).await;
+    submit(&control, kde(C::Overview, "")).await.unwrap();
+    assert_eq!(
+        control.status().await.unwrap().state,
+        SessionState::Reviewing
+    );
+    assert!(io.kde.lock().unwrap().is_empty());
+
+    for (mode, allowed) in [
+        (ExecutionMode::Standard, vec!["org.kde.kate".to_owned()]),
+        (ExecutionMode::DryRun, vec![]),
+    ] {
+        let io = Arc::new(Harness::default());
+        let mut cfg = config();
+        cfg.execution_mode = mode;
+        cfg.policy.allowed_apps = allowed;
+        let control = io.start_with_config(cfg).await;
+        let _ = submit(&control, kde(C::SearchStore, "gimp")).await;
+        assert!(io.kde.lock().unwrap().is_empty(), "{mode:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_kde_query_from_the_model_does_not_fail_the_command() {
+    let io = duplex_harness();
+    let control = io.start().await;
+    let handle = control.clone();
+    let terminal = tokio::spawn(async move {
+        handle
+            .command_with_origin(CommandOrigin::Cli, "what pages are there".into())
+            .await
+    });
+    until_inputs(&io, 2).await;
+    // A lookup answers with its result alone, without a new observation.
+    let offset = io.brain_inputs.lock().unwrap().len();
+    let query = Update::KdeQuery {
+        query: kdedive::control::kde::KdeQuery::SettingsPages,
+        argument: String::new(),
+    };
+    queue_brain_update(&io, &control, query).await;
+    until_inputs(&io, offset + 1).await;
+    let result = match &io.brain_inputs.lock().unwrap()[offset] {
+        BrainInput::ToolResult { result, .. } => result.clone(),
+        _ => panic!("expected the query result"),
+    };
+    assert!(matches!(result, ResultMsg::Listing(_)), "{result:?}");
+    let (_, brain) = io.brains.lock().unwrap()[0].clone();
+    brain.unbounded_send(BrainEvent::Finished).unwrap();
+    let outcome = timeout(Duration::from_secs(2), terminal)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert_ne!(outcome, CommandOutcome::Failed);
+}
+
+#[tokio::test]
+async fn launch_rules_cover_the_kde_commands_that_open_a_program() {
+    use kdedive::control::kde::KdeCommand as C;
+    for (command, argument) in [(C::OpenSettings, "colors"), (C::SearchStore, "gimp")] {
+        let io = Arc::new(Harness::default());
+        let mut cfg = config();
+        cfg.policy.denied_actions = vec![policy::ActionClass::LaunchApp];
+        let control = io.start_with_config(cfg).await;
+        let _ = submit(&control, kde(command, argument)).await;
+        assert!(io.kde.lock().unwrap().is_empty(), "{command:?}");
+    }
+}
+
+#[tokio::test]
+async fn closing_is_reviewed_even_without_other_confirmations() {
+    use kdedive::control::{ReviewPolicy, kde::KdeCommand as C};
+    for policy in [ReviewPolicy::Reduced, ReviewPolicy::Unattended] {
+        let io = Arc::new(Harness::default());
+        let mut cfg = config();
+        cfg.review_policy = policy;
+        let control = io.start_with_config(cfg).await;
+        let _ = submit(&control, kde(C::WindowClose, "")).await;
+        assert_eq!(
+            control.status().await.unwrap().state,
+            SessionState::Reviewing,
+            "{policy:?}"
+        );
+        assert!(io.kde.lock().unwrap().is_empty());
+    }
 }

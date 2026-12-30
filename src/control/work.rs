@@ -1,5 +1,6 @@
 //! One in-flight operation. Only the owner polls this future, so cancellation
 //! never leaves a detached task able to inject input into a later generation.
+use crate::desktop::kde::KdeOutcome;
 use std::future::Future;
 use tokio_util::sync::CancellationToken;
 
@@ -679,6 +680,11 @@ impl Work {
                     }
                 }
             }
+            Update::KdeAction { command, argument } => ResolvedStep::Kde {
+                command: *command,
+                argument: argument.clone(),
+                window: frame.active_window.as_ref().map(|w| w.id.clone()),
+            },
             Update::Block(_) => {
                 return Err(ControlError::InvalidRequest(
                     "Action block resolution pending scheduler integration".into(),
@@ -1171,6 +1177,59 @@ impl Work {
                     }
                     _ => return Ok(ResultMsg::Failed("Unsupported semantic action".into())),
                 }
+            }
+            Update::KdeAction { command, argument } => {
+                let attempt = self.attempt.clone().expect("admitted step");
+                // The window the policy and the user saw, not the one now.
+                let Some(policy::PolicyAction::Native(ResolvedStep::Kde { window, .. })) =
+                    attempt.bound.get().map(|b| &b.request().action)
+                else {
+                    return Err(attempt.refuse(RefusalCode::StaleTarget));
+                };
+                let prepared = self
+                    .wait(
+                        self.desktop
+                            .kde_prepare(command, &argument, window.as_deref()),
+                    )
+                    .await;
+                let step = match prepared {
+                    Ok(step) => step,
+                    Err(ControlError::Desktop(DesktopError::Unavailable(reason))) => {
+                        return Ok(ResultMsg::Failed(reason));
+                    }
+                    Err(error) => return Err(error),
+                };
+                // These act on whatever has the focus when they run, and the frame
+                // at hand may be as old as the confirmation card.
+                if command.on_window() {
+                    before = self.capture(self.capture_request.clone()).await?;
+                    id = before.observation_id;
+                    if before.active_window.as_ref().map(|w| &w.id) != window.as_ref() {
+                        return Err(attempt.refuse(RefusalCode::StaleTarget));
+                    }
+                }
+                self.before_native(&before, None, None).await?;
+                let outcome = self.wait(self.desktop.kde_run(step)).await?;
+                attempt.mark(id, DispatchDisposition::Dispatched);
+                let receipt = Receipt {
+                    observation_id: id,
+                    started_at,
+                    completed_at: Instant::now(),
+                };
+                if let KdeOutcome::Applied(reason) = outcome {
+                    // The model and the next action need the screen as it is now.
+                    let observation_id = match self.after(receipt).await {
+                        Ok(frame) => frame.observation_id,
+                        Err(failure) => return Ok(failure),
+                    };
+                    return Ok(ResultMsg::Verified(Evidence {
+                        observation_id,
+                        verdict: Verdict::Confirmed { reason },
+                        elapsed: started_at.elapsed(),
+                    }));
+                }
+                effect = "The requested KDE action changed the screen.".into();
+                (receipt, Some(before.bounds))
             }
             Update::Ready(Action::Key { chord }) => {
                 (self.apply(&before, Primitive::Key { chord }).await?, None)

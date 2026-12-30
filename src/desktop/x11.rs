@@ -295,6 +295,7 @@ pub struct X11Desktop {
     input: Option<Arc<input::Worker>>,
     topology: Arc<Mutex<Topology>>,
     capture: Arc<capture::Captures>,
+    kde: Arc<super::kde::Kde>,
     capabilities: Capabilities,
     semantics: Option<Arc<semantic::SemanticCoordinator>>,
 }
@@ -329,6 +330,7 @@ impl X11Desktop {
             input,
             topology: Arc::default(),
             capture: Arc::new(capture),
+            kde: Arc::default(),
             capabilities,
             semantics: semantic::platform(Instant::now()).map(Arc::new),
         })
@@ -728,6 +730,9 @@ fn scale(w: u16, mm_w: u32, h: u16, mm_h: u32) -> f64 {
 }
 
 impl Driver for X11Desktop {
+    fn kde(&self) -> Option<&super::kde::Kde> {
+        Some(&self.kde)
+    }
     fn chord_held_elsewhere(&self, chord: &[String]) -> bool {
         crate::audio::ptt::chord_held_elsewhere(&self.conn, self.root, chord)
     }

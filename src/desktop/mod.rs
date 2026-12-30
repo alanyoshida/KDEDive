@@ -14,6 +14,7 @@ pub mod fake;
 pub mod focus;
 mod geometry;
 pub mod index;
+pub mod kde;
 #[cfg(feature = "wayland")]
 pub mod kwin;
 
@@ -308,6 +309,26 @@ pub trait DesktopBackend: Send + Sync {
     /// shortcut instead of reaching the focused window.
     fn chord_held_elsewhere(&self, _chord: &[String]) -> bool {
         false
+    }
+    /// Check a KDE command and say exactly what would be sent.
+    fn kde_prepare<'a>(
+        &'a self,
+        _command: crate::control::kde::KdeCommand,
+        _argument: &'a str,
+        _window: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<kde::KdeStep, DesktopError>> {
+        Box::pin(async { Err(kde::unavailable()) })
+    }
+    fn kde_run(&self, _step: kde::KdeStep) -> BoxFuture<'_, Result<kde::KdeOutcome, DesktopError>> {
+        Box::pin(async { Err(kde::unavailable()) })
+    }
+    fn kde_query<'a>(
+        &'a self,
+        _query: crate::control::kde::KdeQuery,
+        _argument: &'a str,
+        _filter: kde::AppFilter,
+    ) -> BoxFuture<'a, Result<serde_json::Value, DesktopError>> {
+        Box::pin(async { Err(kde::unavailable()) })
     }
     fn text_entry_evidence(&self) -> BoxFuture<'_, Result<TextEntryEvidence, DesktopError>> {
         Box::pin(async { Ok(TextEntryEvidence::Unavailable) })

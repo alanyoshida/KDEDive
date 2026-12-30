@@ -2545,6 +2545,8 @@ async fn mcp_rejects_invalid_actions_before_submission() {
         json!({"move":{"target":{"point":{"x":-0.01,"y":0.5}}}}),
         json!({"move":{"target":{"point":{"x":0.5,"y":1.01}}}}),
         json!({"key":{"chord":[]}}),
+        json!({"kde_action":{"command":"window_close"}}),
+        json!({"kde_query":{"query":"color_schemes"}}),
     ] {
         for args in [
             json!({"action":action}),
@@ -2732,6 +2734,15 @@ async fn correlated_mcp_actions_replay_the_original_source_and_reject_changed_pa
 
 #[tokio::test]
 async fn mcp_rejects_blank_semantic_fields_before_submission() {
+    let kde: Vec<_> = [
+        json!({"kde_action":{"command":"show_desktop"}}),
+        json!({"kde_query":{"query":"color_schemes"}}),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(id, update)| call(id as i64, "desktop_act", json!({"update":update})))
+    .collect();
+    assert_invalid_before_submit(&kde).await;
     assert_invalid_before_submit(&[
         semantic(1, "  ", "Notes", "focused"),
         semantic(2, "focus_window", "\t", "focused"),

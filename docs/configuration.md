@@ -43,9 +43,9 @@ The TUI shows a read-only summary of effective review, app scope and strict entr
 
 ### Policy rules in TOML v1
 
-Keep `version = 1`. The new `[policy]` lists `denied_apps`, `denied_actions` and `review_actions` default to empty. An empty list adds no restriction. Use only these 11 public `ActionClass` names in either action list.
+Keep `version = 1`. The new `[policy]` lists `denied_apps`, `denied_actions` and `review_actions` default to empty. An empty list adds no restriction. Use only these 12 public `ActionClass` names in either action list.
 
-`move`, `click`, `drag`, `scroll`, `key`, `text`, `hold`, `focus_window`, `launch_app`, `open_url`, `still_export`.
+`move`, `click`, `drag`, `scroll`, `key`, `text`, `hold`, `focus_window`, `launch_app`, `open_url`, `still_export`, `kde_action`.
 
 `read_only` is internal and invalid in a rule. A rule on `text` alone cannot stop keystrokes or a paste shortcut. Match the actual effect, including `key` and `hold` where appropriate. Cleanup and releases always work independently of the lists.
 

@@ -1223,6 +1223,13 @@ impl Step {
                 }
                 _ => return None,
             },
+            Update::KdeAction { command, .. } => {
+                use crate::control::kde::KdeCommand as K;
+                match command {
+                    K::OpenSettings | K::SearchStore | K::SetColorScheme => A::Launch,
+                    _ => A::Focus,
+                }
+            }
             _ => return None,
         };
         Some(Self {
@@ -1303,6 +1310,7 @@ fn step_disposition(
         Ok(
             ResultMsg::StillExported { .. }
             | ResultMsg::Skill { .. }
+            | ResultMsg::Listing(_)
             | ResultMsg::Executed { .. }
             | ResultMsg::Block(BlockOutcome::Completed { .. }),
         ) => D::Executed,

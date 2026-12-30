@@ -380,6 +380,33 @@ impl Owner {
                 if let Some(scope) = &scope {
                     scope.check(&work, false).await?;
                 }
+                // The user has to see which window a window command acts on.
+                if let ReviewPin::Desktop(ResolvedAction {
+                    step:
+                        ResolvedStep::Kde {
+                            command, window, ..
+                        },
+                    ..
+                }) = &pin
+                    && command.on_window()
+                    && frame.active_window.as_ref().map(|w| &w.id) != window.as_ref()
+                {
+                    return Err(ControlError::ReviewRejected(ReviewRejection::FocusChanged));
+                }
+                let mut prompt = prompt;
+                if let Update::KdeAction { command, .. } = &update
+                    && command.on_window()
+                    && let Some(window) = &frame.active_window
+                {
+                    let mut details = (*prompt.details).clone();
+                    details.application = gate::window_label(&window.title, window.app.as_deref());
+                    if details.application.is_none() {
+                        return Err(ControlError::InvalidRequest(
+                            "The window has no name to show for confirmation".into(),
+                        ));
+                    }
+                    prompt.details = std::sync::Arc::new(details);
+                }
                 work.present_review(
                     scene,
                     context,
@@ -525,7 +552,10 @@ impl Owner {
         self.job = Some(Box::pin(async move {
             let result = async {
                 if plan {
-                    return work.wait(work.overlay.present_hud(scene, context)).await;
+                    work.wait(work.overlay.present_hud(scene, context)).await?;
+                    // What comes next is judged on the screen as the user left it.
+                    work.capture(work.capture_request.clone()).await?;
+                    return Ok(());
                 }
                 if let Some(query) = probe {
                     work.wait(async { query.await.map_err(ControlError::ReviewRejected) })

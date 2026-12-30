@@ -261,6 +261,28 @@ impl Motor for ActionFeedback {
 }
 
 impl DesktopBackend for ActionFeedback {
+    fn kde_prepare<'a>(
+        &'a self,
+        command: crate::control::kde::KdeCommand,
+        argument: &'a str,
+        window: Option<&'a str>,
+    ) -> futures::future::BoxFuture<'a, Result<crate::desktop::kde::KdeStep, DesktopError>> {
+        self.desktop.kde_prepare(command, argument, window)
+    }
+    fn kde_run(
+        &self,
+        step: crate::desktop::kde::KdeStep,
+    ) -> futures::future::BoxFuture<'_, Result<crate::desktop::kde::KdeOutcome, DesktopError>> {
+        self.desktop.kde_run(step)
+    }
+    fn kde_query<'a>(
+        &'a self,
+        query: crate::control::kde::KdeQuery,
+        argument: &'a str,
+        filter: crate::desktop::kde::AppFilter,
+    ) -> futures::future::BoxFuture<'a, Result<serde_json::Value, DesktopError>> {
+        self.desktop.kde_query(query, argument, filter)
+    }
     fn chord_held_elsewhere(&self, chord: &[String]) -> bool {
         self.desktop.chord_held_elsewhere(chord)
     }

@@ -39,7 +39,7 @@ O nome é convertido em `enum` na entrada. A função de risco faz `match` sem c
 | Comando | Argumento | Risco | Alvo na política |
 |---|---|---|---|
 | `open_settings` | página conhecida | nenhum | `systemsettings` |
-| `window_minimize`, `window_maximize`, `window_tile_left`, `window_tile_right` | — | nenhum | janela ativa |
+| `window_minimize`, `window_maximize`, `window_restore`, `window_tile_left`, `window_tile_right` | — | nenhum | janela ativa |
 | `window_close` | — | sempre confirma | janela ativa |
 | `overview`, `show_desktop`, `desktop_next`, `desktop_previous` | — | nenhum | janela ativa |
 | `set_color_scheme` | esquema instalado | `RoutineEdit` | `systemsettings` |
