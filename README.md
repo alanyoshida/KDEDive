@@ -37,7 +37,8 @@ clique dele, o clique pode cair no lugar errado.
 O KDEDive lê a tela sem esconder o painel: o pedaço atrás dele é reconstruído a partir
 das próprias janelas, e as barras de título vêm do KWin. O painel não aparece nas imagens
 enviadas ao modelo. Se houver dúvida sobre o que está atrás dele, como uma janela com
-fundo desfocado, ele some por um instante, como antes.
+fundo desfocado ou um efeito do KWin ativo (Visão geral, lupa), ele some por um instante,
+como antes.
 
 O KWin só autoriza isso se todos os atalhos `.desktop` que abrem o KDEDive tiverem a linha
 `X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2`. O instalador já cria o atalho

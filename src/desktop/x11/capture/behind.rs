@@ -109,15 +109,17 @@ impl Capture {
         if self.gnome_wayland || !kwin::available() || !self.plain_pixels(conn) {
             return Err("windows behind the HUD unavailable".into());
         }
+        kwin::only_windows()?;
         let bounds = rect(b)?;
         let mut regions = Vec::new();
         let mut covers = Vec::new();
         for hud in huds.windows.iter().filter(|h| h.visible) {
-            let cover = hud.cover.as_ref().ok_or("HUD not drawn yet")?.seen();
+            let known = hud.cover.as_ref().ok_or("HUD not drawn yet")?;
+            let cover = known.seen();
             for area in cover.areas() {
                 regions.extend(rect(area)?.intersect(&bounds));
             }
-            covers.push((hud.id, cover));
+            covers.push((hud.id, known.grown, cover));
         }
         if regions.len() > PIECES {
             return Err("the HUD is in too many places".into());
@@ -142,20 +144,23 @@ impl Capture {
                 image.put_pixel(x as u32, y as u32, image::Rgba([red, green, blue, 255]));
             }
         }
-        // Nothing below may have moved, and the HUD may not have grown.
+        // Nothing below may have moved, and the HUD may not have grown, not even
+        // for a moment: the screen was read some time ago.
         for (&region, layers) in regions.iter().zip(&plans) {
             if self.layers(conn, huds, region)? != *layers {
                 return Err("windows behind the HUD changed during capture".into());
             }
         }
         let inside = |hud: &HudWindows| {
-            let cover = covers.iter().find(|(id, _)| *id == hud.id);
-            matches!((cover, &hud.cover), (Some((_, old)), Some(now)) if now.now.within(old))
+            let cover = covers.iter().find(|(id, ..)| *id == hud.id);
+            matches!((cover, &hud.cover), (Some((_, grown, old)), Some(now))
+                if now.grown == *grown && now.now.within(old))
         };
         let now = self.key.huds();
         if !now.windows.iter().filter(|h| h.visible).all(inside) {
             return Err("HUD moved during capture".into());
         }
+        kwin::only_windows()?;
         if output == (b.width, b.height) {
             return Ok(image);
         }
@@ -296,7 +301,8 @@ impl Capture {
             if let Some((client, inner)) = layer.framed
                 && !frames.contains_key(&layer.window)
             {
-                let (width, height, data) = kwin::window(client)?;
+                let (width, height, data) =
+                    kwin::window(client, (layer.area.width(), layer.area.height()))?;
                 if (width, height) != (layer.area.width(), layer.area.height()) {
                     return Err("KWin drew another window size".into());
                 }

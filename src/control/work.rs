@@ -387,6 +387,8 @@ impl Work {
         // Keep looking while it is still being drawn, up to a limit: a spinner or
         // a video never stops, and the model can then judge what it sees. Each
         // capture hides the HUD, so glance around it and capture only once.
+        // All the looking below shares one limit, and none of it outlives the task.
+        let limit = self.deadline().min(Instant::now() + STILL_LIMIT);
         let glance = || async {
             self.desktop
                 .glance(self.capture_request.clone())
@@ -398,6 +400,7 @@ impl Work {
                 Ok(first) => until_still(
                     first,
                     STILL_GLANCES,
+                    limit,
                     glance,
                     stopped_changing,
                     &self.ctx.cancellation_token,
@@ -418,6 +421,7 @@ impl Work {
             frame = until_still(
                 frame,
                 STILL_SAMPLES,
+                limit,
                 &capture,
                 |a, b| stopped_changing(&a.frame, &b.frame),
                 &self.ctx.cancellation_token,
@@ -1434,13 +1438,13 @@ const STILL_GLANCES: u32 = 5;
 async fn until_still<T, E, F: Future<Output = Result<T, E>>>(
     mut last: T,
     samples: u32,
+    limit: Instant,
     mut capture: impl FnMut() -> F,
     same: impl Fn(&T, &T) -> bool,
     cancel: &tokio_util::sync::CancellationToken,
 ) -> Result<T, E> {
-    let limit = tokio::time::Instant::now() + STILL_LIMIT;
     let mut alike = 1;
-    while alike < samples && tokio::time::Instant::now() < limit {
+    while alike < samples && Instant::now() < limit {
         tokio::select! {
             () = tokio::time::sleep(STILL_INTERVAL) => {}
             () = cancel.cancelled() => break,
@@ -1478,6 +1482,7 @@ mod settle_tests {
         let last = until_still(
             screens(0),
             super::STILL_SAMPLES,
+            tokio::time::Instant::now() + super::STILL_LIMIT,
             || {
                 taken += 1;
                 std::future::ready(Ok::<_, ()>(screens(taken)))
@@ -1507,6 +1512,25 @@ mod settle_tests {
         assert_eq!(taken, last);
         assert!(started.elapsed() >= super::STILL_LIMIT);
         assert!(started.elapsed() < super::STILL_LIMIT + super::STILL_INTERVAL * 2);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn looking_again_does_not_start_the_limit_over() {
+        let started = tokio::time::Instant::now();
+        let limit = started + std::time::Duration::from_millis(500);
+        let cancel = tokio_util::sync::CancellationToken::new();
+        // Two waits in a row on a video, as after a glance that failed.
+        for _ in 0..2 {
+            let mut taken = 0;
+            let next = || {
+                taken += 1;
+                std::future::ready(Ok::<_, ()>(taken))
+            };
+            until_still(0, 5, limit, next, |a, b| a == b, &cancel)
+                .await
+                .unwrap();
+        }
+        assert!(started.elapsed() < limit - started + super::STILL_INTERVAL);
     }
 
     #[test]

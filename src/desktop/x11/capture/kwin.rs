@@ -9,11 +9,37 @@ use super::*;
 /// A frame or two for KWin. After this the HUD is hidden as before.
 #[cfg(any(feature = "tray", feature = "wayland"))]
 const LIMIT: Duration = Duration::from_millis(400);
+/// Larger than any window on a real screen, in bytes. The portal has the same.
+#[cfg(any(feature = "tray", feature = "wayland"))]
+const IMAGE_LIMIT: usize = 128 * 1024 * 1024;
+/// Effects that leave every window where it is. The others can move, cover or
+/// recolor them, and then the windows' own pixels are not what the user sees.
+/// A dialog's parent only gets darker, and too many dialogs would hide the HUD.
+const HARMLESS: [&str; 5] = [
+    "blur",
+    "contrast",
+    "dialogparent",
+    "screenedge",
+    "startupfeedback",
+];
 static REFUSED: AtomicBool = AtomicBool::new(false);
 
 /// False once KWin said that this program may not capture windows.
 pub(super) fn available() -> bool {
     cfg!(any(feature = "tray", feature = "wayland")) && !REFUSED.load(Ordering::Relaxed)
+}
+
+/// An error while KWin shows something else than the windows in their places,
+/// such as the Overview or the magnifier.
+pub(super) fn only_windows() -> XResult<()> {
+    match other_view(&effects()?) {
+        Some(effect) => Err(format!("KWin effect {effect} is active").into()),
+        None => Ok(()),
+    }
+}
+
+fn other_view(active: &[String]) -> Option<&String> {
+    active.iter().find(|e| !HARMLESS.contains(&e.as_str()))
 }
 
 /// Bring any of the formats KWin can answer with to premultiplied alpha.
@@ -51,8 +77,20 @@ mod service {
 
     use super::*;
 
-    type Reply = Result<(u32, u32, Vec<u8>), String>;
-    type Request = (Window, mpsc::Sender<Reply>);
+    type Image = (u32, u32, Vec<u8>);
+    type Reply<T> = mpsc::Sender<Result<T, String>>;
+    enum Request {
+        /// A window and the bytes its image must have.
+        Image(Window, usize, Reply<Image>),
+        Effects(Reply<Vec<String>>),
+    }
+
+    #[derive(Default)]
+    struct Link {
+        bus: Option<zbus::Connection>,
+        /// The last image. KWin may still be sending it after the time limit.
+        reading: Option<tokio::task::AbortHandle>,
+    }
 
     // Captures run on threads that come and go. The bus connection stays here.
     static WORKER: LazyLock<Option<mpsc::Sender<Request>>> = LazyLock::new(|| {
@@ -66,37 +104,77 @@ mod service {
                 else {
                     return;
                 };
-                let mut bus = None;
-                while let Ok((window, reply)) = queue.recv() {
-                    let answer = runtime.block_on(async {
-                        tokio::time::timeout(LIMIT, ask(&mut bus, window))
-                            .await
-                            .unwrap_or_else(|_| Err("KWin did not answer in time".into()))
-                    });
-                    if answer.is_err() {
-                        bus = None;
+                let mut link = Link::default();
+                while let Ok(request) = queue.recv() {
+                    match request {
+                        Request::Image(window, size, reply) => {
+                            let answer = runtime.block_on(in_time(image(&mut link, window, size)));
+                            finish(&mut link, answer, &reply);
+                        }
+                        Request::Effects(reply) => {
+                            let answer = runtime.block_on(in_time(active(&mut link)));
+                            finish(&mut link, answer, &reply);
+                        }
                     }
-                    let _ = reply.send(answer.map_err(|e| e.to_string()));
                 }
             })
             .ok()
             .map(|_| requests)
     });
 
-    async fn ask(
-        bus: &mut Option<zbus::Connection>,
-        window: Window,
-    ) -> XResult<(u32, u32, Vec<u8>)> {
-        let bus = match bus {
+    async fn in_time<T>(work: impl Future<Output = XResult<T>>) -> XResult<T> {
+        tokio::time::timeout(LIMIT, work)
+            .await
+            .unwrap_or_else(|_| Err("KWin did not answer in time".into()))
+    }
+
+    fn finish<T>(link: &mut Link, answer: XResult<T>, reply: &Reply<T>) {
+        if answer.is_err() {
+            link.bus = None;
+        }
+        let _ = reply.send(answer.map_err(|e| e.to_string()));
+    }
+
+    async fn connect(bus: &mut Option<zbus::Connection>) -> XResult<&zbus::Connection> {
+        Ok(match bus {
             Some(bus) => bus,
             None => bus.insert(zbus::Connection::session().await?),
-        };
-        let (mut reader, writer) = io::pipe()?;
+        })
+    }
+
+    /// Keep one byte more than expected at most, which is enough to refuse the
+    /// image, and read on to the end: KWin should not meet a closed pipe.
+    pub(super) fn receive(mut from: impl io::Read, size: usize) -> io::Result<Vec<u8>> {
+        let mut data = Vec::new();
+        from.by_ref().take(size as u64 + 1).read_to_end(&mut data)?;
+        io::copy(&mut from, &mut io::sink())?;
+        Ok(data)
+    }
+
+    async fn active(link: &mut Link) -> XResult<Vec<String>> {
+        let answer = connect(&mut link.bus)
+            .await?
+            .call_method(
+                Some("org.kde.KWin"),
+                "/Effects",
+                Some("org.freedesktop.DBus.Properties"),
+                "Get",
+                &("org.kde.kwin.Effects", "activeEffects"),
+            )
+            .await?;
+        let effects: OwnedVariant = answer.body().deserialize()?;
+        Ok(Vec::try_from(effects)?)
+    }
+
+    async fn image(link: &mut Link, window: Window, size: usize) -> XResult<Image> {
+        if link.reading.as_ref().is_some_and(|r| !r.is_finished()) {
+            return Err("KWin is still sending the last window".into());
+        }
+        let bus = connect(&mut link.bus).await?;
+        let (reader, writer) = io::pipe()?;
         // KWin writes while it answers, so somebody has to read meanwhile.
-        let read = tokio::task::spawn_blocking(move || {
-            let mut data = Vec::new();
-            reader.read_to_end(&mut data).map(|_| data)
-        });
+        let read = tokio::task::spawn_blocking(move || receive(reader, size));
+        link.reading = Some(read.abort_handle());
         let answer = {
             let options = HashMap::from([
                 ("include-decoration", Variant::from(true)),
@@ -130,34 +208,95 @@ mod service {
         };
         let (width, height, stride) = (number("width")?, number("height")?, number("stride")?);
         let mut data = read.await??;
-        if width == 0 || stride != width * 4 || data.len() != stride as usize * height as usize {
+        let row = width.checked_mul(4);
+        if width == 0 || row != Some(stride) || data.len() != stride as usize * height as usize {
             return Err("unexpected KWin image size".into());
         }
         premultiplied(number("format")?, &mut data)?;
         Ok((width, height, data))
     }
 
-    pub fn window(window: Window) -> XResult<(u32, u32, Vec<u8>)> {
+    fn ask<T>(request: impl FnOnce(Reply<T>) -> Request) -> XResult<T> {
         let (reply, answer) = mpsc::channel();
-        WORKER
-            .as_ref()
-            .ok_or("no thread for KWin")?
-            .send((window, reply))?;
+        let worker = WORKER.as_ref().ok_or("no thread for KWin")?;
+        worker
+            .send(request(reply))
+            .map_err(|_| "no thread for KWin")?;
         Ok(answer.recv_timeout(LIMIT * 2)??)
+    }
+
+    pub fn window(window: Window, (width, height): (u32, u32)) -> XResult<Image> {
+        let size = (width as usize)
+            .checked_mul(height as usize)
+            .and_then(|pixels| pixels.checked_mul(4))
+            .filter(|&size| size <= IMAGE_LIMIT)
+            .ok_or("window too large to rebuild")?;
+        ask(|reply| Request::Image(window, size, reply))
+    }
+
+    pub fn effects() -> XResult<Vec<String>> {
+        ask(Request::Effects)
     }
 }
 
 #[cfg(any(feature = "tray", feature = "wayland"))]
+use service::effects;
+#[cfg(any(feature = "tray", feature = "wayland"))]
 pub(super) use service::window;
 
 #[cfg(not(any(feature = "tray", feature = "wayland")))]
-pub(super) fn window(_window: Window) -> XResult<(u32, u32, Vec<u8>)> {
+pub(super) fn window(_window: Window, _size: (u32, u32)) -> XResult<(u32, u32, Vec<u8>)> {
+    Err("built without D-Bus".into())
+}
+
+#[cfg(not(any(feature = "tray", feature = "wayland")))]
+fn effects() -> XResult<Vec<String>> {
     Err("built without D-Bus".into())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn effects_that_move_or_cover_windows_are_refused() {
+        let other = |names: &[&str]| {
+            let names: Vec<_> = names.iter().map(|n| n.to_string()).collect();
+            other_view(&names).cloned()
+        };
+        assert_eq!(other(&[]), None);
+        assert_eq!(other(&["blur", "contrast", "startupfeedback"]), None);
+        assert_eq!(other(&["blur", "overview"]).as_deref(), Some("overview"));
+        assert_eq!(other(&["zoom"]).as_deref(), Some("zoom"));
+        // An effect that nobody here has heard of is a doubt too.
+        assert_eq!(other(&["wobbly"]).as_deref(), Some("wobbly"));
+    }
+
+    #[cfg(any(feature = "tray", feature = "wayland"))]
+    #[test]
+    fn a_window_image_is_read_to_the_end_but_not_kept_whole() {
+        use std::io::Write as _;
+        let send = |sent: usize| {
+            let (reader, mut writer) = io::pipe().unwrap();
+            // More than the pipe holds, so this ends only if somebody reads.
+            let kwin = std::thread::spawn(move || writer.write_all(&vec![7; sent]));
+            let kept = service::receive(reader, 100_000).unwrap().len();
+            kwin.join().unwrap().unwrap();
+            kept
+        };
+        assert_eq!(send(100_000), 100_000);
+        assert_eq!(send(1_000_000), 100_001);
+        assert_eq!(send(10), 10);
+    }
+
+    #[cfg(any(feature = "tray", feature = "wayland"))]
+    #[test]
+    fn a_huge_window_is_refused_before_asking_kwin() {
+        for size in [(20_000, 20_000), (u32::MAX, u32::MAX)] {
+            let error = window(1, size).unwrap_err().to_string();
+            assert_eq!(error, "window too large to rebuild");
+        }
+    }
 
     #[test]
     fn every_kwin_format_ends_premultiplied() {
