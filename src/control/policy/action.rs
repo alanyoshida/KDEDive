@@ -21,6 +21,7 @@ pub enum ActionClass {
     LaunchApp,
     OpenUrl,
     StillExport,
+    KdeAction,
 }
 
 impl ActionClass {
@@ -134,6 +135,7 @@ impl PolicyAction {
             Self::Native(Step::FocusWindow(_)) => (Effect::DesktopInput, Class::FocusWindow),
             Self::Native(Step::LaunchApp(_)) => (Effect::DesktopInput, Class::LaunchApp),
             Self::Native(Step::OpenUrl(_)) => (Effect::DesktopInput, Class::OpenUrl),
+            Self::Native(Step::Kde { .. }) => (Effect::DesktopInput, Class::KdeAction),
             Self::Hold(_) => (Effect::DesktopInput, Class::Hold),
             Self::External(gesture) => (
                 Effect::ExternalInput,

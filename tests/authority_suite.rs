@@ -231,6 +231,42 @@ async fn lost_explicit_capture_monitor_never_falls_back_to_another_output() {
     }
 }
 
+/// Hides after one action, and the glances that came before the first of them.
+async fn hides_after_an_action(can_glance: bool, fail_capture: bool) -> (usize, usize) {
+    let io = Arc::new(Harness::default());
+    io.settles.store(true, Ordering::Relaxed);
+    io.can_glance.store(can_glance, Ordering::Relaxed);
+    let owner = io.start().await;
+    owner.observe(Default::default()).await.unwrap();
+    let action = envelope(&owner.status().await.unwrap());
+    io.fail_capture.store(fail_capture, Ordering::Relaxed);
+    io.trace.lock().unwrap().clear();
+    let key = Action::Key {
+        chord: vec!["Tab".into()],
+    };
+    owner.submit(action, Update::Ready(key)).await.unwrap();
+    let trace = io.trace.lock().unwrap();
+    let applied = trace.iter().position(|e| *e == "apply").unwrap();
+    let after = &trace[applied..];
+    (
+        after.iter().filter(|e| **e == "hide").count(),
+        after
+            .iter()
+            .take_while(|e| **e != "hide")
+            .filter(|e| **e == "glance")
+            .count(),
+    )
+}
+
+#[tokio::test]
+async fn waiting_for_a_still_screen_hides_the_hud_only_once() {
+    assert_eq!(hides_after_an_action(true, false).await, (1, 5));
+    // Without a way to look around the HUD every sample has to hide it.
+    assert_eq!(hides_after_an_action(false, false).await, (3, 1));
+    // A capture lost to a window that just opened gets one more chance.
+    assert_eq!(hides_after_an_action(true, true).await, (2, 5));
+}
+
 #[tokio::test]
 async fn elevated_target_uses_the_input_unavailable_wire_code_with_specific_detail() {
     use kdedive::session_events::{SessionEventStream, SessionFact};

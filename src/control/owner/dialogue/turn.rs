@@ -329,6 +329,7 @@ impl Owner {
         // A new request needs a new plan approval; tool results do not.
         if matches!(input, BrainInput::Text(_) | BrainInput::Audio(_)) {
             self.plan_approved = false;
+            self.plan_seen = None;
         }
         self.hud_command = match &input {
             BrainInput::Text(text)
@@ -643,6 +644,7 @@ impl Owner {
                     self.record_outcome(CommandOutcome::Planned)
                 }
                 Ok(ResultMsg::Nack { .. }) if self.pending.is_some() || reply.discovery => {}
+                Ok(ResultMsg::Listing(_) | ResultMsg::Skill { .. }) => {}
                 Ok(
                     ResultMsg::Verified(Evidence {
                         verdict: Verdict::Confirmed { .. },
@@ -675,7 +677,11 @@ impl Owner {
                 Err(error) => ResultMsg::Failed(error.to_string()),
             };
             #[cfg(unix)]
-            crate::debug_trace::note("resultado", &result.wire_payload().to_string());
+            match &result {
+                // Found applications stay out of the log.
+                ResultMsg::Listing(_) => crate::debug_trace::note("resultado", "lista"),
+                _ => crate::debug_trace::note("resultado", &result.wire_payload().to_string()),
+            }
             let frame = self.last.as_ref().filter(|_| {
                 !reply.still
                     && !reply.discovery
@@ -947,6 +953,8 @@ impl Owner {
                             | Update::Block(_)
                             | Update::Plan { .. }
                             | Update::Skill { .. }
+                            | Update::KdeAction { .. }
+                            | Update::KdeQuery { .. }
                     )
                     && let Ok(action) = serde_json::to_string(&update)
                 {
@@ -1623,6 +1631,7 @@ impl Owner {
         use crate::i18n::MsgKey;
         let key = match reason {
             "not_addressed" => MsgKey::SpeechNotAddressed,
+            "not_recognized" => MsgKey::SpeechNotRecognized,
             "check_failed" => MsgKey::CheckFailed,
             "check_timed_out" => MsgKey::TuiTimedOut,
             _ => return self.clear_voice(),
@@ -1636,7 +1645,12 @@ impl Owner {
                 .as_ref()
                 .unwrap()
                 .ignored("not_addressed", &check_text);
-            self.ignored_voice("not_addressed");
+            // With nothing transcribed there is nothing to have been addressed.
+            self.ignored_voice(if check_text.trim().is_empty() {
+                "not_recognized"
+            } else {
+                "not_addressed"
+            });
             return;
         }
         let token = CancellationToken::new();

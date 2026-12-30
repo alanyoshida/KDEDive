@@ -105,7 +105,8 @@ impl SafetyAdmission {
         let resolve_first = background
             || work.entry.is_some()
             || (!streaming_drag && *policy != Default::default())
-            || matches!(update, Update::SemanticAction { intent, .. } if intent.eq_ignore_ascii_case("launch_app"));
+            || matches!(update, Update::SemanticAction { intent, .. } if intent.eq_ignore_ascii_case("launch_app"))
+            || matches!(update, Update::KdeAction { .. });
         if !resolve_first && base == AdmissionDecision::Allow {
             base = self.advice(update, work, None).await?;
         }
@@ -286,6 +287,7 @@ impl SafetyAdmission {
             return Ok(AdmissionDecision::Block(code.label().into()));
         }
         let mandatory_review = mode == ExecutionMode::StepConfirm
+            || matches!(update, Update::KdeAction { command, .. } if command.always_confirms())
             || matches!(entry, Some(TextEntryEvidence::UnknownFocus { .. }))
             || (matches!(entry, Some(TextEntryEvidence::Unavailable))
                 && work.policy.requires_clear());

@@ -18,7 +18,7 @@ use kdedive::{
     control::{
         Action, ControlConfig, ControlHandle, ControlStatus, Envelope, Update, start_control,
     },
-    desktop::*,
+    desktop::{kde, *},
     models::*,
     overlay::*,
 };
@@ -61,6 +61,9 @@ pub struct Harness {
     pub preview_surface: FakeOverlay,
     pub retain_card: AtomicBool,
     pub keyboard_confirmation: AtomicBool,
+    pub can_exclude: AtomicBool,
+    /// KDE steps that ran, and the rules each query was given.
+    pub kde: Mutex<Vec<String>>,
     /// Another program's global shortcut, as "Ctrl+Shift+S".
     pub shortcut_taken: Mutex<Option<String>>,
     pub unsure: AtomicBool,
@@ -91,6 +94,10 @@ pub struct Harness {
     pub window: AtomicU64,
     pub entry: Option<TextEntryEvidence>,
     pub fail_capture: AtomicBool,
+    /// Show the effect of an action late, as a real desktop does.
+    pub settles: AtomicBool,
+    /// The screen can be watched around the HUD, without hiding it.
+    pub can_glance: AtomicBool,
     /// Capture works, but nothing can be injected, as on native Wayland today.
     pub capture_only: AtomicBool,
     pub stall_capture: AtomicBool,
@@ -197,6 +204,65 @@ pub fn envelope(status: &ControlStatus) -> Envelope {
 }
 
 impl DesktopBackend for Harness {
+    fn configure_exclusions(&self, apps: &[String]) -> Result<(), DesktopError> {
+        if apps.is_empty() || self.can_exclude.load(Ordering::SeqCst) {
+            Ok(())
+        } else {
+            Err(DesktopError::Unavailable(
+                "App exclusion coverage unavailable".into(),
+            ))
+        }
+    }
+
+    fn app_coverage(&self, _source: Rect, excluded: &[String]) -> AppCoverage {
+        if excluded.is_empty() || self.can_exclude.load(Ordering::SeqCst) {
+            AppCoverage::Covered
+        } else {
+            AppCoverage::Uncertain
+        }
+    }
+
+    fn kde_prepare<'a>(
+        &'a self,
+        command: kdedive::control::kde::KdeCommand,
+        argument: &'a str,
+        window: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<kde::KdeStep, DesktopError>> {
+        Box::pin(async move {
+            // Stands in for the real checks; the step only has to be recognisable.
+            Ok(kde::KdeStep::Store(format!(
+                "{} {argument} {}",
+                command.name(),
+                window.unwrap_or("-")
+            )))
+        })
+    }
+
+    fn kde_run(&self, step: kde::KdeStep) -> BoxFuture<'_, Result<kde::KdeOutcome, DesktopError>> {
+        Box::pin(async move {
+            let kde::KdeStep::Store(step) = step else {
+                unreachable!()
+            };
+            self.kde.lock().unwrap().push(step);
+            Ok(kde::KdeOutcome::Sent)
+        })
+    }
+
+    fn kde_query<'a>(
+        &'a self,
+        _query: kdedive::control::kde::KdeQuery,
+        argument: &'a str,
+        filter: kde::AppFilter,
+    ) -> BoxFuture<'a, Result<serde_json::Value, DesktopError>> {
+        Box::pin(async move {
+            self.kde
+                .lock()
+                .unwrap()
+                .push(format!("query {argument} blocked={:?}", filter.blocked));
+            Ok(serde_json::json!({"applications": []}))
+        })
+    }
+
     fn window_geometry(&self, id: u64) -> Option<WindowGeometry> {
         self.geometry.lock().unwrap().get(&id).copied()
     }
@@ -213,6 +279,18 @@ impl DesktopBackend for Harness {
                 .unwrap()
                 .pop_front()
                 .unwrap_or(CheckResult::Matched),
+        ))
+    }
+
+    fn settle_delay(&self) -> Duration {
+        Duration::from_millis(self.settles.load(Ordering::Relaxed).into())
+    }
+
+    fn glance(&self, _request: CaptureRequest) -> BoxFuture<'_, Option<image::RgbaImage>> {
+        self.log("glance");
+        let seen = self.can_glance.load(Ordering::Relaxed);
+        Box::pin(std::future::ready(
+            seen.then(|| image::RgbaImage::new(4, 4)),
         ))
     }
 

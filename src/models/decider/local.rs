@@ -376,6 +376,8 @@ fn risky(input: &RiskInput) -> bool {
         })
     };
     match &input.update {
+        Update::KdeAction { command, .. } => command.always_confirms(),
+        Update::KdeQuery { .. } => false,
         Update::SemanticAction {
             intent,
             target,

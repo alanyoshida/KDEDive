@@ -9,11 +9,13 @@ use thiserror::Error;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+pub(crate) mod cover;
 mod driver;
 pub mod fake;
 pub mod focus;
 mod geometry;
 pub mod index;
+pub mod kde;
 #[cfg(feature = "wayland")]
 pub mod kwin;
 
@@ -157,6 +159,13 @@ pub trait DesktopBackend: Send + Sync {
     /// Time a real desktop needs to show the effect of an action.
     fn settle_delay(&self) -> std::time::Duration {
         std::time::Duration::ZERO
+    }
+
+    /// Pixels that only tell whether the screen is still changing. A visible
+    /// HUD stays on the screen and is blanked in the result, which must never
+    /// reach a model. None when only a real capture can tell.
+    fn glance(&self, _request: CaptureRequest) -> BoxFuture<'_, Option<image::RgbaImage>> {
+        Box::pin(std::future::ready(None))
     }
 
     fn source_revision(&self, _observation_id: u64) -> u64 {
@@ -308,6 +317,26 @@ pub trait DesktopBackend: Send + Sync {
     /// shortcut instead of reaching the focused window.
     fn chord_held_elsewhere(&self, _chord: &[String]) -> bool {
         false
+    }
+    /// Check a KDE command and say exactly what would be sent.
+    fn kde_prepare<'a>(
+        &'a self,
+        _command: crate::control::kde::KdeCommand,
+        _argument: &'a str,
+        _window: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<kde::KdeStep, DesktopError>> {
+        Box::pin(async { Err(kde::unavailable()) })
+    }
+    fn kde_run(&self, _step: kde::KdeStep) -> BoxFuture<'_, Result<kde::KdeOutcome, DesktopError>> {
+        Box::pin(async { Err(kde::unavailable()) })
+    }
+    fn kde_query<'a>(
+        &'a self,
+        _query: crate::control::kde::KdeQuery,
+        _argument: &'a str,
+        _filter: kde::AppFilter,
+    ) -> BoxFuture<'a, Result<serde_json::Value, DesktopError>> {
+        Box::pin(async { Err(kde::unavailable()) })
     }
     fn text_entry_evidence(&self) -> BoxFuture<'_, Result<TextEntryEvidence, DesktopError>> {
         Box::pin(async { Ok(TextEntryEvidence::Unavailable) })

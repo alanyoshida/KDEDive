@@ -254,7 +254,19 @@ impl CompositeCapture {
         Err("incomplete opaque client coverage".into())
     }
 
-    fn contributing_shape(
+    /// The window of the running compositor that holds the screen.
+    pub(super) fn owner(&self, c: &RustConnection) -> XResult<Window> {
+        match c.get_selection_owner(self.manager)?.reply()?.owner {
+            x11rb::NONE => Err("compositor disappeared".into()),
+            owner => Ok(owner),
+        }
+    }
+
+    pub(super) fn has_alpha(&self, visual: Visualid) -> bool {
+        self.argb.iter().any(|(v, _)| *v == visual)
+    }
+
+    pub(super) fn contributing_shape(
         &self,
         c: &RustConnection,
         window: Window,
@@ -305,7 +317,7 @@ fn property_id(property: &xproto::GetPropertyReply, kind: AtomEnum) -> XResult<u
 }
 
 /// Remove only proven opaque pixels. The four remaining strips never overlap.
-fn subtract(gaps: &mut Vec<IntRect>, opaque: IntRect) {
+pub(super) fn subtract(gaps: &mut Vec<IntRect>, opaque: IntRect) {
     for i in (0..gaps.len()).rev() {
         let gap = gaps[i];
         if let Some(r) = gap.intersect(&opaque) {

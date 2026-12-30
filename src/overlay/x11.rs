@@ -40,8 +40,11 @@ use super::{
 };
 use crate::desktop::{
     InputSource,
+    cover::Cover,
     x11::{CANVAS_ATOM, HideHook, HudRegistration, PANEL_ATOM, PILL_ATOM, XInputSources, keyboard},
 };
+
+mod vanish;
 
 type XResult<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
@@ -81,6 +84,8 @@ pub(super) struct Windows {
     can_reconstruct: bool,
     target: Option<GetInputFocusReply>,
     registration: Option<HudRegistration>,
+    /// Where the Canvas has marks or shadows.
+    ink: Cover,
     sources: XInputSources,
     wake_rx: UnixStream,
     wake_tx: Arc<UnixStream>,
@@ -101,6 +106,17 @@ unsafe extern "C" {
 enum InputMask {
     Bounding,
     Exact(Option<InputShape>),
+}
+
+fn has_ink(image: &Pixmap, tile: Rect) -> bool {
+    let right = (tile.x as u32 + tile.width).min(image.width()) as usize;
+    let bottom = (tile.y as u32 + tile.height).min(image.height()) as usize;
+    let width = image.width() as usize;
+    (tile.y as usize..bottom).any(|y| {
+        image.pixels()[y * width + (tile.x as usize).min(right)..y * width + right]
+            .iter()
+            .any(|p| p.alpha() != 0)
+    })
 }
 
 impl InputMask {
@@ -601,6 +617,7 @@ impl Windows {
             can_reconstruct,
             target: None,
             registration: None,
+            ink: Cover::default(),
             sources,
         })
     }
@@ -673,6 +690,29 @@ impl Windows {
         Ok(self.conn.get_selection_owner(self.cm)?.reply()?.owner != x11rb::NONE)
     }
 
+    /// What to look for on the screen after hiding. None when a surface cannot
+    /// be told apart. The Canvas has shadows and thin strokes, so it leaves
+    /// first: a compositor that dropped the Pill has read its unmap already.
+    fn traces(&self) -> XResult<Option<Vec<vanish::Trace>>> {
+        if !vanish::readable(&self.conn, self.screen) {
+            return Ok(None);
+        }
+        let mut traces = Vec::new();
+        for layer in [&self.pill]
+            .into_iter()
+            .chain(self.panel_mapped.then_some(&self.panel))
+        {
+            let Some(backing) = &layer.backing else {
+                return Ok(None);
+            };
+            match vanish::Trace::new(&self.conn, self.root, backing.id.pixmap(), backing.bounds)? {
+                Some(trace) => traces.push(trace),
+                None => return Ok(None),
+            }
+        }
+        Ok(Some(traces))
+    }
+
     fn show(&mut self, visible: bool) -> XResult<()> {
         // Disarm before any unmap can fail. Re-arm only once all
         // surfaces and their stacking order have been restored.
@@ -682,6 +722,7 @@ impl Windows {
             self.presented_ms = None;
         }
         self.visible = false;
+        let mut traces = None;
         let pill = self.pill.window;
         let c = &self.conn;
         for window in [pill, self.panel.window] {
@@ -710,12 +751,17 @@ impl Windows {
                 self.input_mask.apply(c, pill)?.check()?;
             }
         } else {
+            // Any doubt about the pixels only costs the longer wait below.
+            if was_visible {
+                traces = self.traces().ok().flatten();
+            }
             if let Some(registration) = &self.registration {
                 registration.before_unmap(c)?;
             }
+            // The Pill goes last. See `traces`.
+            c.unmap_window(self.canvas.window)?.check()?;
             c.unmap_window(self.panel.window)?.check()?;
             c.unmap_window(self.pill.window)?.check()?;
-            c.unmap_window(self.canvas.window)?.check()?;
         }
         c.sync()?;
         self.visible = visible;
@@ -725,8 +771,19 @@ impl Windows {
                 // Allow the compositor or exposed clients to repaint before capture.
                 // Two frames were not always enough under KWin: a piece of the card
                 // was still in the capture that rechecks an approval.
-                let delay = if self.composited()? { 120 } else { 50 };
-                std::thread::sleep(Duration::from_millis(delay));
+                let composited = self.composited()?;
+                let limit = Duration::from_millis(if composited { 120 } else { 50 });
+                let started = Instant::now();
+                let watched = traces.is_some() && composited;
+                match traces {
+                    Some(traces) if composited => vanish::wait(c, self.root, &traces, limit),
+                    _ => std::thread::sleep(limit),
+                }
+                tracing::debug!(
+                    watched,
+                    waited_ms = started.elapsed().as_millis() as u64,
+                    "HUD hidden for capture"
+                );
                 c.sync()?;
             }
             if let Some(registration) = &self.registration {
@@ -1514,7 +1571,44 @@ impl Windows {
         }])
     }
 
+    /// Tell captures where the HUD is before it grows and after it shrinks.
     fn commit_frame(
+        &mut self,
+        update: DrawUpdate<'_>,
+        update_input: bool,
+    ) -> Result<(), OverlayError> {
+        let whole = Rect {
+            x: 0,
+            y: 0,
+            ..update.workspace
+        };
+        let empty = Cover::new(whole.width, whole.height);
+        if !self.ink.same_size(&empty) {
+            self.ink = empty;
+        }
+        if let Some(canvas) = update.canvas {
+            for &area in update.damage.unwrap_or(&[whole]) {
+                self.ink.update(area, |tile| has_ink(canvas, tile));
+            }
+        } else if update.damage.is_none() {
+            self.ink = Cover::new(whole.width, whole.height);
+        }
+        let mut cover = self.ink.clone();
+        cover.add(update.pill_bounds);
+        if let Some((_, bounds)) = update.panel {
+            cover.add(bounds);
+        }
+        if let Some(registration) = &self.registration {
+            registration.covers(&cover, false);
+        }
+        self.paint_frame(update, update_input)?;
+        if let Some(registration) = &self.registration {
+            registration.covers(&cover, true);
+        }
+        Ok(())
+    }
+
+    fn paint_frame(
         &mut self,
         update: DrawUpdate<'_>,
         update_input: bool,

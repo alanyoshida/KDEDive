@@ -9,6 +9,7 @@ Terminal=false
 Categories=Utility;Accessibility;
 Keywords=voz;assistente;microfone;automação;
 Actions=stop;
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2
 
 [Desktop Action stop]
 Name=Parar o KDEDive

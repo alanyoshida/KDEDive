@@ -1,4 +1,5 @@
 //! Restrictions on an individual proposed effect. Cleanup bypasses evaluation.
+use crate::control::kde::KdeCommand;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tokio::time::Instant;
@@ -198,6 +199,11 @@ impl PolicyRequest {
             PolicyAction::PressButton { binding, .. } => return identity(&binding.application),
             PolicyAction::Native(ResolvedStep::LaunchApp(app)) => return identity(app),
             PolicyAction::Native(ResolvedStep::OpenUrl(_)) => return None,
+            PolicyAction::Native(ResolvedStep::Kde { command, .. })
+                if command.application().is_some() =>
+            {
+                return command.application();
+            }
             PolicyAction::Native(ResolvedStep::FocusWindow(_)) => self.destination.as_ref(),
             _ if self.action.targets_point() => evidence.hit.as_ref(),
             _ => evidence.foreground.as_ref(),
@@ -249,6 +255,15 @@ impl PolicyGate {
             )
             && (self.settings.allowed_apps.is_empty()
                 || self.settings.allowed_apps.iter().any(|rule| rule == app))
+    }
+
+    /// The app rules a search result has to respect.
+    pub(super) fn app_rules(&self, state: &PolicyState) -> (Vec<String>, Vec<String>) {
+        let denied = self.settings.denied_apps.iter();
+        (
+            self.settings.allowed_apps.clone(),
+            denied.chain(&state.config.denied_apps).cloned().collect(),
+        )
     }
 
     pub(super) fn has_app_rules(&self, state: &PolicyState) -> bool {
@@ -426,7 +441,18 @@ impl PolicyGate {
                 return Err(PolicyReason::AppNotAllowed);
             }
         }
-        if self.settings.denied_actions.contains(&class) || config.denied_actions.contains(&class) {
+        // Opening Settings or Discover is also starting an application.
+        let launch = matches!(
+            &request.action,
+            PolicyAction::Native(ResolvedStep::Kde {
+                command: KdeCommand::OpenSettings | KdeCommand::SearchStore,
+                ..
+            })
+        )
+        .then_some(ActionClass::LaunchApp);
+        let classes = [Some(class), launch];
+        let listed = |rules: &[ActionClass]| classes.iter().flatten().any(|c| rules.contains(c));
+        if listed(&self.settings.denied_actions) || listed(&config.denied_actions) {
             return Err(PolicyReason::ActionNotAllowed);
         }
         let allowed = &self.settings.allowed_apps;
@@ -453,8 +479,8 @@ impl PolicyGate {
                 require_review: true,
                 ..
             }
-        ) || self.settings.review_actions.contains(&class)
-            || config.review_actions.contains(&class)
+        ) || listed(&self.settings.review_actions)
+            || listed(&config.review_actions)
         {
             return Ok(PolicyDecision::RequireReview {
                 source: ReviewSource::LocalPolicy,

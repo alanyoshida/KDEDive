@@ -115,6 +115,8 @@ impl Trace {
                     Update::StillExport => "still_export",
                     Update::Plan { .. } => "plan",
                     Update::Skill { .. } => "skill",
+                    Update::KdeAction { .. } => "kde_action",
+                    Update::KdeQuery { .. } => "kde_query",
                 };
                 self.write(format_args!(
                     "event={kind} command_id={} seq={}",

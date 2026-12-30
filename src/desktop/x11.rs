@@ -7,7 +7,7 @@ mod input;
 pub(crate) mod keyboard;
 mod windows;
 
-use std::sync::Mutex;
+use std::{sync::Mutex, time::Duration};
 
 use x11rb::{
     connection::Connection,
@@ -18,6 +18,7 @@ use x11rb::{
     rust_connection::RustConnection,
 };
 
+use super::cover::Cover;
 use super::{
     driver::{Action, Held},
     *,
@@ -99,7 +100,32 @@ struct HudWindows {
     panel: Option<Window>,
     visible: bool,
     composited: bool,
+    /// Where the HUD can be seen. None until it has drawn.
+    cover: Option<HudCover>,
     hook: HideHook,
+}
+
+/// KWin repaints within this time, so what the HUD painted before that is gone.
+const REPAINTED: Duration = Duration::from_millis(120);
+
+#[derive(Clone, Default)]
+struct HudCover {
+    now: Cover,
+    /// Larger covers, and when the HUD stopped painting them.
+    past: Vec<(Instant, Cover)>,
+}
+
+impl HudCover {
+    /// Everything of the HUD that may still be on the screen.
+    fn seen(&self) -> Cover {
+        let mut seen = self.now.clone();
+        for (since, past) in &self.past {
+            if since.elapsed() < REPAINTED && past.same_size(&seen) {
+                seen.merge(past);
+            }
+        }
+        seen
+    }
 }
 
 impl HudWindows {
@@ -188,6 +214,7 @@ impl HudRegistration {
             panel,
             visible: false,
             composited: compositor,
+            cover: None,
             hook,
         });
         Self { id, screen }
@@ -263,6 +290,30 @@ impl HudRegistration {
         self.update(|_| {});
     }
 
+    /// What the HUD paints. Called before each frame, and again when it is
+    /// `drawn`: a capture between the two sees the old and the new cover.
+    pub(crate) fn covers(&self, cover: &Cover, drawn: bool) {
+        let mut registry = HUD.lock().unwrap();
+        let Some(hud) = registry.windows.iter_mut().find(|h| h.id == self.id) else {
+            return;
+        };
+        let known = hud.cover.get_or_insert_default();
+        known.past.retain(|(since, _)| since.elapsed() < REPAINTED);
+        if known.now == *cover {
+            return;
+        }
+        if !drawn {
+            let mut both = cover.clone();
+            if both.same_size(&known.now) {
+                both.merge(&known.now);
+            }
+            known.now = both;
+        } else {
+            let old = std::mem::replace(&mut known.now, cover.clone());
+            known.past.push((Instant::now(), old));
+        }
+    }
+
     pub(crate) fn compositor(&self, present: bool) {
         // Losing the compositor after a guarded Hide must force a real hide.
         self.update(|h| h.composited |= present);
@@ -295,6 +346,7 @@ pub struct X11Desktop {
     input: Option<Arc<input::Worker>>,
     topology: Arc<Mutex<Topology>>,
     capture: Arc<capture::Captures>,
+    kde: Arc<super::kde::Kde>,
     capabilities: Capabilities,
     semantics: Option<Arc<semantic::SemanticCoordinator>>,
 }
@@ -329,6 +381,7 @@ impl X11Desktop {
             input,
             topology: Arc::default(),
             capture: Arc::new(capture),
+            kde: Arc::default(),
             capabilities,
             semantics: semantic::platform(Instant::now()).map(Arc::new),
         })
@@ -728,6 +781,9 @@ fn scale(w: u16, mm_w: u32, h: u16, mm_h: u32) -> f64 {
 }
 
 impl Driver for X11Desktop {
+    fn kde(&self) -> Option<&super::kde::Kde> {
+        Some(&self.kde)
+    }
     fn chord_held_elsewhere(&self, chord: &[String]) -> bool {
         crate::audio::ptt::chord_held_elsewhere(&self.conn, self.root, chord)
     }
@@ -755,6 +811,11 @@ impl Driver for X11Desktop {
     }
     fn capture(&self, bounds: Rect) -> Result<RgbaImage, DesktopError> {
         self.capture_scaled(bounds, (bounds.width, bounds.height))
+    }
+    fn glance(&self, bounds: Rect) -> Result<Option<RgbaImage>, DesktopError> {
+        self.capture
+            .glance(&self.conn, self.screen, bounds)
+            .map_err(backend)
     }
     fn retire_native_captures(&self) {
         self.capture.retire(&self.conn);
@@ -1827,6 +1888,10 @@ mod tests {
             .composited
             .then(|| desktop.capture(BOUNDS))
             .transpose()?;
+        // With a second worker, the open panel of the first leaves no free area.
+        if hud.composited && key.huds().windows.len() == 1 {
+            verify_glance(c, desktop, &hud)?;
+        }
         overlay.toggle_quick_panel();
         overlay.present_hud(scene, Default::default()).await?;
         assert_eq!(
@@ -1871,6 +1936,35 @@ mod tests {
         expected.sort_unstable();
         seen.sort_unstable();
         assert_eq!(seen, expected, "HUD unmaps");
+        Ok(())
+    }
+
+    /// A glance leaves the HUD on the screen and out of the comparison.
+    fn verify_glance(c: &RustConnection, desktop: &X11Desktop, hud: &HudWindows) -> XResult<()> {
+        let glance = |bounds| Driver::glance(desktop, bounds);
+        let pill = c.get_geometry(hud.pill)?.reply()?;
+        let raw = x11rb::image::Image::get(c, desktop.root, 0, 0, 640, 240)?.0;
+        let image = glance(BOUNDS)?.expect("most of the screen is free");
+        let columns = pill.x as u32..pill.x as u32 + u32::from(pill.width);
+        let rows = pill.y as u32..pill.y as u32 + u32::from(pill.height);
+        let (inside, outside): (Vec<_>, Vec<_>) = image
+            .enumerate_pixels()
+            .filter(|&(x, y, _)| raw.get_pixel(x as u16, y as u16) & 0xffffff != 0)
+            .partition(|(x, y, _)| columns.contains(x) && rows.contains(y));
+        assert!(!inside.is_empty() && inside.iter().all(|(_, _, p)| p.0 == [0, 0, 0, 255]));
+        assert!(!outside.is_empty() && outside.iter().all(|(_, _, p)| p.0 != [0, 0, 0, 255]));
+        // Nothing useful is left of an area that the HUD covers.
+        let covered = Rect {
+            x: pill.x.into(),
+            y: pill.y.into(),
+            width: pill.width.into(),
+            height: pill.height.into(),
+        };
+        assert!(glance(covered)?.is_none());
+        assert_eq!(
+            c.get_window_attributes(hud.pill)?.reply()?.map_state,
+            MapState::VIEWABLE
+        );
         Ok(())
     }
 

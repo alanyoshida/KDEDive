@@ -14,6 +14,7 @@ mod canvas;
 pub mod claim;
 mod execution;
 mod gate;
+pub mod kde;
 pub(crate) use gate::TextFieldContext;
 mod hold;
 mod instant;
@@ -513,6 +514,18 @@ pub enum Update {
     Skill {
         name: String,
     },
+    /// One command of the closed KDE list.
+    KdeAction {
+        command: kde::KdeCommand,
+        #[serde(default)]
+        argument: String,
+    },
+    /// A read of the KDE state; changes nothing.
+    KdeQuery {
+        query: kde::KdeQuery,
+        #[serde(default)]
+        argument: String,
+    },
 }
 
 impl std::fmt::Debug for Update {
@@ -528,6 +541,8 @@ impl std::fmt::Debug for Update {
             Self::SemanticAction { .. } => "Update::SemanticAction",
             Self::Plan { .. } => "Update::Plan",
             Self::Skill { .. } => "Update::Skill",
+            Self::KdeAction { .. } => "Update::KdeAction",
+            Self::KdeQuery { .. } => "Update::KdeQuery",
         })
     }
 }
@@ -644,6 +659,12 @@ pub enum ResolvedStep {
     LaunchApp(String),
     OpenUrl(String),
     FocusWindow(String),
+    /// `window` is the one that had the focus when the step was admitted.
+    Kde {
+        command: kde::KdeCommand,
+        argument: String,
+        window: Option<String>,
+    },
 }
 
 impl std::fmt::Debug for ResolvedStep {
@@ -660,6 +681,7 @@ impl std::fmt::Debug for ResolvedStep {
             Self::LaunchApp { .. } => "ResolvedStep::LaunchApp",
             Self::OpenUrl { .. } => "ResolvedStep::OpenUrl",
             Self::FocusWindow { .. } => "ResolvedStep::FocusWindow",
+            Self::Kde { .. } => "ResolvedStep::Kde",
         })
     }
 }
@@ -697,6 +719,16 @@ pub enum Gate {
     Block(Reason),
 }
 
+/// Kept out of logs: it can list the user's applications.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Listing(pub serde_json::Value);
+
+impl std::fmt::Debug for Listing {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Listing(..)")
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ResultMsg {
     StillExported {
@@ -707,6 +739,8 @@ pub enum ResultMsg {
     Skill {
         instructions: String,
     },
+    /// What a KDE query found, for the model alone.
+    Listing(Listing),
     Planned {
         observation_id: u64,
         preview: Option<ConfirmPreview>,
@@ -749,6 +783,7 @@ impl ResultMsg {
             }),
             Self::Block(outcome) => json!({"status":"block", "outcome":outcome}),
             Self::Skill { instructions } => json!({"status":"ok", "instructions":instructions}),
+            Self::Listing(Listing(found)) => json!({"status":"ok", "result":found}),
             Self::Planned { observation_id, .. } => json!({
                 "status":"planned", "observation_id":observation_id
             }),

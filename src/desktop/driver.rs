@@ -209,6 +209,11 @@ pub(super) trait Driver: Clone + Send + Sync + 'static {
         ))
     }
 
+    /// See `DesktopBackend::glance`.
+    fn glance(&self, _bounds: Rect) -> Result<Option<RgbaImage>, DesktopError> {
+        Ok(None)
+    }
+
     /// Request retirement without blocking. Report completion, including
     /// pending native callbacks, through native_captures_idle.
     fn retire_native_captures(&self) {}
@@ -299,6 +304,10 @@ pub(super) trait Driver: Clone + Send + Sync + 'static {
     }
     fn chord_held_elsewhere(&self, _chord: &[String]) -> bool {
         false
+    }
+    /// The KDE command runner, on desktops that have one.
+    fn kde(&self) -> Option<&super::kde::Kde> {
+        None
     }
     fn text_entry_evidence(
         &self,
@@ -1024,6 +1033,29 @@ impl<D: Driver> DesktopBackend for D {
         Driver::settle_delay(self)
     }
 
+    fn glance(&self, request: CaptureRequest) -> BoxFuture<'_, Option<RgbaImage>> {
+        let worker = CaptureWorker(self.core().capture_workers.clone());
+        worker.0.send_modify(|workers| *workers += 1);
+        let driver = self.clone();
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || {
+                let _worker = worker;
+                let bounds = CoordinateMapper::new(driver.monitors().ok()?)
+                    .ok()?
+                    .bounds(request.monitor_id.as_deref())
+                    .ok()?;
+                let covered = driver.app_coverage(bounds, driver.core().excluded_apps());
+                if covered != AppCoverage::Covered {
+                    return None;
+                }
+                Driver::glance(&driver, bounds).ok().flatten()
+            })
+            .await
+            .ok()
+            .flatten()
+        })
+    }
+
     fn supports_hold(&self) -> bool {
         let caps = self.caps();
         self.supports_bounded_hold()
@@ -1244,6 +1276,40 @@ impl<D: Driver> DesktopBackend for D {
 
     fn chord_held_elsewhere(&self, chord: &[String]) -> bool {
         Driver::chord_held_elsewhere(self, chord)
+    }
+
+    fn kde_prepare<'a>(
+        &'a self,
+        command: crate::control::kde::KdeCommand,
+        argument: &'a str,
+        window: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<super::kde::KdeStep, DesktopError>> {
+        Box::pin(async move {
+            let kde = Driver::kde(self).ok_or_else(super::kde::unavailable)?;
+            kde.prepare(command, argument, window).await
+        })
+    }
+
+    fn kde_run(
+        &self,
+        step: super::kde::KdeStep,
+    ) -> BoxFuture<'_, Result<super::kde::KdeOutcome, DesktopError>> {
+        Box::pin(async move {
+            let kde = Driver::kde(self).ok_or_else(super::kde::unavailable)?;
+            kde.run(step).await
+        })
+    }
+
+    fn kde_query<'a>(
+        &'a self,
+        query: crate::control::kde::KdeQuery,
+        argument: &'a str,
+        filter: super::kde::AppFilter,
+    ) -> BoxFuture<'a, Result<serde_json::Value, DesktopError>> {
+        Box::pin(async move {
+            let kde = Driver::kde(self).ok_or_else(super::kde::unavailable)?;
+            kde.query(query, argument, filter).await
+        })
     }
 
     fn text_entry_evidence(&self) -> BoxFuture<'_, Result<TextEntryEvidence, DesktopError>> {

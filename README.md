@@ -32,6 +32,17 @@ O item **Mouse pausa as ações** no menu faz o movimento voltar a pausar. O
 agente usa o mesmo ponteiro que você: se o mouse se mover no instante de um
 clique dele, o clique pode cair no lugar errado.
 
+## O painel durante as capturas
+
+O KDEDive lê a tela sem esconder o painel: o pedaço atrás dele é reconstruído a partir
+das próprias janelas, e as barras de título vêm do KWin. O painel não aparece nas imagens
+enviadas ao modelo. Se houver dúvida sobre o que está atrás dele, como uma janela com
+fundo desfocado, ele some por um instante, como antes.
+
+O KWin só autoriza isso se todos os atalhos `.desktop` que abrem o KDEDive tiverem a linha
+`X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2`. O instalador já cria o atalho
+com ela.
+
 ## Se o KDEDive não abrir
 
 Em uma sessão Wayland, o KDEDive avisa que precisa do **Plasma (X11)**. Se ele
@@ -54,6 +65,45 @@ Abra as Configurações do Sistema e vá em Gerenciamento de janelas.
 
 Vale já no próximo pedido. Uma skill sua com o mesmo nome de uma que vem junto a
 substitui. Skills não desligam confirmações nem bloqueios.
+
+## Comandos do KDE
+
+No Plasma 6, o modelo pode fazer algumas coisas direto, sem clicar na tela. A
+lista é fechada; o que não está nela ele continua fazendo pela tela.
+
+| Comando | O que faz | Confirmação |
+| --- | --- | --- |
+| `open_settings` | Abre uma página das Configurações do Sistema | Não |
+| `window_minimize`, `window_maximize`, `window_restore`, `window_tile_left`, `window_tile_right` | Age na janela ativa | Não |
+| `window_close` | Fecha a janela ativa | Sempre |
+| `overview`, `show_desktop`, `desktop_next`, `desktop_previous` | Visão geral e áreas de trabalho | Não |
+| `set_color_scheme` | Aplica um esquema de cores já instalado | No modo padrão, sim |
+| `search_store` | Abre o Discover pesquisando um texto; não instala nada | Não |
+
+"Não" vale para o modo de permissão padrão e os que confirmam menos. No modo
+que confirma cada passo, todos pedem confirmação, e a simulação não executa nada.
+O texto de `search_store` vai para o Discover, que pode consultar as fontes de
+software configuradas na internet.
+
+Há também três consultas, que só leem: as páginas de configuração, os esquemas
+de cores e os aplicativos instalados. **O que a consulta encontra (por exemplo,
+identificador, nome e categorias dos aplicativos) vai para o provedor do
+modelo.** O resultado não é gravado nos registros. Aplicativos em
+`excluded_apps`, `denied_apps` ou fora de `allowed_apps` não aparecem.
+
+Para desligar os comandos, ponha no arquivo de configuração:
+
+```toml
+[policy]
+denied_actions = ["kde_action"]
+```
+
+Para `open_settings` e `search_store`, as regras de `launch_app` também valem.
+Um avaliador externo que não conheça `kde_action` recusa o pedido.
+As consultas não têm chave própria para desligar. Clientes MCP não têm acesso a
+comandos nem a consultas. São usados `systemsettings`, `kcmshell6`,
+`plasma-discover`, `plasma-apply-colorscheme`, `wmctrl` e os atalhos globais do
+KWin.
 
 ## Atalhos de outros programas
 

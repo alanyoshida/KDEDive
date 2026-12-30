@@ -122,6 +122,11 @@ fn update(value: &mut Update) -> Result<(), HostError> {
                 _ => {}
             }
         }
+        Update::KdeAction { .. } | Update::KdeQuery { .. } => {
+            return Err(HostError::Invalid(
+                "KDE commands are not available to clients".into(),
+            ));
+        }
         _ => {}
     }
     ControlValidation::update(value)?;

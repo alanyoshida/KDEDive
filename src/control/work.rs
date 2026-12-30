@@ -1,5 +1,6 @@
 //! One in-flight operation. Only the owner polls this future, so cancellation
 //! never leaves a detached task able to inject input into a later generation.
+use crate::desktop::kde::KdeOutcome;
 use std::future::Future;
 use tokio_util::sync::CancellationToken;
 
@@ -383,12 +384,40 @@ impl Work {
                 () = self.ctx.cancellation_token.cancelled() => {}
             }
         }
-        let mut frame = capture().await?;
         // Keep looking while it is still being drawn, up to a limit: a spinner or
-        // a video never stops, and the model can then judge what it sees.
-        if !settle.is_zero() {
+        // a video never stops, and the model can then judge what it sees. Each
+        // capture hides the HUD, so glance around it and capture only once.
+        let glance = || async {
+            self.desktop
+                .glance(self.capture_request.clone())
+                .await
+                .ok_or(())
+        };
+        let still_around_hud = || async {
+            match glance().await {
+                Ok(first) => until_still(
+                    first,
+                    STILL_GLANCES,
+                    glance,
+                    stopped_changing,
+                    &self.ctx.cancellation_token,
+                )
+                .await
+                .is_ok(),
+                Err(()) => false,
+            }
+        };
+        let glanced = !settle.is_zero() && still_around_hud().await;
+        let mut frame = capture().await;
+        // A window can still open between the last glance and the capture.
+        if glanced && frame.is_err() && still_around_hud().await {
+            frame = capture().await;
+        }
+        let mut frame = frame?;
+        if !settle.is_zero() && !glanced {
             frame = until_still(
                 frame,
+                STILL_SAMPLES,
                 &capture,
                 |a, b| stopped_changing(&a.frame, &b.frame),
                 &self.ctx.cancellation_token,
@@ -679,6 +708,11 @@ impl Work {
                     }
                 }
             }
+            Update::KdeAction { command, argument } => ResolvedStep::Kde {
+                command: *command,
+                argument: argument.clone(),
+                window: frame.active_window.as_ref().map(|w| w.id.clone()),
+            },
             Update::Block(_) => {
                 return Err(ControlError::InvalidRequest(
                     "Action block resolution pending scheduler integration".into(),
@@ -1172,6 +1206,59 @@ impl Work {
                     _ => return Ok(ResultMsg::Failed("Unsupported semantic action".into())),
                 }
             }
+            Update::KdeAction { command, argument } => {
+                let attempt = self.attempt.clone().expect("admitted step");
+                // The window the policy and the user saw, not the one now.
+                let Some(policy::PolicyAction::Native(ResolvedStep::Kde { window, .. })) =
+                    attempt.bound.get().map(|b| &b.request().action)
+                else {
+                    return Err(attempt.refuse(RefusalCode::StaleTarget));
+                };
+                let prepared = self
+                    .wait(
+                        self.desktop
+                            .kde_prepare(command, &argument, window.as_deref()),
+                    )
+                    .await;
+                let step = match prepared {
+                    Ok(step) => step,
+                    Err(ControlError::Desktop(DesktopError::Unavailable(reason))) => {
+                        return Ok(ResultMsg::Failed(reason));
+                    }
+                    Err(error) => return Err(error),
+                };
+                // These act on whatever has the focus when they run, and the frame
+                // at hand may be as old as the confirmation card.
+                if command.on_window() {
+                    before = self.capture(self.capture_request.clone()).await?;
+                    id = before.observation_id;
+                    if before.active_window.as_ref().map(|w| &w.id) != window.as_ref() {
+                        return Err(attempt.refuse(RefusalCode::StaleTarget));
+                    }
+                }
+                self.before_native(&before, None, None).await?;
+                let outcome = self.wait(self.desktop.kde_run(step)).await?;
+                attempt.mark(id, DispatchDisposition::Dispatched);
+                let receipt = Receipt {
+                    observation_id: id,
+                    started_at,
+                    completed_at: Instant::now(),
+                };
+                if let KdeOutcome::Applied(reason) = outcome {
+                    // The model and the next action need the screen as it is now.
+                    let observation_id = match self.after(receipt).await {
+                        Ok(frame) => frame.observation_id,
+                        Err(failure) => return Ok(failure),
+                    };
+                    return Ok(ResultMsg::Verified(Evidence {
+                        observation_id,
+                        verdict: Verdict::Confirmed { reason },
+                        elapsed: started_at.elapsed(),
+                    }));
+                }
+                effect = "The requested KDE action changed the screen.".into();
+                (receipt, Some(before.bounds))
+            }
             Update::Ready(Action::Key { chord }) => {
                 (self.apply(&before, Primitive::Key { chord }).await?, None)
             }
@@ -1338,18 +1425,22 @@ const STILL_INTERVAL: Duration = Duration::from_millis(150);
 const STILL_LIMIT: Duration = Duration::from_secs(4);
 /// Captures in a row that must look alike before the screen counts as still.
 const STILL_SAMPLES: u32 = 3;
+/// Glances do not spend time hiding the HUD. More of them keep the watch as
+/// long as it was, so an app that is slow to open is not missed.
+const STILL_GLANCES: u32 = 5;
 
 /// Sample the screen until it stops changing and hand on the latest capture.
 /// Nothing goes to the model from here; only the last one does.
 async fn until_still<T, E, F: Future<Output = Result<T, E>>>(
     mut last: T,
+    samples: u32,
     mut capture: impl FnMut() -> F,
     same: impl Fn(&T, &T) -> bool,
     cancel: &tokio_util::sync::CancellationToken,
 ) -> Result<T, E> {
     let limit = tokio::time::Instant::now() + STILL_LIMIT;
     let mut alike = 1;
-    while alike < STILL_SAMPLES && tokio::time::Instant::now() < limit {
+    while alike < samples && tokio::time::Instant::now() < limit {
         tokio::select! {
             () = tokio::time::sleep(STILL_INTERVAL) => {}
             () = cancel.cancelled() => break,
@@ -1386,6 +1477,7 @@ mod settle_tests {
         let cancel = tokio_util::sync::CancellationToken::new();
         let last = until_still(
             screens(0),
+            super::STILL_SAMPLES,
             || {
                 taken += 1;
                 std::future::ready(Ok::<_, ()>(screens(taken)))

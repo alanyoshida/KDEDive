@@ -86,6 +86,8 @@ impl ControlValidation {
             ),
             Update::Delta(text) | Update::Cancelled(text) => nonblank(text),
             Update::Skill { name } => nonblank(name),
+            Update::KdeAction { command, argument } => command.check_argument(argument),
+            Update::KdeQuery { query, argument } => query.check_argument(argument),
             Update::Ready(action) => Self::action(action),
             Update::Block(block) => Self::action_block(block),
             Update::SemanticAction {
