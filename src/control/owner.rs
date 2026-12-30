@@ -2400,6 +2400,22 @@ impl Owner {
             self.respond(reply, rejected);
             return;
         }
+        if from_brain
+            && self.plan_approved
+            && focus_left_the_plan(
+                self.plan_seen.as_ref(),
+                envelope.observation_id,
+                self.last
+                    .as_ref()
+                    .and_then(|frame| frame.active_window.as_ref())
+                    .map(|window| window.id.as_str()),
+                &update,
+            )
+        {
+            let refusal = self.nack("The focused window changed since you sent the plan");
+            self.respond(reply, Ok(refusal));
+            return;
+        }
         let still = matches!(update, Update::StillExport)
             && from_brain
             && reply.tool.is_some()
@@ -3232,5 +3248,56 @@ fn chords(update: &Update) -> Vec<&[String]> {
             })
             .collect(),
         _ => Vec::new(),
+    }
+}
+
+/// A screen that looks the same keeps its id when the focus moves, so a window
+/// command chosen on the plan's frame is checked against the plan's window.
+fn focus_left_the_plan(
+    plan_seen: Option<&(u64, String)>,
+    observation_id: Option<u64>,
+    focused: Option<&str>,
+    update: &Update,
+) -> bool {
+    matches!(update, Update::KdeAction { command, .. } if command.on_window())
+        && plan_seen.is_some_and(|(seen, window)| {
+            observation_id == Some(*seen) && focused != Some(window.as_str())
+        })
+}
+
+#[cfg(test)]
+mod plan_focus_tests {
+    use super::*;
+    use crate::control::kde::KdeCommand;
+
+    fn kde(command: KdeCommand) -> Update {
+        Update::KdeAction {
+            command,
+            argument: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_window_command_on_the_plan_frame_needs_the_focus_the_plan_saw() {
+        let seen = (7, "kate".to_owned());
+        let left = |id, now, command| focus_left_the_plan(Some(&seen), id, now, &kde(command));
+        for command in KdeCommand::ALL {
+            // Only window commands depend on the focus.
+            assert_eq!(
+                left(Some(7), Some("other"), command),
+                command.on_window(),
+                "{command:?}"
+            );
+            assert!(!left(Some(7), Some("kate"), command), "{command:?}");
+            // A newer frame is what the model looked at when it chose.
+            assert!(!left(Some(8), Some("other"), command), "{command:?}");
+        }
+        assert!(left(Some(7), None, KdeCommand::WindowClose));
+        assert!(!focus_left_the_plan(
+            None,
+            Some(7),
+            Some("other"),
+            &kde(KdeCommand::WindowClose)
+        ));
     }
 }
