@@ -94,6 +94,10 @@ pub struct Harness {
     pub window: AtomicU64,
     pub entry: Option<TextEntryEvidence>,
     pub fail_capture: AtomicBool,
+    /// Show the effect of an action late, as a real desktop does.
+    pub settles: AtomicBool,
+    /// The screen can be watched around the HUD, without hiding it.
+    pub can_glance: AtomicBool,
     /// Capture works, but nothing can be injected, as on native Wayland today.
     pub capture_only: AtomicBool,
     pub stall_capture: AtomicBool,
@@ -275,6 +279,18 @@ impl DesktopBackend for Harness {
                 .unwrap()
                 .pop_front()
                 .unwrap_or(CheckResult::Matched),
+        ))
+    }
+
+    fn settle_delay(&self) -> Duration {
+        Duration::from_millis(self.settles.load(Ordering::Relaxed).into())
+    }
+
+    fn glance(&self, _request: CaptureRequest) -> BoxFuture<'_, Option<image::RgbaImage>> {
+        self.log("glance");
+        let seen = self.can_glance.load(Ordering::Relaxed);
+        Box::pin(std::future::ready(
+            seen.then(|| image::RgbaImage::new(4, 4)),
         ))
     }
 

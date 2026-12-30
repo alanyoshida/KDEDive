@@ -384,12 +384,40 @@ impl Work {
                 () = self.ctx.cancellation_token.cancelled() => {}
             }
         }
-        let mut frame = capture().await?;
         // Keep looking while it is still being drawn, up to a limit: a spinner or
-        // a video never stops, and the model can then judge what it sees.
-        if !settle.is_zero() {
+        // a video never stops, and the model can then judge what it sees. Each
+        // capture hides the HUD, so glance around it and capture only once.
+        let glance = || async {
+            self.desktop
+                .glance(self.capture_request.clone())
+                .await
+                .ok_or(())
+        };
+        let still_around_hud = || async {
+            match glance().await {
+                Ok(first) => until_still(
+                    first,
+                    STILL_GLANCES,
+                    glance,
+                    stopped_changing,
+                    &self.ctx.cancellation_token,
+                )
+                .await
+                .is_ok(),
+                Err(()) => false,
+            }
+        };
+        let glanced = !settle.is_zero() && still_around_hud().await;
+        let mut frame = capture().await;
+        // A window can still open between the last glance and the capture.
+        if glanced && frame.is_err() && still_around_hud().await {
+            frame = capture().await;
+        }
+        let mut frame = frame?;
+        if !settle.is_zero() && !glanced {
             frame = until_still(
                 frame,
+                STILL_SAMPLES,
                 &capture,
                 |a, b| stopped_changing(&a.frame, &b.frame),
                 &self.ctx.cancellation_token,
@@ -1397,18 +1425,22 @@ const STILL_INTERVAL: Duration = Duration::from_millis(150);
 const STILL_LIMIT: Duration = Duration::from_secs(4);
 /// Captures in a row that must look alike before the screen counts as still.
 const STILL_SAMPLES: u32 = 3;
+/// Glances do not spend time hiding the HUD. More of them keep the watch as
+/// long as it was, so an app that is slow to open is not missed.
+const STILL_GLANCES: u32 = 5;
 
 /// Sample the screen until it stops changing and hand on the latest capture.
 /// Nothing goes to the model from here; only the last one does.
 async fn until_still<T, E, F: Future<Output = Result<T, E>>>(
     mut last: T,
+    samples: u32,
     mut capture: impl FnMut() -> F,
     same: impl Fn(&T, &T) -> bool,
     cancel: &tokio_util::sync::CancellationToken,
 ) -> Result<T, E> {
     let limit = tokio::time::Instant::now() + STILL_LIMIT;
     let mut alike = 1;
-    while alike < STILL_SAMPLES && tokio::time::Instant::now() < limit {
+    while alike < samples && tokio::time::Instant::now() < limit {
         tokio::select! {
             () = tokio::time::sleep(STILL_INTERVAL) => {}
             () = cancel.cancelled() => break,
@@ -1445,6 +1477,7 @@ mod settle_tests {
         let cancel = tokio_util::sync::CancellationToken::new();
         let last = until_still(
             screens(0),
+            super::STILL_SAMPLES,
             || {
                 taken += 1;
                 std::future::ready(Ok::<_, ()>(screens(taken)))

@@ -32,6 +32,17 @@ O item **Mouse pausa as ações** no menu faz o movimento voltar a pausar. O
 agente usa o mesmo ponteiro que você: se o mouse se mover no instante de um
 clique dele, o clique pode cair no lugar errado.
 
+## O painel durante as capturas
+
+O KDEDive lê a tela sem esconder o painel: o pedaço atrás dele é reconstruído a partir
+das próprias janelas, e as barras de título vêm do KWin. O painel não aparece nas imagens
+enviadas ao modelo. Se houver dúvida sobre o que está atrás dele, como uma janela com
+fundo desfocado, ele some por um instante, como antes.
+
+O KWin só autoriza isso se todos os atalhos `.desktop` que abrem o KDEDive tiverem a linha
+`X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2`. O instalador já cria o atalho
+com ela.
+
 ## Se o KDEDive não abrir
 
 Em uma sessão Wayland, o KDEDive avisa que precisa do **Plasma (X11)**. Se ele

@@ -1,4 +1,6 @@
+mod behind;
 mod composite;
+mod kwin;
 mod scale;
 
 use std::{
@@ -207,6 +209,23 @@ impl Captures {
         frame
     }
 
+    /// The screen as it is, with the HUD left visible and blanked here.
+    pub(super) fn glance(
+        &self,
+        conn: &Arc<RustConnection>,
+        screen: usize,
+        b: Rect,
+    ) -> XResult<Option<RgbaImage>> {
+        let mut current = self.current.lock().unwrap();
+        if current.is_none() {
+            *current = Some(Capture::new(conn, screen)?);
+        }
+        let frame = current.as_mut().unwrap().glance(conn, b);
+        drop(current);
+        self.finish_retirement(conn);
+        frame
+    }
+
     pub(super) fn retire(&self, conn: &RustConnection) {
         self.retiring.store(true, Ordering::Release);
         self.finish_retirement(conn);
@@ -332,6 +351,54 @@ impl Capture {
         Ok(frame)
     }
 
+    fn glance(&mut self, conn: &RustConnection, b: Rect) -> XResult<Option<RgbaImage>> {
+        if self.gnome_wayland {
+            return Ok(None);
+        }
+        let huds = self.key.huds();
+        let mut covered = Vec::new();
+        for window in huds
+            .windows
+            .iter()
+            .filter(|h| h.visible)
+            // The Canvas spans the work area. Its marks hold still or fade fast.
+            .flat_map(|h| [h.pill].into_iter().chain(h.panel))
+        {
+            let attrs = conn.get_window_attributes(window)?;
+            let geometry = conn.get_geometry(window)?;
+            if attrs.reply()?.map_state != xproto::MapState::VIEWABLE {
+                continue;
+            }
+            let g = geometry.reply()?;
+            let left = i32::from(g.x).max(b.x);
+            let top = i32::from(g.y).max(b.y);
+            let right = (i32::from(g.x) + i32::from(g.width)).min(b.x + b.width as i32);
+            let bottom = (i32::from(g.y) + i32::from(g.height)).min(b.y + b.height as i32);
+            if left < right && top < bottom {
+                covered.push((
+                    (left - b.x) as u32..(right - b.x) as u32,
+                    (top - b.y) as u32..(bottom - b.y) as u32,
+                ));
+            }
+        }
+        // A panel over most of a small screen leaves too little to judge.
+        let hidden: usize = covered.iter().map(|(x, y)| x.len() * y.len()).sum();
+        if hidden * 2 > b.width as usize * b.height as usize {
+            return Ok(None);
+        }
+        let mut image = self
+            .readback
+            .read_drawable(conn, self.key.root, b, (b.width, b.height))?;
+        for (columns, rows) in covered {
+            for y in rows {
+                for x in columns.clone() {
+                    image.put_pixel(x, y, image::Rgba([0, 0, 0, 255]));
+                }
+            }
+        }
+        Ok(Some(image))
+    }
+
     fn check_foreign_huds(&self, conn: &RustConnection, huds: &HudSnapshot) -> XResult<()> {
         // Pipeline property requests. Only tagged windows need a map-state
         // round trip, and a window destroyed since QueryTree can be ignored.
@@ -390,10 +457,14 @@ impl Capture {
                     && (h.composited || huds.windows.len() > 1 || output != (b.width, b.height))
             });
             let image = if guarded {
-                match &mut self.composite {
+                let image = match &mut self.composite {
                     Some(c) => c.capture(conn, &mut self.readback, &huds.windows, b, output),
                     None => Err("XComposite unavailable".into()),
-                }
+                };
+                image.or_else(|reason| {
+                    tracing::debug!(%reason, "X11 capture looks behind the HUD");
+                    self.behind(conn, &huds, b, output)
+                })
             } else {
                 // Plain X11 Work pairs its own hide. Standalone observations
                 // on uncomposited displays retain the raw screenshot contract.
@@ -402,10 +473,12 @@ impl Capture {
             if !huds.matches(&self.key.huds()) {
                 continue;
             }
-            if !guarded || image.is_ok() {
-                return image;
+            match image {
+                Err(reason) if guarded => {
+                    tracing::debug!(%reason, "X11 capture requires physical hide");
+                }
+                image => return image,
             }
-            tracing::debug!("X11 capture requires physical hide");
             if let Some(image) = self.grab_hidden(conn, b, output, &huds)? {
                 return Ok(image);
             }

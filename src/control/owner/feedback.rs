@@ -289,6 +289,12 @@ impl DesktopBackend for ActionFeedback {
     fn settle_delay(&self) -> std::time::Duration {
         self.desktop.settle_delay()
     }
+    fn glance(
+        &self,
+        request: crate::desktop::CaptureRequest,
+    ) -> BoxFuture<'_, Option<image::RgbaImage>> {
+        self.desktop.glance(request)
+    }
 
     fn preflight<'a>(
         &'a self,

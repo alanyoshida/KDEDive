@@ -9,6 +9,7 @@ use thiserror::Error;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+pub(crate) mod cover;
 mod driver;
 pub mod fake;
 pub mod focus;
@@ -158,6 +159,13 @@ pub trait DesktopBackend: Send + Sync {
     /// Time a real desktop needs to show the effect of an action.
     fn settle_delay(&self) -> std::time::Duration {
         std::time::Duration::ZERO
+    }
+
+    /// Pixels that only tell whether the screen is still changing. A visible
+    /// HUD stays on the screen and is blanked in the result, which must never
+    /// reach a model. None when only a real capture can tell.
+    fn glance(&self, _request: CaptureRequest) -> BoxFuture<'_, Option<image::RgbaImage>> {
+        Box::pin(std::future::ready(None))
     }
 
     fn source_revision(&self, _observation_id: u64) -> u64 {

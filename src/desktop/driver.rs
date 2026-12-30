@@ -209,6 +209,11 @@ pub(super) trait Driver: Clone + Send + Sync + 'static {
         ))
     }
 
+    /// See `DesktopBackend::glance`.
+    fn glance(&self, _bounds: Rect) -> Result<Option<RgbaImage>, DesktopError> {
+        Ok(None)
+    }
+
     /// Request retirement without blocking. Report completion, including
     /// pending native callbacks, through native_captures_idle.
     fn retire_native_captures(&self) {}
@@ -1026,6 +1031,29 @@ impl<D: Driver> Action<'_, D> {
 impl<D: Driver> DesktopBackend for D {
     fn settle_delay(&self) -> std::time::Duration {
         Driver::settle_delay(self)
+    }
+
+    fn glance(&self, request: CaptureRequest) -> BoxFuture<'_, Option<RgbaImage>> {
+        let worker = CaptureWorker(self.core().capture_workers.clone());
+        worker.0.send_modify(|workers| *workers += 1);
+        let driver = self.clone();
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || {
+                let _worker = worker;
+                let bounds = CoordinateMapper::new(driver.monitors().ok()?)
+                    .ok()?
+                    .bounds(request.monitor_id.as_deref())
+                    .ok()?;
+                let covered = driver.app_coverage(bounds, driver.core().excluded_apps());
+                if covered != AppCoverage::Covered {
+                    return None;
+                }
+                Driver::glance(&driver, bounds).ok().flatten()
+            })
+            .await
+            .ok()
+            .flatten()
+        })
     }
 
     fn supports_hold(&self) -> bool {
