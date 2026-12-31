@@ -414,7 +414,7 @@ The [options reference](#options-reference) covers execution mode, review and ho
 
 ### Local `llama-server` grounders
 
-When running a local `llama-server` (`llama.cpp`) vision model behind an `openai-grounding` route, start the server with `--image-min-tokens 1024`. Without a minimum vision-token floor, small UI targets can lose patch resolution on high-DPI desktops: in Windows 11 `2560x1440` (`125%` DPI, RTX 4060 Laptop 8 GB) `kdedive bench` testing with `Qwen3-VL-4B`, adding `--image-min-tokens 1024` lowered mean localization error from `621.74 px` (`2/3` pass) to `5.69 px` (`3/3` pass). On NVIDIA GPUs, prefer CUDA builds of `llama-server` over Vulkan to avoid small-crop stalls (observed as a `9.3 s` stall under default flags). See [#342](https://github.com/alanyoshida/KDEDive/issues/342) for full benchmark notes.
+When running a local `llama-server` (`llama.cpp`) vision model behind an `openai-grounding` route, start the server with `--image-min-tokens 1024`. Without a minimum vision-token floor, small UI targets can lose patch resolution on high-DPI desktops: in Windows 11 `2560x1440` (`125%` DPI, RTX 4060 Laptop 8 GB) `kdedive bench` testing with `Qwen3-VL-4B`, adding `--image-min-tokens 1024` lowered mean localization error from `621.74 px` (`2/3` pass) to `5.69 px` (`3/3` pass). On NVIDIA GPUs, prefer CUDA builds of `llama-server` over Vulkan to avoid small-crop stalls (observed as a `9.3 s` stall under default flags).
 
 ### Voice capture timing and wake words
 
