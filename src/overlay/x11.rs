@@ -1094,6 +1094,14 @@ impl Windows {
                 // override_redirect surfaces bypass WM stacking policy. Only
                 // respond to regular clients, never to our own ConfigureNotify.
                 Event::MapNotify(e) if !e.override_redirect => restack = true,
+                // Except once for each popup that opens over a question.
+                Event::MapNotify(e)
+                    if self.review_presentation.is_some()
+                        && ![self.canvas.window, self.pill.window, self.panel.window]
+                            .contains(&e.window) =>
+                {
+                    restack = true;
+                }
                 Event::ConfigureNotify(e) if !e.override_redirect => restack = true,
                 Event::Error(e) => return Err(format!("{e:?}").into()),
                 _ => {}
@@ -1391,7 +1399,12 @@ impl Surfaces for Windows {
     }
 
     fn confirmation_hit(&mut self, hit: Option<(&ReviewPrompt, Rect, tokio::time::Instant)>) {
-        self.review_presentation = hit.map(|(prompt, _, _)| prompt.presentation_id);
+        let shown = hit.map(|(prompt, _, _)| prompt.presentation_id);
+        if shown.is_some() && shown != self.review_presentation {
+            // A menu or a tooltip that opened since must not cover the question.
+            let _ = self.raise();
+        }
+        self.review_presentation = shown;
     }
 
     fn confirm_pill_visible(&mut self) -> ResultOf<()> {
@@ -2134,8 +2147,35 @@ mod tests {
             deadline: Receipt::now() + Duration::from_secs(30),
         };
         hud.presentation_time()?;
-        hud.confirmation_hit(Some((&prompt, bounds, Receipt::now())));
+        // Another program's popups, before the question is shown and after.
+        let (other, _) = RustConnection::connect(None)?;
+        let root = hud.root;
+        let popup = || -> XResult<Window> {
+            let id = other.generate_id()?;
+            let aux = CreateWindowAux::new().override_redirect(1);
+            let class = WindowClass::INPUT_OUTPUT;
+            other
+                .create_window(0, id, root, 0, 0, 100, 100, 0, class, 0, &aux)?
+                .check()?;
+            other.map_window(id)?.check()?;
+            Ok(id)
+        };
+        let above = |hud: &Windows, popup| -> XResult<bool> {
+            let stack = other.query_tree(hud.root)?.reply()?.children;
+            let at = |w| stack.iter().position(|&s| s == w).unwrap();
+            Ok(at(hud.pill.window) > at(popup))
+        };
+        let early = popup()?;
+        assert!(!above(&hud, early)?);
         hud.poll()?;
+        assert!(!above(&hud, early)?);
+        let late = popup()?;
+        hud.confirmation_hit(Some((&prompt, bounds, Receipt::now())));
+        assert!(above(&hud, early)? && above(&hud, late)?);
+        let over = popup()?;
+        assert!(!above(&hud, over)?);
+        hud.poll()?;
+        assert!(above(&hud, over)?);
         let devices = hud.conn.xinput_xi_query_device(Device::ALL)?.reply()?.infos;
         let mouse = devices
             .iter()

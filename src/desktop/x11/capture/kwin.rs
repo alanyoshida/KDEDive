@@ -12,14 +12,17 @@ const LIMIT: Duration = Duration::from_millis(400);
 /// Larger than any window on a real screen, in bytes. The portal has the same.
 #[cfg(any(feature = "tray", feature = "wayland"))]
 const IMAGE_LIMIT: usize = 128 * 1024 * 1024;
-/// Effects that leave every window where it is. The others can move, cover or
-/// recolor them, and then the windows' own pixels are not what the user sees.
-/// A dialog's parent only gets darker, and too many dialogs would hide the HUD.
-const HARMLESS: [&str; 5] = [
+/// Effects that leave every window where it is. The others can move or cover
+/// them, and then the windows' own pixels are not what the user sees. Some of
+/// these change colors: `behind` compares those with the screen around the HUD.
+/// The popup effects can stay active long after the last popup moved.
+const HARMLESS: [&str; 7] = [
     "blur",
     "contrast",
     "dialogparent",
+    "fadingpopups",
     "screenedge",
+    "slidingpopups",
     "startupfeedback",
 ];
 static REFUSED: AtomicBool = AtomicBool::new(false);
@@ -29,12 +32,30 @@ pub(super) fn available() -> bool {
     cfg!(any(feature = "tray", feature = "wayland")) && !REFUSED.load(Ordering::Relaxed)
 }
 
+/// True when KWin manages the screen, so its frames and effects count.
+pub(super) fn manages(c: &RustConnection, root: Window) -> XResult<bool> {
+    let atom = |name: &[u8]| c.intern_atom(false, name);
+    let (check, name) = (atom(b"_NET_SUPPORTING_WM_CHECK")?, atom(b"_NET_WM_NAME")?);
+    let (check, name) = (check.reply()?.atom, name.reply()?.atom);
+    let manager = c
+        .get_property(false, root, check, AtomEnum::WINDOW, 0, 1)?
+        .reply()?;
+    let Some(manager) = manager.value32().and_then(|mut v| v.next()) else {
+        return Ok(false);
+    };
+    // The window can be a leftover of a manager that is gone.
+    let name = c.get_property(false, manager, name, AtomEnum::ANY, 0, 16)?;
+    Ok(name.reply().is_ok_and(|name| name.value == b"KWin"))
+}
+
 /// An error while KWin shows something else than the windows in their places,
-/// such as the Overview or the magnifier.
-pub(super) fn only_windows() -> XResult<()> {
-    match other_view(&effects()?) {
+/// such as the Overview or the magnifier. True while it darkens the windows
+/// that wait for a dialog.
+pub(super) fn only_windows() -> XResult<bool> {
+    let active = effects()?;
+    match other_view(&active) {
         Some(effect) => Err(format!("KWin effect {effect} is active").into()),
-        None => Ok(()),
+        None => Ok(active.iter().any(|e| e == "dialogparent")),
     }
 }
 
@@ -265,7 +286,7 @@ mod tests {
             other_view(&names).cloned()
         };
         assert_eq!(other(&[]), None);
-        assert_eq!(other(&["blur", "contrast", "startupfeedback"]), None);
+        assert_eq!(other(&["blur", "contrast", "slidingpopups"]), None);
         assert_eq!(other(&["blur", "overview"]).as_deref(), Some("overview"));
         assert_eq!(other(&["zoom"]).as_deref(), Some("zoom"));
         // An effect that nobody here has heard of is a doubt too.

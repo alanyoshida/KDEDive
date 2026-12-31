@@ -458,6 +458,8 @@ impl Capture {
             });
             let image = if guarded {
                 let image = match &mut self.composite {
+                    // Its frames and effects are not in the windows' pixels.
+                    _ if kwin::manages(conn, self.key.root)? => Err("KWin draws the screen".into()),
                     Some(c) => c.capture(conn, &mut self.readback, &huds.windows, b, output),
                     None => Err("XComposite unavailable".into()),
                 };
