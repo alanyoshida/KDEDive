@@ -111,6 +111,9 @@ const REPAINTED: Duration = Duration::from_millis(120);
 #[derive(Clone, Default)]
 struct HudCover {
     now: Cover,
+    /// Goes up each time the HUD paints outside `now`. It may shrink back before
+    /// a capture ends, and what the capture read still has the larger one.
+    grown: u64,
     /// Larger covers, and when the HUD stopped painting them.
     past: Vec<(Instant, Cover)>,
 }
@@ -303,6 +306,9 @@ impl HudRegistration {
             return;
         }
         if !drawn {
+            if !cover.within(&known.now) {
+                known.grown += 1;
+            }
             let mut both = cover.clone();
             if both.same_size(&known.now) {
                 both.merge(&known.now);
@@ -1006,6 +1012,42 @@ mod tests {
         },
         wrapper::ConnectionExt as _,
     };
+
+    #[test]
+    fn a_hud_that_grew_and_shrank_is_told_apart() {
+        let key = ScreenKey::new(18, 42);
+        let hud = HudRegistration::new(18, 42, 1, 4, None, false, Arc::new(|_| Ok(())));
+        let cover = |width| {
+            let mut cover = Cover::new(160, 160);
+            cover.add(Rect {
+                x: 0,
+                y: 0,
+                width,
+                height: 16,
+            });
+            cover
+        };
+        let paint = |width| {
+            hud.covers(&cover(width), false);
+            hud.covers(&cover(width), true);
+        };
+        let known = || key.huds().windows[0].cover.clone().unwrap();
+        paint(32);
+        let before = known();
+        // Smaller, or the same again, leaves nothing new on the screen.
+        paint(16);
+        assert_eq!(known().grown, before.grown);
+        assert_eq!(known().seen(), cover(32));
+        paint(32);
+        let before = known();
+        paint(64);
+        paint(32);
+        assert_eq!(known().now, before.now);
+        assert_ne!(known().grown, before.grown);
+        // While a larger frame is on its way, both count.
+        hud.covers(&cover(96), false);
+        assert_eq!(known().now, cover(96));
+    }
 
     #[test]
     fn registration_follows_its_screen_and_epoch() {

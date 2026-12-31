@@ -1,14 +1,17 @@
 //! Capture with the HUD on the screen. Everything outside it is read as the
 //! compositor shows it. What lies behind it is rebuilt from the windows below:
 //! their own pixels, and KWin's for the frames that only KWin draws. Any doubt
-//! is an error, and the caller then hides the HUD for that capture.
+//! is an error, and the caller then hides the HUD for that capture. A strip
+//! around the HUD is rebuilt too, and has to look like the screen does there.
 
 use std::collections::HashMap;
 
 use tiny_skia::IntRect;
 use x11rb::protocol::{
     composite::ConnectionExt as _,
-    xproto::{MapState, PixmapWrapper, WindowClass},
+    xproto::{
+        Atom, GetGeometryReply, GetWindowAttributesReply, MapState, PixmapWrapper, WindowClass,
+    },
 };
 
 use super::{composite::subtract, kwin, *};
@@ -19,6 +22,12 @@ const PIECES: usize = 40;
 const CORNER: i32 = 16;
 /// Rows below a title bar that must match the window's own pixels.
 const PROOF: u32 = 24;
+/// Also rebuilt around the HUD, where the real screen can be seen.
+const MARGIN: i32 = 8;
+/// A window this close to another may lie in its shadow.
+const SHADOW: i32 = 80;
+/// Fewer pixels of a window around the HUD tell nothing about it.
+const SAMPLES: usize = 256;
 
 #[derive(PartialEq)]
 struct Layer {
@@ -29,6 +38,92 @@ struct Layer {
     opaque: bool,
     /// The client and its area, when KWin draws a frame around it.
     framed: Option<(Window, IntRect)>,
+}
+
+/// What can be seen in a region without the HUD.
+#[derive(PartialEq)]
+struct Layers {
+    /// Top to bottom.
+    seen: Vec<Layer>,
+    /// Windows here or close by, and how many of `seen` are above each.
+    near: Vec<(usize, IntRect)>,
+}
+
+impl Layers {
+    /// The window whose color shows at a point, unless a shadow may fall on it.
+    fn lit(&self, x: i32, y: i32) -> Option<Window> {
+        let within = |r: &IntRect| contains(r, x, y);
+        let top = self.seen.iter().position(|l| l.shape.iter().any(within))?;
+        let shaded = self.near.iter().any(|(above, area)| {
+            *above <= top && widen(*area, SHADOW).is_none_or(|r| contains(&r, x, y))
+        });
+        (!shaded).then(|| self.seen[top].window)
+    }
+}
+
+/// The windows of the screen, top to bottom, without the HUD.
+struct Stack {
+    windows: Vec<(Window, GetWindowAttributesReply, GetGeometryReply)>,
+    compositor: Window,
+    current: Option<u32>,
+    atoms: Atoms,
+    /// Clients that KWin shows darker, since a dialog of theirs is open.
+    dimmed: Vec<Window>,
+    /// What was learned about the windows that KWin manages.
+    managed: HashMap<Window, Managed>,
+}
+
+x11rb::atom_manager! {
+    Atoms: AtomsCookie {
+        _KDE_NET_WM_BLUR_BEHIND_REGION,
+        _KDE_NET_WM_BACKGROUND_CONTRAST_REGION,
+        _NET_CLIENT_LIST,
+        _NET_CURRENT_DESKTOP,
+        _NET_WM_DESKTOP,
+        _NET_WM_STATE,
+        _NET_WM_STATE_HIDDEN,
+        _NET_WM_STATE_MODAL,
+        _NET_WM_WINDOW_OPACITY,
+        _NET_WM_WINDOW_TYPE,
+        _NET_WM_WINDOW_TYPE_DESKTOP,
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Managed {
+    client: Window,
+    /// Where the client is inside its frame.
+    inner: IntRect,
+    /// Nothing below the desktop can be seen, whatever its visual.
+    desktop: bool,
+}
+
+fn contains(r: &IntRect, x: i32, y: i32) -> bool {
+    (r.left()..r.right()).contains(&x) && (r.top()..r.bottom()).contains(&y)
+}
+
+fn widen(r: IntRect, by: i32) -> Option<IntRect> {
+    IntRect::from_ltrb(r.left() - by, r.top() - by, r.right() + by, r.bottom() + by)
+}
+
+fn values(c: &RustConnection, window: Window, property: Atom) -> XResult<Vec<u32>> {
+    let reply = c
+        .get_property(false, window, property, AtomEnum::ANY, 0, 1024)?
+        .reply()?;
+    Ok(reply.value32().into_iter().flatten().collect())
+}
+
+/// Tell apart a window that KWin dims, fades or recolors: then hardly a pixel
+/// around the HUD is as the window drew it. A video or a caret changes some.
+fn recolored(samples: impl IntoIterator<Item = (Window, bool)>) -> bool {
+    let mut seen: HashMap<Window, (usize, usize)> = HashMap::new();
+    for (window, same) in samples {
+        let (equal, total) = seen.entry(window).or_default();
+        *equal += usize::from(same);
+        *total += 1;
+    }
+    seen.values()
+        .any(|&(equal, total)| total >= SAMPLES && equal * 4 < total)
 }
 
 /// Top row first, blue, green, red and alpha, already multiplied by alpha.
@@ -109,52 +204,85 @@ impl Capture {
         if self.gnome_wayland || !kwin::available() || !self.plain_pixels(conn) {
             return Err("windows behind the HUD unavailable".into());
         }
+        let dims = kwin::only_windows()?;
         let bounds = rect(b)?;
         let mut regions = Vec::new();
         let mut covers = Vec::new();
         for hud in huds.windows.iter().filter(|h| h.visible) {
-            let cover = hud.cover.as_ref().ok_or("HUD not drawn yet")?.seen();
+            let known = hud.cover.as_ref().ok_or("HUD not drawn yet")?;
+            let cover = known.seen();
             for area in cover.areas() {
                 regions.extend(rect(area)?.intersect(&bounds));
             }
-            covers.push((hud.id, cover));
+            covers.push((hud.id, known.grown, cover));
         }
         if regions.len() > PIECES {
             return Err("the HUD is in too many places".into());
         }
-        let plans = regions
+        // Rebuild a little more than the HUD covers, to compare with the screen.
+        let wide: Vec<_> = regions
             .iter()
-            .map(|&region| self.layers(conn, huds, region))
+            .map(|&r| widen(r, MARGIN).and_then(|r| r.intersect(&bounds)))
+            .collect::<Option<_>>()
+            .ok_or("capture bounds")?;
+        let mut stack = self.stack(conn, huds, dims)?;
+        let plans = wide
+            .iter()
+            .map(|&area| self.layers(conn, &mut stack, area))
             .collect::<XResult<Vec<_>>>()?;
+        let mut frames = HashMap::new();
+        let rebuilt = wide
+            .iter()
+            .zip(&plans)
+            .map(|(&area, layers)| self.rebuild(conn, area, &layers.seen, &mut frames))
+            .collect::<XResult<Vec<_>>>()?;
+        // KWin can take a while, so the screen itself comes last: it is what
+        // tells whether an approved action still has the same target.
         let mut image = self
             .readback
             .read_drawable(conn, self.key.root, b, (b.width, b.height))?;
-        let mut frames = HashMap::new();
-        for (&region, layers) in regions.iter().zip(&plans) {
-            for (i, pixel) in self
-                .rebuild(conn, region, layers, &mut frames)?
-                .into_iter()
-                .enumerate()
-            {
-                let x = region.x() - b.x + (i as i32 % region.width() as i32);
-                let y = region.y() - b.y + (i as i32 / region.width() as i32);
-                let [blue, green, red, _] = pixel;
-                image.put_pixel(x as u32, y as u32, image::Rgba([red, green, blue, 255]));
+        let mut samples = Vec::new();
+        let mut behind = Vec::new();
+        for ((area, layers), pixels) in wide.iter().zip(&plans).zip(rebuilt) {
+            for (i, [blue, green, red, _]) in pixels.into_iter().enumerate() {
+                let x = area.x() + (i as i32 % area.width() as i32);
+                let y = area.y() + (i as i32 / area.width() as i32);
+                let at = ((x - b.x) as u32, (y - b.y) as u32);
+                let color = [red, green, blue];
+                if regions.iter().any(|r| contains(r, x, y)) {
+                    behind.push((at, color));
+                } else if let Some(window) = layers.lit(x, y) {
+                    let shown = image.get_pixel(at.0, at.1).0;
+                    let same = (0..3).all(|i| shown[i].abs_diff(color[i]) <= 8);
+                    samples.push((window, same));
+                }
             }
         }
-        // Nothing below may have moved, and the HUD may not have grown.
-        for (&region, layers) in regions.iter().zip(&plans) {
-            if self.layers(conn, huds, region)? != *layers {
+        if recolored(samples) {
+            return Err("KWin shows a window in other colors".into());
+        }
+        for ((x, y), [red, green, blue]) in behind {
+            image.put_pixel(x, y, image::Rgba([red, green, blue, 255]));
+        }
+        // Nothing below may have moved, and the HUD may not have grown, not even
+        // for a moment: the screen was read some time ago.
+        let mut stack = self.stack(conn, huds, dims)?;
+        for (&area, layers) in wide.iter().zip(&plans) {
+            if self.layers(conn, &mut stack, area)? != *layers {
                 return Err("windows behind the HUD changed during capture".into());
             }
         }
         let inside = |hud: &HudWindows| {
-            let cover = covers.iter().find(|(id, _)| *id == hud.id);
-            matches!((cover, &hud.cover), (Some((_, old)), Some(now)) if now.now.within(old))
+            let cover = covers.iter().find(|(id, ..)| *id == hud.id);
+            matches!((cover, &hud.cover), (Some((_, grown, old)), Some(now))
+                if now.grown == *grown && now.now.within(old))
         };
         let now = self.key.huds();
         if !now.windows.iter().filter(|h| h.visible).all(inside) {
             return Err("HUD moved during capture".into());
+        }
+        if kwin::only_windows()? != dims {
+            return Err("KWin started or stopped darkening windows".into());
         }
         if output == (b.width, b.height) {
             return Ok(image);
@@ -174,48 +302,112 @@ impl Capture {
             && (v.red_mask, v.green_mask, v.blue_mask) == (0xff0000, 0xff00, 0xff)
     }
 
-    /// Windows that can be seen in the region without the HUD, top to bottom.
-    fn layers(
-        &self,
-        c: &RustConnection,
-        huds: &HudSnapshot,
-        region: IntRect,
-    ) -> XResult<Vec<Layer>> {
+    fn stack(&self, c: &RustConnection, huds: &HudSnapshot, dims: bool) -> XResult<Stack> {
         let composite = self.composite.as_ref().ok_or("XComposite unavailable")?;
-        let screen = &c.setup().roots[self.key.screen];
+        let root = c.setup().roots[self.key.screen].root;
         let compositor = composite.owner(c)?;
-        let blur = c
-            .intern_atom(false, b"_KDE_NET_WM_BLUR_BEHIND_REGION")?
-            .reply()?
-            .atom;
-        let blurred = |window| -> XResult<bool> {
-            let reply = c.get_property(false, window, blur, AtomEnum::ANY, 0, 0)?;
-            Ok(reply.reply()?.type_ != x11rb::NONE)
-        };
+        let atoms = Atoms::new(c)?.reply()?;
         let ours: Vec<_> = huds.windows.iter().flat_map(HudWindows::surfaces).collect();
         let mut pending = Vec::new();
-        for w in c
-            .query_tree(screen.root)?
-            .reply()?
-            .children
-            .into_iter()
-            .rev()
-        {
+        for w in c.query_tree(root)?.reply()?.children.into_iter().rev() {
             if !ours.contains(&w) {
                 pending.push((w, c.get_window_attributes(w)?, c.get_geometry(w)?));
             }
         }
-        let mut layers = Vec::new();
+        let mut windows = Vec::new();
+        for (w, attrs, geometry) in pending {
+            let (attrs, geometry) = (attrs.reply()?, geometry.reply()?);
+            if attrs.class == WindowClass::INPUT_OUTPUT && attrs.map_state == MapState::VIEWABLE {
+                windows.push((w, attrs, geometry));
+            }
+        }
+        let mut dimmed = Vec::new();
+        if dims {
+            for client in values(c, root, atoms._NET_CLIENT_LIST)? {
+                if values(c, client, atoms._NET_WM_STATE)?.contains(&atoms._NET_WM_STATE_MODAL) {
+                    dimmed.extend(values(c, client, AtomEnum::WM_TRANSIENT_FOR.into())?);
+                }
+            }
+        }
+        Ok(Stack {
+            windows,
+            compositor,
+            dimmed,
+            current: values(c, root, atoms._NET_CURRENT_DESKTOP)?
+                .first()
+                .copied(),
+            atoms,
+            managed: HashMap::new(),
+        })
+    }
+
+    /// Look inside a frame of KWin. An error unless the user can see the window.
+    fn managed(c: &RustConnection, stack: &mut Stack, i: usize) -> XResult<Managed> {
+        let (window, _, g) = &stack.windows[i];
+        if let Some(known) = stack.managed.get(window) {
+            return Ok(*known);
+        }
+        let area = windows::window_area(g)?;
+        let [wrapper] = c.query_tree(*window)?.reply()?.children[..] else {
+            return Err("unknown KWin window".into());
+        };
+        let inner = c.get_geometry(wrapper)?.reply()?;
+        let held = c.query_tree(wrapper)?.reply()?.children;
+        let client = *held.last().ok_or("KWin frame without a window")?;
+        let inner = IntRect::from_xywh(
+            area.x() + i32::from(inner.x),
+            area.y() + i32::from(inner.y),
+            inner.width.into(),
+            inner.height.into(),
+        )
+        .filter(|inner| area.contains(inner))
+        .ok_or("client bounds")?;
+        let atoms = &stack.atoms;
+        for w in [wrapper, client] {
+            if c.get_window_attributes(w)?.reply()?.map_state != MapState::VIEWABLE {
+                return Err("KWin frame without a visible window".into());
+            }
+            // KWin reads it here, and does not repeat it on the frame.
+            let opacity = values(c, w, atoms._NET_WM_WINDOW_OPACITY)?;
+            if opacity.iter().any(|&o| o != u32::MAX) {
+                return Err("non-opaque window property".into());
+            }
+        }
+        // KWin can keep the windows of other desktops mapped, below the rest.
+        let desktop = values(c, client, atoms._NET_WM_DESKTOP)?.first().copied();
+        if values(c, client, atoms._NET_WM_STATE)?.contains(&atoms._NET_WM_STATE_HIDDEN)
+            || desktop.is_some_and(|d| d != u32::MAX && Some(d) != stack.current)
+        {
+            return Err("hidden window behind the HUD".into());
+        }
+        let kind = values(c, client, atoms._NET_WM_WINDOW_TYPE)?;
+        let known = Managed {
+            client,
+            inner,
+            desktop: kind.first() == Some(&atoms._NET_WM_WINDOW_TYPE_DESKTOP),
+        };
+        stack.managed.insert(*window, known);
+        Ok(known)
+    }
+
+    fn layers(&self, c: &RustConnection, stack: &mut Stack, region: IntRect) -> XResult<Layers> {
+        let composite = self.composite.as_ref().ok_or("XComposite unavailable")?;
+        let screen = &c.setup().roots[self.key.screen];
+        let mut layers = Layers {
+            seen: Vec::new(),
+            near: Vec::new(),
+        };
         let mut gaps = vec![region];
-        for (window, attrs, geometry) in pending {
-            let attrs = attrs.reply()?;
-            if attrs.class != WindowClass::INPUT_OUTPUT || attrs.map_state != MapState::VIEWABLE {
+        for i in 0..stack.windows.len() {
+            let (window, attrs, g) = &stack.windows[i];
+            let window = *window;
+            let area = windows::window_area(g)?;
+            if widen(area, SHADOW).is_none_or(|r| r.intersect(&region).is_none()) {
                 continue;
             }
-            let g = geometry.reply()?;
-            let area = windows::window_area(&g)?;
-            let shape = composite.contributing_shape(c, window, &g, area, region, &gaps)?;
+            let shape = composite.contributing_shape(c, window, g, area, region, &gaps)?;
             if shape.is_empty() {
+                layers.near.push((layers.seen.len(), area));
                 continue;
             }
             let opaque = g.depth == screen.root_depth;
@@ -223,30 +415,35 @@ impl Capture {
                 return Err("unsupported X11 visual".into());
             }
             // KWin's own windows share the ID range of its selection owner.
-            let mut client = window;
-            let mut framed = None;
-            if (window ^ compositor) & !c.setup().resource_id_mask == 0 {
-                let [wrapper] = c.query_tree(window)?.reply()?.children[..] else {
-                    return Err("unknown KWin window".into());
-                };
-                let inner = c.get_geometry(wrapper)?.reply()?;
-                let held = c.query_tree(wrapper)?.reply()?.children;
-                client = *held.last().ok_or("KWin frame without a window")?;
-                let inner = IntRect::from_xywh(
-                    area.x() + i32::from(inner.x),
-                    area.y() + i32::from(inner.y),
-                    inner.width.into(),
-                    inner.height.into(),
-                )
-                .ok_or("client bounds")?;
-                framed = (inner != area).then_some((client, inner));
+            let ids = !c.setup().resource_id_mask;
+            let managed = if (window ^ stack.compositor) & ids == 0 {
+                Some(Self::managed(c, stack, i)?)
+            } else {
+                None
+            };
+            if managed.is_some_and(|m| stack.dimmed.contains(&m.client)) {
+                return Err("darkened window behind the HUD".into());
             }
             // Only the compositor knows what a blurred background looks like.
-            if !opaque && (blurred(window)? || blurred(client)?) {
-                return Err("blurred window behind the HUD".into());
+            if !opaque {
+                let atoms = &stack.atoms;
+                for w in [window].into_iter().chain(managed.map(|m| m.client)) {
+                    for effect in [
+                        atoms._KDE_NET_WM_BLUR_BEHIND_REGION,
+                        atoms._KDE_NET_WM_BACKGROUND_CONTRAST_REGION,
+                    ] {
+                        let reply = c.get_property(false, w, effect, AtomEnum::ANY, 0, 0)?;
+                        if reply.reply()?.type_ != x11rb::NONE {
+                            return Err("blurred window behind the HUD".into());
+                        }
+                    }
+                }
             }
+            let framed = managed
+                .filter(|m| m.inner != area)
+                .map(|m| (m.client, m.inner));
             match framed {
-                _ if !opaque => {}
+                _ if !opaque && !managed.is_some_and(|m| m.desktop) => {}
                 None => shape.iter().for_each(|&r| subtract(&mut gaps, r)),
                 Some((_, inner)) => {
                     let solid = IntRect::from_ltrb(
@@ -260,13 +457,14 @@ impl Capture {
                     }
                 }
             }
-            layers.push(Layer {
+            layers.seen.push(Layer {
                 window,
                 area,
                 shape,
                 opaque,
                 framed,
             });
+            layers.near.push((layers.seen.len(), area));
             if gaps.is_empty() {
                 return Ok(layers);
             }
@@ -296,7 +494,8 @@ impl Capture {
             if let Some((client, inner)) = layer.framed
                 && !frames.contains_key(&layer.window)
             {
-                let (width, height, data) = kwin::window(client)?;
+                let (width, height, data) =
+                    kwin::window(client, (layer.area.width(), layer.area.height()))?;
                 if (width, height) != (layer.area.width(), layer.area.height()) {
                     return Err("KWin drew another window size".into());
                 }
@@ -356,6 +555,42 @@ mod tests {
         assert_eq!(below, [150, 100, 50, 255]);
         over(&[1, 2, 3, 255], &mut below);
         assert_eq!(below, [1, 2, 3, 255]);
+    }
+
+    #[test]
+    fn a_window_that_kwin_dims_is_told_apart_from_one_that_changes() {
+        let window = |id, same: usize, total: usize| (0..total).map(move |i| (id, i < same));
+        assert!(!recolored(window(1, 1000, 1000)));
+        // A video covers half of it, or only a corner of it can be compared.
+        assert!(!recolored(window(1, 500, 1000)));
+        assert!(!recolored(window(1, 0, SAMPLES - 1)));
+        // The desktop next to a dimmed window does not make up for it.
+        assert!(recolored(window(1, 1000, 1000).chain(window(2, 20, 1000))));
+    }
+
+    #[test]
+    fn pixels_in_the_shadow_of_a_window_above_are_not_compared() {
+        let rect = |x, y, w, h| IntRect::from_xywh(x, y, w, h).unwrap();
+        let layer = |window, area| Layer {
+            window,
+            area,
+            shape: vec![area],
+            opaque: true,
+            framed: None,
+        };
+        let (above, below) = (rect(300, 0, 100, 100), rect(0, 0, 1000, 500));
+        let mut layers = Layers {
+            seen: vec![layer(1, above), layer(2, below)],
+            near: vec![(1, above), (2, below)],
+        };
+        assert_eq!(layers.lit(350, 50), Some(1));
+        assert_eq!(layers.lit(300 - SHADOW, 50), None);
+        assert_eq!(layers.lit(300 - SHADOW - 1, 50), Some(2));
+        assert_eq!(layers.lit(2000, 50), None);
+        // A window outside the region still throws its shadow into it.
+        layers.near.push((0, rect(0, 510, 1000, 50)));
+        assert_eq!(layers.lit(10, 440), None);
+        assert_eq!(layers.lit(10, 420), Some(2));
     }
 
     #[test]
