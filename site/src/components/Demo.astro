@@ -1,0 +1,179 @@
+---
+// Área de trabalho simulada: a pessoa escolhe um pedido e vê o que aconteceria.
+---
+
+<div class="demo" id="demo">
+  <div class="mesa" data-cena="inicio" aria-hidden="true">
+    <div class="janela j1">
+      <header><span data-titulo>Sem título — Kate</span><svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8" /></svg></header>
+      <div class="corpo">
+        <p class="digitado"></p>
+        <i style="width:72%"></i><i style="width:94%"></i><i style="width:58%"></i>
+      </div>
+    </div>
+    <div class="janela j2">
+      <header><span>Downloads — Dolphin</span><svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8" /></svg></header>
+      <div class="corpo pastas"><b></b><b></b><b></b><b></b><b></b><b></b></div>
+    </div>
+    <svg class="mouse" viewBox="0 0 16 22"><path d="M1 1v16l4.2-3.8 2.8 6.6 3-1.3-2.8-6.3H14z" /></svg>
+    <div class="barra"><u></u><u></u><u></u><u></u></div>
+    <div class="painel">
+      <span class="onda"><i></i><i></i><i></i><i></i><i></i></span>
+      <span data-painel>Pronto para ouvir</span>
+    </div>
+  </div>
+  <p class="convite">Escolha um pedido:</p>
+  <div class="pedidos">
+    <button type="button" data-pedido="escrever">“Anota a lista de compras”</button>
+    <button type="button" data-pedido="lado">“Põe as janelas lado a lado”</button>
+    <button type="button" data-pedido="escuro">“Muda para o tema escuro”</button>
+  </div>
+  <p class="so-leitor" role="status" data-status></p>
+</div>
+
+<script>
+  const demo = document.getElementById('demo')!;
+  const mesa = demo.querySelector<HTMLElement>('.mesa')!;
+  const painel = demo.querySelector<HTMLElement>('[data-painel]')!;
+  const status = demo.querySelector<HTMLElement>('[data-status]')!;
+  const texto = demo.querySelector<HTMLElement>('.digitado')!;
+  const botoes = [...demo.querySelectorAll<HTMLButtonElement>('[data-pedido]')];
+  const calmo = matchMedia('(prefers-reduced-motion: reduce)');
+
+  const cenas: Record<string, { fim: string; digita?: string }> = {
+    escrever: { fim: 'Pronto, está anotado', digita: 'Compras: café, pão e frutas' },
+    lado: { fim: 'Pronto, lado a lado' },
+    escuro: { fim: 'Pronto, tema escuro' },
+  };
+
+  let rodada = 0;
+  const espera = (ms: number) => new Promise((ok) => setTimeout(ok, calmo.matches ? 0 : ms));
+
+  async function tocar(nome: string) {
+    const minha = ++rodada;
+    const vale = () => minha === rodada;
+    const cena = cenas[nome];
+    botoes.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pedido === nome)));
+    texto.textContent = '';
+    mesa.dataset.cena = 'inicio';
+    for (const [estado, rotulo, ms] of [
+      ['ouvindo', 'Ouvindo', 900],
+      ['olhando', 'Olhando a tela', 1000],
+    ] as const) {
+      mesa.dataset.estado = estado;
+      painel.textContent = rotulo;
+      await espera(ms);
+      if (!vale()) return;
+    }
+    mesa.dataset.estado = 'agindo';
+    painel.textContent = 'Fazendo';
+    mesa.dataset.cena = nome;
+    if (cena.digita) {
+      await espera(500);
+      for (const letra of cena.digita) {
+        if (!vale()) return;
+        texto.textContent += letra;
+        await espera(38);
+      }
+    }
+    await espera(800);
+    if (!vale()) return;
+    mesa.dataset.estado = 'pronto';
+    painel.textContent = cena.fim;
+    status.textContent = cena.fim;
+  }
+
+  botoes.forEach((b) => b.addEventListener('click', () => tocar(b.dataset.pedido!)));
+</script>
+
+<style>
+  .mesa {
+    position: relative;
+    aspect-ratio: 16 / 10.5;
+    border-radius: 14px;
+    overflow: hidden;
+    background: #2b7db5;
+    box-shadow: 0 28px 50px -22px #0d223399;
+    --janela: #fcfcfc;
+    --topo: #e3e5e7;
+    --tinta: #232629;
+    --linha: #dde2e6;
+    transition: background-color 0.7s;
+  }
+  .janela {
+    position: absolute;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--janela);
+    color: var(--tinta);
+    font-size: 13px;
+    box-shadow: 0 12px 24px -10px #0009;
+    transition: all 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .janela header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    background: var(--topo);
+    white-space: nowrap;
+    transition: background-color 0.7s;
+  }
+  .janela header svg { width: 11px; flex: none; stroke: currentColor; stroke-width: 1.4; fill: none; }
+  .corpo { padding: 14px 16px; }
+  .corpo > i { display: block; height: 7px; border-radius: 4px; margin: 10px 0; background: var(--linha); transition: background-color 0.7s; }
+  .digitado { margin: 0; min-height: 1.6em; font-size: 14px; }
+  .pastas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .pastas b { aspect-ratio: 1.3; border-radius: 5px; background: #5cb3ec; }
+  .j2 { left: 36%; top: 21%; width: 56%; height: 54%; }
+  .j1 { left: 8%; top: 31%; width: 56%; height: 52%; z-index: 1; }
+  [data-cena='lado'] .j1 { left: 0; top: 0; width: 50%; height: 90.5%; border-radius: 0; }
+  [data-cena='lado'] .j2 { left: 50%; top: 0; width: 50%; height: 90.5%; border-radius: 0; }
+  [data-cena='escuro'] { background: #123a56; --janela: #1f2326; --topo: #2c3136; --tinta: #eff0f1; --linha: #3f474e; }
+  [data-cena='lado'] .corpo { padding-top: 44px; }
+  .barra { position: absolute; inset: auto 0 0; height: 9.5%; display: flex; gap: 10px; align-items: center; padding: 0 12px; background: var(--topo); transition: background-color 0.7s; z-index: 2; }
+  .barra u { width: 20px; height: 20px; border-radius: 5px; background: #8fa7b8; }
+  .barra u:first-child { background: #1d99f3; }
+  .mouse { position: absolute; z-index: 3; width: 18px; left: 76%; top: 74%; fill: #111; stroke: #fff; stroke-width: 1.2; transition: all 0.8s cubic-bezier(0.16, 1, 0.3, 1); }
+  [data-cena='escrever'] .mouse { left: 40%; top: 40%; }
+  [data-cena='lado'] .mouse { left: 49%; top: 8%; }
+  [data-cena='escuro'] .mouse { left: 90%; top: 92%; }
+  .painel {
+    position: absolute; z-index: 4; left: 50%; top: 5%; transform: translateX(-50%);
+    display: flex; gap: 12px; align-items: center; padding: 10px 18px; border-radius: 24px;
+    background: #141518; color: #f4f1ea; font-size: 14px; font-weight: 500; white-space: nowrap;
+  }
+  .onda { display: inline-flex; align-items: center; gap: 3px; height: 18px; color: #5bb8f8; }
+  .onda i { width: 3px; height: 25%; border-radius: 3px; background: currentColor; }
+  [data-estado='ouvindo'] .onda i { animation: onda 0.5s ease-in-out infinite alternate; }
+  .onda i:nth-child(2) { animation-delay: -0.2s !important; }
+  .onda i:nth-child(3) { animation-delay: -0.4s !important; }
+  .onda i:nth-child(4) { animation-delay: -0.1s !important; }
+  .onda i:nth-child(5) { animation-delay: -0.3s !important; }
+  @keyframes onda { to { height: 100%; } }
+  [data-estado='olhando']::after {
+    content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none;
+    border-bottom: 2px solid #a5d8f8; background: #1d99f326; animation: varre 0.95s cubic-bezier(0.5, 0, 0.2, 1) both;
+  }
+  @keyframes varre { from { clip-path: inset(0 0 100% 0); transform: translateY(-20%); } to { clip-path: inset(0); transform: none; } }
+  .convite { margin: 20px 0 10px; font-size: 16px; font-weight: 600; }
+  .pedidos { display: flex; flex-wrap: wrap; gap: 8px; }
+  button {
+    font-family: inherit; font-size: 16px; font-weight: 500; line-height: 1.3; color: #0d2233; background: #fff; border: 1px solid #8fb6cf;
+    border-radius: 10px; padding: 11px 15px; cursor: pointer; transition: background-color 0.2s, color 0.2s;
+  }
+  button:hover { background: #d3ecfc; }
+  button[aria-pressed='true'] { background: #0d2233; color: #fff; border-color: #0d2233; }
+  .so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  @media (prefers-reduced-motion: reduce) {
+    .janela, .mouse, .mesa, .barra, .corpo > i { transition: none; }
+    .onda i, [data-estado='olhando']::after { animation: none !important; }
+  }
+  @media (max-width: 560px) {
+    .painel { font-size: 13px; padding: 8px 14px; }
+    .janela { font-size: 11px; }
+    .digitado { font-size: 12px; }
+    .barra u { width: 15px; height: 15px; }
+  }
+</style>

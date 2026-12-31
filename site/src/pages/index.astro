@@ -1,0 +1,200 @@
+---
+import { Image } from 'astro:assets';
+import '@fontsource-variable/schibsted-grotesk';
+import '@fontsource-variable/jetbrains-mono';
+import '../styles/produto.css';
+import Demo from '../components/Demo.astro';
+import Arquitetura from '../components/Arquitetura.astro';
+import logo from '../assets/kdedive.svg';
+import pronto from '../assets/telas/pronto.png';
+import ouvindo from '../assets/telas/ouvindo.png';
+import fala from '../assets/telas/fala.png';
+import plano from '../assets/telas/plano.png';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const repo = 'https://github.com/alanyoshida/KDEDive';
+const descricao = 'O KDEDive ouve o que você pede, olha para a tela do KDE Plasma e faz por você.';
+const docs = [
+  ['Instalação', 'guia/instalacao', 'Requisitos, instalador e primeiro uso.'],
+  ['Voz e transcrição', 'docs/voz', 'Modelos de voz, push-to-talk e palavra de ativação.'],
+  ['Arquitetura', 'docs/arquitetura', 'Camadas, limites e onde estender o código.'],
+  ['Configuração', 'docs/configuracao', 'Todas as opções do kdedive.toml.'],
+  ['Linha de comando', 'docs/linha-de-comando', 'Comandos, console e integração via MCP.'],
+  ['Protocolo', 'docs/protocolo', 'IPC, clientes externos e superfícies.'],
+];
+---
+
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>KDEDive: seu KDE Plasma no comando da sua voz</title>
+    <meta name="description" content={descricao} />
+    <meta name="theme-color" content="#e6f4fd" />
+    <meta property="og:title" content="KDEDive" />
+    <meta property="og:description" content={descricao} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={new URL(`${base}/`, Astro.site)} />
+    <meta property="og:image" content={new URL(pronto.src, Astro.site)} />
+    <link rel="canonical" href={new URL(`${base}/`, Astro.site)} />
+    <link rel="icon" href={`${base}/favicon.svg`} type="image/svg+xml" />
+  </head>
+  <body>
+    <a class="pular" href="#conteudo">Ir para o conteúdo</a>
+    <div class="regua" aria-hidden="true"><span id="nivel">Superfície</span></div>
+
+    <div class="faixa f0" data-nivel="Superfície">
+      <header class="dentro topo">
+        <a class="marca" href={`${base}/`}><img src={logo.src} alt="" width="32" height="32" />KDEDive</a>
+        <nav aria-label="Principal">
+          <a href="#recursos">Recursos</a>
+          <a href="#seguranca">Segurança</a>
+          <a href="#arquitetura">Arquitetura</a>
+          <a href={`${base}/guia/instalacao/`}>Documentação</a>
+          <a href={repo}>GitHub</a>
+        </nav>
+      </header>
+      <main id="conteudo" class="dentro abertura">
+        <div>
+          <h1>Seu computador, no comando da sua voz.</h1>
+          <p>O KDEDive ouve o que você pede, olha para a tela do KDE Plasma e faz por você: abre programas, clica, escreve e responde.</p>
+          <p class="acoes"><a class="botao" href="#instalar">Instalar no Linux</a><a class="texto" href="#como-funciona">Ver funcionando</a></p>
+        </div>
+        <Demo />
+      </main>
+    </div>
+
+    <section class="faixa f1" id="como-funciona" data-nivel="Como funciona">
+      <div class="dentro">
+        <h2>Você pede, ele olha, ele faz</h2>
+        <div class="tres">
+          <div><h3>Você pede</h3><p>Fale do seu jeito ou escreva no painel que fica no topo da tela.</p></div>
+          <div><h3>Ele olha</h3><p>O KDEDive vê a tela como você vê e encontra os botões, os menus e os campos.</p></div>
+          <div><h3>Ele faz</h3><p>Usa o mouse e o teclado, confere se deu certo e conta o resultado.</p></div>
+        </div>
+        <figure class="filme">
+          <video id="filme" src={`${base}/demo.mp4`} poster={pronto.src} width="1280" height="800" muted loop playsinline controls preload="metadata" aria-label="Gravação do KDEDive: ele mostra um plano, abre o Kate, cria um documento e escreve a lista de compras."></video>
+          <figcaption>O KDEDive em um KDE Plasma de demonstração, a partir do pedido “Abre o Kate e escreve a lista de compras”. As respostas do modelo foram preparadas para a gravação.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="faixa f2" id="kde" data-nivel="Feito para o KDE">
+      <div class="dentro">
+        <h2 class="grande">Feito para o KDE. Só para o KDE.</h2>
+        <div class="duas">
+          <p>Dá para tentar agradar a todos os sistemas ao mesmo tempo. Nós escolhemos outra coisa: conhecer muito bem um só. O KDEDive nasceu para quem usa Linux com Plasma e quer um assistente que se sinta em casa ali.</p>
+          <p>Esse foco faz diferença. Cada melhoria vai direto para a área de trabalho que você usa, sem esperar por outras plataformas. É assim que o KDEDive pode ir mais longe no Linux: fazendo uma coisa, e fazendo bem feito.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="faixa f3" id="recursos" data-nivel="Recursos">
+      <div class="dentro">
+        <h2>Do seu jeito, no seu ritmo</h2>
+
+        <article class="recurso">
+          <div><h3>Segure uma tecla e fale</h3><p>Com o push-to-talk, o microfone só ouve enquanto você segura a tecla. Solte, e o pedido segue. Sem palavra mágica e sem conversa alheia virando comando.</p><p>A tecla é a <kbd>F9</kbd>, e você troca quando quiser.</p></div>
+          <Image src={ouvindo} alt="Painel do KDEDive mostrando Ouvindo e a onda do microfone" widths={[400, 640]} sizes="(max-width: 960px) 100vw, 560px" />
+        </article>
+
+        <article class="recurso">
+          <div><h3>Confira o que ele entendeu</h3><p>Ligue a confirmação de fala, e a sua frase aparece escrita antes de valer. Entendeu errado? Corrija ali mesmo. Está certo? Aperte <kbd>Enter</kbd>.</p></div>
+          <Image src={fala} alt="Painel com a frase reconhecida, Abre o Kate e escreve a lista de compras, pronta para editar" widths={[400, 640]} sizes="(max-width: 960px) 100vw, 560px" />
+        </article>
+
+        <article class="recurso">
+          <div><h3>Veja o plano. Aprove o plano.</h3><p>Em um pedido com várias etapas, ele conta o que pretende fazer antes de começar. Com a confirmação de plano ligada, nada acontece até você dizer que sim.</p></div>
+          <Image src={plano} alt="Cartão Plano com três etapas e os botões Cancelar e Confirmar" widths={[400, 640]} sizes="(max-width: 960px) 100vw, 560px" />
+        </article>
+
+        <article class="recurso">
+          <div><h3>Ensine coisas novas com skills</h3><p>Uma skill é um arquivo de texto que explica como você gosta que algo seja feito. Escreva em português comum, salve na pasta, e ele já usa no próximo pedido.</p><p><a href={`${base}/guia/recursos/#skills`}>Criar uma skill</a></p></div>
+          <pre aria-label="Exemplo de skill"><code>{`---
+name: janelas-kde
+description: Onde mudar o comportamento
+  das janelas no KDE.
+---
+Abra as Configurações do Sistema e vá em
+Gerenciamento de janelas.`}</code></pre>
+        </article>
+
+        <article class="recurso so-texto">
+          <h3>Ouve e fala no seu próprio computador</h3><p>A transcrição e a voz das respostas podem rodar dentro do KDEDive, na sua placa de vídeo. Você escolhe os modelos pelo menu, e o som do seu microfone não precisa sair da máquina.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="faixa f4" id="seguranca" data-nivel="Segurança">
+      <div class="dentro">
+        <h2>Quem manda é você</h2>
+        <dl>
+          <div><dt>Pare na hora</dt><dd>Clique, aperte uma tecla ou use o botão Parar. O controle volta para você.</dd></div>
+          <div><dt>Escolha quanto ele pergunta</dt><dd>De confirmar cada passo a seguir direto. Também dá para só simular, sem mexer em nada.</dd></div>
+          <div><dt>Saiba o que sai daqui</dt><dd>As imagens da tela vão para o modelo que você configurou. Com um modelo no seu computador, elas ficam nele.</dd></div>
+          <div><dt>Um projeto experimental</dt><dd>O KDEDive ainda está no começo e não passou por auditoria. Comece por tarefas simples e <a href={`${base}/guia/seguranca/`}>leia o guia de segurança</a>.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="faixa f5" id="arquitetura" data-nivel="Arquitetura">
+      <div class="dentro">
+        <h2>Como as peças se encaixam</h2>
+        <p class="intro">Daqui para baixo, a conversa é técnica. Um daemon em Rust recebe os pedidos, consulta os modelos e é o único dono do mouse e do teclado.</p>
+        <Arquitetura />
+        <p class="mais"><a href={`${base}/docs/arquitetura/`}>Ler a documentação da arquitetura</a></p>
+      </div>
+    </section>
+
+    <section class="faixa f6" id="instalar" data-nivel="Código">
+      <div class="dentro">
+        <h2>Instale a partir do código</h2>
+        <div class="instalar">
+          <div>
+            <p>Ainda não há binários prontos. O instalador compila o programa e pergunta antes de adicionar cada dependência.</p>
+            <p>Você precisa de Linux x86_64 com KDE Plasma em sessão X11. Uma placa de vídeo com Vulkan deixa a voz bem mais rápida.</p>
+          </div>
+          <div class="codigo">
+            <pre><code id="comandos">{`git clone --recurse-submodules ${repo}.git
+cd KDEDive
+sh scripts/install.sh`}</code></pre>
+            <button type="button" id="copiar">Copiar comandos</button>
+          </div>
+        </div>
+        <h3 class="titulo-docs">Documentação</h3>
+        <ul class="docs">{docs.map(([nome, slug, texto]) => <li><a href={`${base}/${slug}/`}>{nome}</a><span>{texto}</span></li>)}</ul>
+        <footer>
+          <p>Código aberto, sob licença MIT ou Apache-2.0. <a href={repo}>Ver no GitHub</a></p>
+          <p>Projeto independente, sem vínculo com a comunidade KDE. KDE e Plasma são marcas da KDE e.V.</p>
+        </footer>
+      </div>
+    </section>
+
+    <script>
+      const nivel = document.getElementById('nivel')!;
+      const faixas = [...document.querySelectorAll<HTMLElement>('[data-nivel]')];
+      const olho = new IntersectionObserver(
+        (itens) => itens.forEach((i) => { if (i.isIntersecting) nivel.textContent = (i.target as HTMLElement).dataset.nivel!; }),
+        { rootMargin: '-45% 0px -54% 0px' },
+      );
+      faixas.forEach((f) => olho.observe(f));
+
+      const filme = document.getElementById('filme') as HTMLVideoElement;
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        new IntersectionObserver(([i]) => { i.isIntersecting ? filme.play().catch(() => {}) : filme.pause(); }, { threshold: 0.4 }).observe(filme);
+      }
+
+      const copiar = document.getElementById('copiar') as HTMLButtonElement;
+      copiar.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(document.getElementById('comandos')!.textContent!);
+          copiar.textContent = 'Copiado';
+        } catch {
+          copiar.textContent = 'Selecione e copie o texto';
+        }
+        setTimeout(() => (copiar.textContent = 'Copiar comandos'), 2500);
+      });
+    </script>
+  </body>
+</html>

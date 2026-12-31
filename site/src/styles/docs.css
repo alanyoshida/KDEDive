@@ -1,0 +1,25 @@
+:root {
+  --sl-font: 'Schibsted Grotesk Variable', sans-serif;
+  --sl-font-mono: 'JetBrains Mono Variable', monospace;
+  --sl-color-accent-low: #0f3048;
+  --sl-color-accent: #1577bd;
+  --sl-color-accent-high: #a5d8f8;
+  --sl-color-black: #091723;
+  --sl-color-gray-6: #0f2435;
+  --sl-color-gray-5: #1c3a51;
+  --sl-color-blue-low: #0f3048;
+  --sl-color-blue: #1d99f3;
+  --sl-color-blue-high: #a5d8f8;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #d3ecfc;
+  --sl-color-accent: #0f5f97;
+  --sl-color-accent-high: #0d2233;
+  --sl-color-black: #fff;
+  --sl-color-gray-6: #eef6fb;
+  --sl-color-gray-5: #cfe0ec;
+  --sl-color-blue-low: #dff1fd;
+  --sl-color-blue: #1577bd;
+  --sl-color-blue-high: #0d3a5c;
+}
+::selection { background: #1d99f3; color: #06121c; }

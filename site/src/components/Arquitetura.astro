@@ -1,0 +1,78 @@
+---
+const caminho = [
+  ['Pedido', 'A fala é transcrita ou o texto chega pelo painel, pelo terminal ou por um agente via MCP.'],
+  ['Observação', 'O daemon captura a tela e deixa o próprio painel fora da imagem.'],
+  ['Proposta', 'O modelo recebe o pedido e a imagem, e propõe um plano ou uma ação.'],
+  ['Permissão', 'O PolicyGate aplica as regras e, quando preciso, espera a sua confirmação.'],
+  ['Execução', 'O Owner confere de novo o alvo e envia o clique ou a tecla.'],
+  ['Conferência', 'Uma nova captura mostra o que mudou. Se faltar algo, o ciclo recomeça.'],
+];
+---
+
+<figure>
+  <div class="mapa">
+    <section class="entradas">
+      <h3>Entradas</h3>
+      <ul><li>Voz e painel flutuante</li><li>Comandos <code>kdedive</code></li><li>Console no terminal</li><li>Agentes via MCP</li></ul>
+    </section>
+    <svg class="seta s1" viewBox="0 0 40 20" aria-hidden="true"><path d="M3 10h33M29 4l7 6-7 6" /></svg>
+    <section class="nucleo">
+      <h3>Daemon em Rust</h3>
+      <ul>
+        <li><b>IPC local</b> Socket privado, só do seu usuário</li>
+        <li><b>Host</b> Clientes, turnos e repetição segura</li>
+        <li><b>PolicyGate</b> Permissões, plano e confirmações</li>
+        <li><b>Owner</b> Único que move o mouse e aperta teclas</li>
+        <li><b>Contexto</b> Tarefa em andamento e rota de cada modelo</li>
+      </ul>
+    </section>
+    <svg class="seta s2 dupla" viewBox="0 0 40 20" aria-hidden="true"><path d="M4 10h32M29 4l7 6-7 6M11 4l-7 6 7 6" /></svg>
+    <section class="modelos">
+      <h3>Modelos</h3>
+      <p>Cinco papéis: fala, raciocínio, decisão, localização na tela e verificação. Cada um pode ser local ou na nuvem.</p>
+    </section>
+    <svg class="seta s3 dupla" viewBox="0 0 40 20" aria-hidden="true"><path d="M4 10h32M29 4l7 6-7 6M11 4l-7 6 7 6" /></svg>
+    <section class="plasma">
+      <h3>KDE Plasma (X11)</h3>
+      <ul><li>Captura por MIT-SHM</li><li>Mouse e teclado por XTest</li><li>Leitura de janelas por AT-SPI2</li><li>Aviso de que você assumiu, por XI2</li></ul>
+    </section>
+  </div>
+  <figcaption>Tudo passa pelo daemon. Nenhuma entrada e nenhum modelo mexe na sua área de trabalho diretamente.</figcaption>
+</figure>
+
+<h3 class="titulo">O caminho de uma ação</h3>
+<ol>{caminho.map(([nome, texto]) => <li><h4>{nome}</h4><p>{texto}</p></li>)}</ol>
+
+<style>
+  figure { margin: 0; }
+  .mapa {
+    display: grid; grid-template-columns: 1fr 56px 1.5fr 56px 1.15fr; gap: 20px 0; align-items: center;
+    grid-template-areas: 'e s1 n s2 m' 'e s1 n s3 p';
+  }
+  .entradas { grid-area: e; } .nucleo { grid-area: n; align-self: stretch; } .modelos { grid-area: m; align-self: stretch; } .plasma { grid-area: p; }
+  .s1 { grid-area: s1; } .s2 { grid-area: s2; } .s3 { grid-area: s3; }
+  section { border: 1.5px solid #6fa9cf; border-radius: 12px; padding: 20px; background: #0b2538; }
+  .nucleo { display: flex; flex-direction: column; background: #1d99f3; border-color: #1d99f3; color: #06121c; }
+  section h3 { font-size: 1.15rem; margin: 0 0 8px; }
+  section p { margin: 0; font-size: 1rem; }
+  ul { list-style: none; margin: 0; padding: 0; font-size: 1rem; }
+  li + li { border-top: 1px solid #ffffff2b; }
+  .nucleo ul { flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+  .nucleo li + li { border-color: #06121c40; }
+  ul li { padding: 8px 0; }
+  li b { display: block; }
+  .seta { width: 40px; justify-self: center; fill: none; stroke: #a5d8f8; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  figcaption { margin-top: 20px; max-width: 62ch; }
+  .titulo { font-size: 1.6rem; margin: 64px 0 24px; }
+  ol { counter-reset: p; list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px 36px; }
+  ol li { counter-increment: p; border: 0; }
+  h4 { margin: 0 0 4px; font-size: 1.15rem; }
+  h4::before { content: counter(p) '. '; color: #7cc4f7; }
+  ol p { margin: 0; }
+  @media (max-width: 960px) {
+    .mapa { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'e' 's1' 'n' 's2' 'm' 's3' 'p'; gap: 12px; }
+    .seta { transform: rotate(90deg); margin: 8px 0; }
+    ol { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 560px) { ol { grid-template-columns: 1fr; gap: 22px; } }
+</style>

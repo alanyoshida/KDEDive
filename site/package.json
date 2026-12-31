@@ -1,0 +1,23 @@
+{
+  "name": "kdedive-site",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "docs": "node scripts/sincronizar-docs.mjs",
+    "dev": "npm run docs && astro dev",
+    "build": "npm run docs && astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/markdown-remark": "^7.4.0",
+    "@astrojs/starlight": "^0.43.4",
+    "@fontsource-variable/jetbrains-mono": "^6.0.2",
+    "@fontsource-variable/schibsted-grotesk": "^6.0.2",
+    "astro": "^7.5.5",
+    "sharp": "^0.35.6",
+    "starlight-links-validator": "^0.27.2"
+  }
+}
