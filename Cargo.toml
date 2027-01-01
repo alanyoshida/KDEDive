@@ -1,6 +1,6 @@
 [package]
 name = "kdedive"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 rust-version = "1.89"
 description = "Voice and vision desktop control agent for KDE Plasma (fork of DeskDive)"
