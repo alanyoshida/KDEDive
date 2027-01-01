@@ -33,9 +33,10 @@ mod voice {
 
         // Beside the executable, where installers and the program look for it.
         let target = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-        if let Some(profile) = target.ancestors().nth(3) {
-            let _ = fs::copy(&library, profile.join("libkokoro.so"));
-        }
+        // Cargo has changed how deep this is, but not the folder called build.
+        let build = target.ancestors().find(|p| p.ends_with("build"));
+        let profile = build.and_then(|p| p.parent()).expect("no build folder");
+        fs::copy(&library, profile.join("libkokoro.so")).expect("cannot copy libkokoro.so");
         println!("cargo:rustc-env=KDEDIVE_KOKORO_BUILT={}", library.display());
     }
 }
